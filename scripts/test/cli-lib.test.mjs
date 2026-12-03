@@ -90,7 +90,32 @@ describe('parseArgv is the one parser (F-df9afb08)', () => {
     );
     expect(codes[0]).toBe(2);
     expect(stderr).toMatch(/unknown flag --por/);
+    expect(stderr).toMatch(/did you mean --port\?/);
     expect(stderr).toMatch(/usage: pnpm voice/);
+  });
+
+  it('diagnoses single-dash flags with suggestions and passes negative numbers as flag values (F-37b13470)', () => {
+    const single = holdExit(() =>
+      parseArgv(['-tier', '1'], new Set(['tier', 'bot']), { usage: 'usage: pnpm test:play' }),
+    );
+    expect(single.codes[0]).toBe(2);
+    expect(single.stderr).toMatch(/unknown single-dash flag -tier/);
+    expect(single.stderr).toMatch(/did you mean --tier\?/);
+
+    const typoSingle = holdExit(() =>
+      parseArgv(['-chek'], new Set(['check', 'port']), { booleans: new Set(['check']) }),
+    );
+    expect(typoSingle.codes[0]).toBe(2);
+    expect(typoSingle.stderr).toMatch(/did you mean --check\?/);
+
+    const neg = parseArgv(['--tier', '-1'], new Set(['tier', 'bot']));
+    expect(neg.flags).toEqual({ tier: '-1' });
+
+    const missing = holdExit(() =>
+      parseArgv(['--tier', '--bot', 'idle'], new Set(['tier', 'bot'])),
+    );
+    expect(missing.codes[0]).toBe(2);
+    expect(missing.stderr).toMatch(/missing value for --tier/);
   });
 
   it('a value given to a boolean flag is refused rather than swallowed', () => {

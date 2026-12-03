@@ -30,13 +30,17 @@ import {
 import { bundleModule } from './lib/bundle.mjs';
 import { resolveTapeFile, tapeRoster } from './play.mjs';
 
-const USAGE = `usage: pnpm transcript vibe-typer [--tier 0|1|2|3] [--seed n] [--level n] [--endless yes|no]
-                                  [--bot idle|perfect|typist:wpm[:rate]] [--stack name] [--all-levels] [--tapes dir]
-       pnpm transcript ghost --fixture name [--bot idle|sweeper|reader] [--tier 0|1|2|3] [--climb 0|1] [--tapes dir]
-       pnpm transcript ghost --endless yes [--calls n] [--tier 0|1|2|3] [--seed n] [--bot idle|sweeper|reader]
-       pnpm transcript compact [--tier 0|1|2|3] [--bot idle|naive|greedy|tactical|oracle] [--seed n]
+const USAGE = `usage: pnpm transcript vibe-typer [--tier 0|1|2|3] [--seed n] [--level n]
+         [--endless yes|no] [--bot idle|perfect|typist:wpm[:rate]]
+         [--stack name] [--all-levels] [--tapes dir]
+       pnpm transcript ghost --fixture name [--bot idle|sweeper|reader]
+         [--tier 0|1|2|3] [--climb 0|1] [--tapes dir]
+       pnpm transcript ghost --endless yes [--calls n] [--tier 0|1|2|3]
+         [--seed n] [--bot idle|sweeper|reader] [--tapes dir]
+       pnpm transcript compact [--tier 0|1|2|3] [--seed n]
+         [--bot idle|naive|greedy|tactical|oracle]
        pnpm transcript --self-check
-exit: 0 ok · 1 nothing to read, or a leak · 2 usage`;
+exit:  0 ok · 1 nothing to read, or a leak · 2 usage`;
 
 const CABINETS = ['ghost', 'vibe-typer', 'compact'];
 const GHOST_BOTS = ['idle', 'sweeper', 'reader'];
@@ -161,10 +165,14 @@ async function compactModule() {
   });
 }
 
+export function formatLevelBanner(state) {
+  return `--- lvl ${state.levelIndex + 1} · ${state.plan.id} · ${state.plan.stack} · product ${state.plan.product} ---`;
+}
+
 /** One level, printed line by line. Returns its rows, toasts and leaks. */
-function runVibeLevel(m, opts) {
+export function runVibeLevel(m, opts) {
   const spec = m.parseBot(opts.bot);
-  if (!spec) throw cliError(`unknown bot ${opts.bot}; use idle, perfect or typist:wpm`);
+  if (!spec) throw cliError(`unknown bot ${opts.bot}; use idle, perfect or typist:wpm[:rate]`);
   const create = {
     seed: opts.seed,
     tier: opts.tier,
@@ -179,6 +187,8 @@ function runVibeLevel(m, opts) {
   } catch (err) {
     throw cliError(err instanceof Error ? err.message : String(err), 1);
   }
+  const openingPlan = state.plan;
+  let lastLevel = state.levelIndex;
   const bot = m.botFor(spec, opts.seed);
   const rows = [];
   const toasts = [];
@@ -213,10 +223,15 @@ function runVibeLevel(m, opts) {
     ticks += 1;
     const before = state.chat.length;
     m.stepRun(state, bot(state), VIBE_DT);
+    if (state.levelIndex !== lastLevel) {
+      lastLevel = state.levelIndex;
+      // Furniture banner omitted from `lines` so leaksIn scans chat lines only.
+      rows.push(formatLevelBanner(state));
+    }
     take(before);
     toasts.push(...toastsFrom(state.events, state.clock));
   }
-  return { state, rows, toasts, leaks: leaksIn(lines), spec };
+  return { state, openingPlan, rows, toasts, leaks: leaksIn(lines), spec };
 }
 
 async function vibe(flags, selfCheck) {
@@ -241,7 +256,7 @@ async function vibe(flags, selfCheck) {
   let leaked = 0;
   for (const level of levels) {
     const run = runVibeLevel(m, { tier, seed, endless, stack, level, bot, integration });
-    const plan = run.state.plan;
+    const plan = run.openingPlan;
     console.log(
       `level ${plan.id} · ${plan.stack} · tier ${tier} · bot ${run.spec.name} · seed ${seed} · endless ${endless ? 'yes' : 'no'}`,
     );
@@ -567,6 +582,18 @@ async function main() {
   }
   if (flags.fixture !== undefined || flags.climb !== undefined || flags.calls !== undefined) {
     die(`vibe-typer takes no --fixture, --climb or --calls\n${USAGE}`);
+  }
+  if (
+    selfCheck &&
+    (flags.tier !== undefined ||
+      flags.level !== undefined ||
+      flags.seed !== undefined ||
+      flags.endless !== undefined ||
+      flags['all-levels'])
+  ) {
+    die(
+      `--self-check uses fixed defaults (tier 0, level 0, seed 1); drop --tier, --level, --seed, --endless and --all-levels\n${USAGE}`,
+    );
   }
   // The self-check is one short level at the gentlest tier with the fast
   // typist: it asserts the runner still prints something and that what it

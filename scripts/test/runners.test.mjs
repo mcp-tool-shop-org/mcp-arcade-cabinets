@@ -13,8 +13,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { MAX_TICKS, hex, parseTimes, runFrames } from '../film.mjs';
 import { bundleModule } from '../lib/bundle.mjs';
 import { inspectScreen, reportPlay, typerScreenHit, whyFailed } from '../play.mjs';
-import { SKIP_MODEL, shouldRecordSpentFire, sitModels } from '../sit.mjs';
-import { chatRow, leaksIn, toastRow } from '../transcript.mjs';
+import { SKIP_MODEL, readCabinet, shouldRecordSpentFire, sitModels } from '../sit.mjs';
+import { chatRow, formatLevelBanner, leaksIn, runVibeLevel, toastRow } from '../transcript.mjs';
 import {
   lineFor,
   parseHealthPayload,
@@ -605,5 +605,86 @@ describe('runner isolation, flag validation, and bug regressions (F-fcd6e836, F-
         bossKindFor: () => 'whisperer',
       }),
     ).toBe(false);
+  });
+
+  it('keeps runner --help lines <= 80 columns and enforces Wave 8 CLI help/guard contracts', () => {
+    for (const [script, args, expected] of [
+      ['play.mjs', ['--help'], /next: pnpm build/],
+      ['film.mjs', ['--help'], /next:/],
+      ['sit.mjs', ['--help'], /--cabinet ghost\|vibe-typer/],
+      ['sit-vibe.mjs', ['--help'], /pnpm voice/],
+      ['transcript.mjs', ['--help'], /ghost --endless yes.*\[--tapes dir\]/s],
+    ]) {
+      const r = run(script, args);
+      expect(r.status, `${script}: ${r.stderr}`).toBe(0);
+      expect(r.stdout, script).toMatch(expected);
+      for (const line of r.stdout.trimEnd().split(/\r?\n/)) {
+        expect(line.length, `${script} line > 80: ${line}`).toBeLessThanOrEqual(80);
+      }
+    }
+
+    const badTyperBot = run('play.mjs', ['vibe-typer', '--bot', 'nope']);
+    expect(badTyperBot.status).toBe(2);
+    expect(badTyperBot.stderr).toMatch(/typist:wpm\[:rate\]/);
+
+    expect(() => readCabinet(['--cabinet'])).toThrow(/missing value for --cabinet/);
+    expect(() => readCabinet(['--cabinet', '--help'])).toThrow(/missing value for --cabinet/);
+    expect(() => readCabinet(['--cabinet='])).toThrow(/missing value for --cabinet/);
+    for (const badCab of [['--cabinet'], ['--cabinet', '--help']]) {
+      const r = run('sit.mjs', badCab);
+      expect(r.status, badCab.join(' ')).toBe(2);
+      expect(r.stderr, badCab.join(' ')).toMatch(/missing value for --cabinet/);
+    }
+
+    const selfCheckTier = run('transcript.mjs', ['--self-check', '--tier', '1']);
+    expect(selfCheckTier.status).toBe(2);
+    expect(selfCheckTier.stderr).toMatch(/--self-check/);
+
+    const sitSrc = readFileSync(path.join(ROOT, 'scripts', 'sit.mjs'), 'utf8');
+    expect(sitSrc).toMatch(/no worker answered, and --voice on asks anyway \(pnpm voice\)/);
+
+    const openPlan = { id: 'lvl-one', stack: 'bash', product: 'opening app' };
+    const nextPlan = { id: 'lvl-two', stack: 'python', product: 'second tool' };
+    let tick = 0;
+    const mockState = {
+      plan: openPlan,
+      levelIndex: 0,
+      beat: 'code',
+      clock: 0,
+      over: false,
+      events: [],
+      chat: [{ who: 'user', at: 0, line: 'build opening app' }],
+    };
+    const fakeM = {
+      parseBot: () => ({ name: 'perfect' }),
+      createRun: () => mockState,
+      botFor: () => () => ({}),
+      stepRun: (st) => {
+        tick += 1;
+        if (tick === 1) {
+          st.levelIndex = 1;
+          st.plan = nextPlan;
+          st.chat.push({ who: 'user', at: 1.5, line: 'build second tool' });
+        } else {
+          st.over = true;
+        }
+      },
+    };
+    const endlessRun = runVibeLevel(fakeM, {
+      tier: 0,
+      seed: 1,
+      endless: true,
+      level: 0,
+      bot: 'perfect',
+      integration: [],
+    });
+    expect(endlessRun.openingPlan).toEqual(openPlan);
+    expect(endlessRun.leaks).toEqual([]);
+    expect(endlessRun.rows).toContain(formatLevelBanner({ levelIndex: 1, plan: nextPlan }));
+    const bannerIdx = endlessRun.rows.indexOf(
+      '--- lvl 2 · lvl-two · python · product second tool ---',
+    );
+    expect(bannerIdx).toBeGreaterThan(0);
+    expect(endlessRun.rows[bannerIdx + 1]).toMatch(/lvl {2}2.*build second tool/);
   });
 });

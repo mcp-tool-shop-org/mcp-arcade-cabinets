@@ -71,6 +71,38 @@ export function isMain(moduleUrl, argv1 = process.argv[1]) {
   }
 }
 
+function editDistance(a, b) {
+  const m = a.length;
+  const n = b.length;
+  const dp = Array.from({ length: m + 1 }, (_, i) => i);
+  for (let j = 1; j <= n; j += 1) {
+    let prev = dp[0];
+    dp[0] = j;
+    for (let i = 1; i <= m; i += 1) {
+      const cur = dp[i];
+      dp[i] = a[i - 1] === b[j - 1] ? prev : 1 + Math.min(prev, dp[i], dp[i - 1]);
+      prev = cur;
+    }
+  }
+  return dp[m];
+}
+
+function suggestFlag(bad, known) {
+  let best = null;
+  let bestDist = Number.POSITIVE_INFINITY;
+  const maxDist = Math.max(2, Math.floor(Math.max(bad.length, 4) / 2));
+  for (const candidate of known) {
+    const d = editDistance(bad, candidate);
+    if (d < bestDist) {
+      bestDist = d;
+      best = candidate;
+    }
+  }
+  if (best && bestDist <= maxDist) return `--${best}`;
+  const sub = [...known].find((c) => c !== '' && (bad.includes(c) || c.includes(bad)));
+  return sub ? `--${sub}` : null;
+}
+
 /**
  * `--flag value`, `--flag=value` and `--help`. An unknown flag is an exit-2
  * usage error in every runner. `booleans` names the flags that take no value.
@@ -93,23 +125,42 @@ export function parseArgv(argv, known, opts = {}) {
       if (eq !== -1) {
         key = a.slice(2, eq);
         val = a.slice(eq + 1);
-        if (!known.has(key)) die(`unknown flag --${key}${usage}`);
+        if (!known.has(key)) {
+          const hint = suggestFlag(key, known);
+          die(`unknown flag --${key}${hint ? ` (did you mean ${hint}?)` : ''}${usage}`);
+        }
         if (booleans.has(key)) die(`--${key} takes no value${usage}`);
       } else {
         key = a.slice(2);
-        if (!known.has(key)) die(`unknown flag --${key}${usage}`);
+        if (!known.has(key)) {
+          const hint = suggestFlag(key, known);
+          die(`unknown flag --${key}${hint ? ` (did you mean ${hint}?)` : ''}${usage}`);
+        }
         if (booleans.has(key)) {
           flags[key] = true;
           continue;
         }
         const next = argv[i + 1];
-        if (next === undefined || String(next).startsWith('-')) {
+        if (next === undefined || (String(next).startsWith('-') && !/^-[0-9]/.test(String(next)))) {
           die(`missing value for --${key}${usage}`);
         }
         val = next;
         i += 1;
       }
       flags[key] = val;
+    } else if (/^-[a-zA-Z]/.test(a)) {
+      const rawSingle = a.slice(1);
+      const eq = rawSingle.indexOf('=');
+      const key = eq === -1 ? rawSingle : rawSingle.slice(0, eq);
+      const hint =
+        key === 'help' || key === 'h'
+          ? '--help'
+          : known.has(key)
+            ? `--${key}`
+            : suggestFlag(key, known);
+      die(
+        `unknown single-dash flag ${a}${hint ? ` (did you mean ${hint}?)` : ' (flags use --)'}${usage}`,
+      );
     } else {
       positional.push(a);
     }

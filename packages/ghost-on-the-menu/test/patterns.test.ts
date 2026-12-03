@@ -425,6 +425,24 @@ describe('loadPatterns', () => {
       'a lie on the wire',
     ];
     expect(() => loadPatterns(fact)).toThrow('patterns/voice.json: inspect');
+
+    // F-79176c29: Whisperer arrives ahead of its grids and never claims otherwise.
+    expect(voice.boss.whisperer.some((l) => /after the grid/i.test(l))).toBe(false);
+    expect(voice.boss.whisperer).toContain('The Whisperer speaks first, and the grid follows.');
+    // Stage C pool growth: every non-boss pool has expanded lines with zero duplicates.
+    for (const pool of [
+      ...Object.values(voice.lamp),
+      voice.blind,
+      voice.column,
+      voice.hull,
+      voice.fog,
+      ...Object.values(voice.drops.catch),
+      ...Object.values(voice.drops.ends),
+      ...Object.values(voice.ending),
+    ]) {
+      expect(pool.length).toBeGreaterThanOrEqual(9);
+      expect(new Set(pool).size).toBe(pool.length);
+    }
   });
 
   it('refuses a shift reach below the wave reach, and a word list that is short, odd or repeated', () => {

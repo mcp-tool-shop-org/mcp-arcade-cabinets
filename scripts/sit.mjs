@@ -30,10 +30,14 @@ import { SKIP_MODEL, isCloudTag, sitModels, skipSentence } from './lib/models.mj
 
 export { SKIP_MODEL, isCloudTag, sitModels, skipSentence };
 
-const USAGE = `usage: pnpm sit [--model a:cloud,b:cloud] [--fixture name] [--tier 0|1|2|3] [--bot idle|sweeper|reader]
-          [--seat mcp|prompt] [--constrain on|off] [--say on|off] [--voice auto|on|off]
-          [--ollama http://127.0.0.1:11434] [--voice-url http://127.0.0.1:7788]
-          [--speed 1] [--lamps keep|lose] [--tapes dir]`;
+const USAGE = `usage: pnpm sit [--cabinet ghost|vibe-typer] [--model a:cloud,b:cloud]
+         [--fixture name] [--tier 0|1|2|3] [--bot idle|sweeper|reader]
+         [--seat mcp|prompt] [--constrain on|off] [--say on|off]
+         [--voice auto|on|off] [--voice-url http://127.0.0.1:7788]
+         [--ollama http://127.0.0.1:11434] [--speed 1]
+         [--lamps keep|lose] [--tapes dir]
+next:  start host voice worker first with pnpm voice (--voice off skips it)
+exit:  0 ok · 1 seat/round failed · 2 usage`;
 const BOTS = ['idle', 'sweeper', 'reader'];
 const FLAGS = new Set([
   'model',
@@ -186,12 +190,20 @@ export function readCabinet(argv) {
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--cabinet') {
-      cabinet = argv[i + 1] ?? '';
+      const next = argv[i + 1];
+      if (next === undefined || String(next).startsWith('-')) {
+        throw cliError(`missing value for --cabinet\n${USAGE}`, 2);
+      }
+      cabinet = next;
       i += 1;
       continue;
     }
     if (a.startsWith('--cabinet=')) {
-      cabinet = a.slice('--cabinet='.length);
+      const val = a.slice('--cabinet='.length);
+      if (val === '') {
+        throw cliError(`missing value for --cabinet\n${USAGE}`, 2);
+      }
+      cabinet = val;
       continue;
     }
     rest.push(a);
@@ -206,7 +218,7 @@ async function main() {
     await m.main(argvRest);
     return;
   }
-  if (cabinet !== 'ghost') die(`unknown cabinet ${cabinet}; use ghost or vibe-typer`);
+  if (cabinet !== 'ghost') die(`unknown cabinet ${cabinet}; use ghost or vibe-typer\n${USAGE}`);
   const { positional, flags: args } = parseArgv(argvRest, FLAGS, { usage: USAGE });
   if (args.help) {
     console.log(USAGE);
@@ -419,6 +431,13 @@ async function main() {
     const health =
       voiceArg === 'off' ? null : await cs.voiceHealth({ url: voiceUrl }).catch(() => null);
     const voiceOn = voiceArg === 'on' || (voiceArg === 'auto' && health !== null);
+    if (voiceArg !== 'off' && !health) {
+      console.log(
+        voiceArg === 'on'
+          ? 'voice: no worker answered, and --voice on asks anyway (pnpm voice)'
+          : 'voice: no worker, playing silent (pnpm voice)',
+      );
+    }
     const takes = [];
     let spokenSpawn = '';
     const voicer = cs.createVoicer({

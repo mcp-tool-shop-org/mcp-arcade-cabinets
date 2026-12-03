@@ -35,6 +35,7 @@ from __future__ import annotations
 import argparse
 import json
 import pathlib
+import sys
 
 import numpy as np
 import soundfile as sf
@@ -263,7 +264,11 @@ def main() -> int:
     only = [k for k in args.only.split(",") if k] or None
 
     print(f"{args.cabinet}: three encodings on the bed nearest the median length")
-    report = measure(args.cabinet, args.install, only)
+    try:
+        report = measure(args.cabinet, args.install, only)
+    except Refused as err:
+        print(f"REFUSED: {err}", file=sys.stderr)
+        return 1
     out = CABINETS[args.cabinet]["evidence"] / "encoding-report.json"
     out.write_text(json.dumps(report, indent=1), encoding="utf-8")
     print(f"report -> {out}")

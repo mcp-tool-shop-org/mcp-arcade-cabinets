@@ -10,8 +10,10 @@ import path from 'node:path';
 import { cliError, die, isMain, parseArgv, runMain } from './lib/cli.mjs';
 import { bundleModule } from './lib/bundle.mjs';
 
-const USAGE =
-  'usage: pnpm film [--fixture name] [--bot idle|sweeper|reader] [--tier 0|1|2|3] [--times 3,8,12,20,30,45] [--out dir]';
+const USAGE = `usage: pnpm film [--fixture name] [--bot idle|sweeper|reader]
+         [--tier 0|1|2|3] [--times 3,8,12,20,30,45] [--out dir]
+next:  writes PNGs into --out (default film/); open <fixture>.t<sec>.png
+exit:  0 ok · 1 render failed · 2 usage`;
 const BOTS = ['idle', 'sweeper', 'reader'];
 const FLAGS = new Set(['fixture', 'bot', 'tier', 'times', 'out']);
 

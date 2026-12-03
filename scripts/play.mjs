@@ -12,11 +12,17 @@ import path from 'node:path';
 
 import { cliError, die, isMain, parseArgv, resolveOverlayDir, runMain } from './lib/cli.mjs';
 
-const USAGE = `usage: pnpm test:play ghost [--fixture name] [--bot idle|sweeper|reader] [--seat mcp] [--tier 0|1|2|3] [--climb 0|1] [--tapes dir]
-       pnpm test:play ghost --endless yes [--calls n] [--tier 0|1|2|3] [--seed n] [--bot idle|sweeper|reader]
-       pnpm test:play vibe-typer [--tier 0|1|2|3] [--bot idle|perfect|typist:wpm[:rate]] [--seed n] [--stack name] [--level n] [--endless yes|no]
-       pnpm test:play compact [--tier 0|1|2|3] [--bot idle|naive|greedy|tactical|oracle] [--seed n]
-exit: 0 ok · 1 play-through failed · 2 usage · 3 no build`;
+const USAGE = `usage: pnpm test:play ghost [--fixture name] [--bot idle|sweeper|reader]
+         [--seat mcp] [--tier 0|1|2|3] [--climb 0|1] [--tapes dir]
+       pnpm test:play ghost --endless yes [--calls n] [--tier 0|1|2|3]
+         [--seed n] [--bot idle|sweeper|reader] [--tapes dir]
+       pnpm test:play vibe-typer [--tier 0|1|2|3]
+         [--bot idle|perfect|typist:wpm[:rate]] [--seed n] [--stack name]
+         [--level n] [--endless yes|no] [--tapes dir]
+       pnpm test:play compact [--tier 0|1|2|3]
+         [--bot idle|naive|greedy|tactical|oracle] [--seed n]
+notes: --seat mcp defaults tier to 1 and sets immortal=true
+exit:  0 ok · 1 play-through failed · 2 usage · 3 no build (next: pnpm build)`;
 
 const BOTS = ['idle', 'sweeper', 'reader'];
 const COMPACT_BOTS = ['idle', 'naive', 'greedy', 'tactical', 'oracle'];
@@ -43,20 +49,20 @@ const SCREEN_FORBIDDEN =
 
 function requireBot(name) {
   if (name === undefined) return;
-  if (!BOTS.includes(name)) die(`unknown bot ${name}; use idle, sweeper or reader`);
+  if (!BOTS.includes(name)) die(`unknown bot ${name}; use idle, sweeper or reader\n${USAGE}`);
 }
 
 function requireTier(raw) {
   if (raw === undefined) return undefined;
   const n = Number(raw);
-  if (!Number.isInteger(n) || n < 0 || n > 3) die(`tier must be 0..3 (got ${raw})`);
+  if (!Number.isInteger(n) || n < 0 || n > 3) die(`tier must be 0..3 (got ${raw})\n${USAGE}`);
   return n;
 }
 
 function requireClimb(raw) {
   if (raw === undefined) return undefined;
   const n = Number(raw);
-  if (!Number.isInteger(n) || n < 0 || n > 1) die(`climb must be 0 or 1 (got ${raw})`);
+  if (!Number.isInteger(n) || n < 0 || n > 1) die(`climb must be 0 or 1 (got ${raw})\n${USAGE}`);
   return n;
 }
 
@@ -264,7 +270,7 @@ export function compactScreenHit(text) {
 function requireCount(raw, name) {
   if (raw === undefined) return undefined;
   const n = Number(raw);
-  if (!Number.isInteger(n) || n < 0) die(`${name} must be a whole number (got ${raw})`);
+  if (!Number.isInteger(n) || n < 0) die(`${name} must be a whole number (got ${raw})\n${USAGE}`);
   return n;
 }
 
@@ -272,7 +278,7 @@ function requireYesNo(raw, name) {
   if (raw === undefined) return undefined;
   if (raw === 'yes' || raw === 'true') return true;
   if (raw === 'no' || raw === 'false') return false;
-  die(`${name} must be yes or no (got ${raw})`);
+  die(`${name} must be yes or no (got ${raw})\n${USAGE}`);
 }
 
 async function loadDistModule(relPath, exportName, missingMsg) {
@@ -296,10 +302,10 @@ async function loadDistModule(relPath, exportName, missingMsg) {
 /** One Vibe Typer play-through. Returns the exit code. */
 async function playTyper(flags) {
   if (flags.bot !== undefined && !TYPER_BOT.test(flags.bot)) {
-    die(`unknown bot ${flags.bot}; use idle, perfect or typist:wpm`);
+    die(`unknown bot ${flags.bot}; use idle, perfect or typist:wpm[:rate]\n${USAGE}`);
   }
   if (flags.stack !== undefined && !TYPER_STACKS.includes(flags.stack)) {
-    die(`unknown stack ${flags.stack}; have: ${TYPER_STACKS.join(', ')}`);
+    die(`unknown stack ${flags.stack}; have: ${TYPER_STACKS.join(', ')}\n${USAGE}`);
   }
   if (
     flags.fixture !== undefined ||
@@ -324,7 +330,7 @@ async function playTyper(flags) {
   const mod = await loadDistModule(
     'packages/vibe-typer/dist/play.js',
     'play',
-    'no play-through for vibe-typer: build it first (packages/vibe-typer/dist/play.js must export play(args))',
+    'no play-through for vibe-typer: build it first (packages/vibe-typer/dist/play.js must export play(args)); next: pnpm build',
   );
   let transcript;
   try {
@@ -352,7 +358,7 @@ async function playTyper(flags) {
 /** One COMPACT! play-through. Returns the exit code. */
 async function playCompact(flags) {
   if (flags.bot !== undefined && !COMPACT_BOTS.includes(flags.bot)) {
-    die(`unknown bot ${flags.bot}; use ${COMPACT_BOTS.join(', ')}`);
+    die(`unknown bot ${flags.bot}; use ${COMPACT_BOTS.join(', ')}\n${USAGE}`);
   }
   if (
     flags.fixture !== undefined ||
@@ -376,7 +382,7 @@ async function playCompact(flags) {
   const mod = await loadDistModule(
     'packages/compact/dist/play.js',
     'play',
-    'no play-through for compact: build it first (packages/compact/dist/play.js must export play(args))',
+    'no play-through for compact: build it first (packages/compact/dist/play.js must export play(args)); next: pnpm build',
   );
   let transcript;
   try {
@@ -430,7 +436,7 @@ async function main() {
   const climb = requireClimb(flags.climb);
   if (climb !== undefined) args.climb = climb;
   if (flags.seat !== undefined && flags.seat !== 'mcp') {
-    die(`unknown seat ${flags.seat}; use mcp`);
+    die(`unknown seat ${flags.seat}; use mcp\n${USAGE}`);
   }
   // Endless plays the whole roster as one run, so it takes no fixture and no
   // climb of its own: the climb is the run's, out of `endless.json`.
@@ -456,7 +462,7 @@ async function main() {
   const mod = await loadDistModule(
     `packages/${pkg}/dist/play.js`,
     'play',
-    `no play-through for ${pkg}: build it first (packages/${pkg}/dist/play.js must export play(args))`,
+    `no play-through for ${pkg}: build it first (packages/${pkg}/dist/play.js must export play(args)); next: pnpm build`,
   );
   if (flags.seat === 'mcp') {
     // The cabinet server driven in-process: its scripted model pulls the
@@ -465,7 +471,7 @@ async function main() {
     const cs = await loadDistModule(
       'packages/cabinet-server/dist/index.js',
       'createScriptedSeat',
-      'no cabinet server: build it first (packages/cabinet-server/dist/index.js)',
+      'no cabinet server: build it first (packages/cabinet-server/dist/index.js); next: pnpm build',
     );
     args.seat = cs.createScriptedSeat();
     if (args.tier === undefined || Number.isNaN(args.tier)) args.tier = 1;

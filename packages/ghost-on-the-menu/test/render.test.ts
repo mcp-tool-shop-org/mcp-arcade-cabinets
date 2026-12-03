@@ -308,6 +308,28 @@ describe('caption paint', () => {
     renderRound(a, state);
     expect(a.calls.some((c) => c.startsWith('rect #f0d878 100 80 14 14'))).toBe(true);
   });
+
+  it('draws distinct second-channel marks per drop kind in rectangle fallback mode (F-66494a6c)', () => {
+    const stripColor = (call: string) => call.replace(/^rect \S+ /, '');
+    const marks = (kind: 'lamp' | 'spread' | 'rapid' | 'pierce') => {
+      const bare = createRoundState(roundOf([]));
+      const withDrop = createRoundState(roundOf([]));
+      withDrop.drops.push({ kind, x: 100, y: 80, w: 14, h: 14, alive: true });
+      const ctx0 = recordingCtx();
+      const ctx1 = recordingCtx();
+      renderRound(ctx0, bare);
+      renderRound(ctx1, withDrop);
+      return ctx1.calls.slice(ctx0.calls.length).map(stripColor);
+    };
+    const signatures = (['lamp', 'spread', 'rapid', 'pierce'] as const).map((k) =>
+      marks(k).join('|'),
+    );
+    expect(new Set(signatures).size).toBe(4);
+    expect(marks('rapid')).toHaveLength(1);
+    expect(marks('spread').length).toBeGreaterThan(1);
+    expect(marks('pierce').length).toBeGreaterThan(1);
+    expect(marks('lamp').length).toBeGreaterThan(1);
+  });
 });
 
 describe('hit feedback paint', () => {

@@ -44,10 +44,13 @@ import { cliError, die, isMain, parseArgv, requireHttpUrl, runMain } from './lib
 import { bundleModule } from './lib/bundle.mjs';
 import { SKIP_MODEL, sitModels, skipSentence } from './lib/models.mjs';
 
-const USAGE = `usage: pnpm sit --cabinet vibe-typer [--seat none|pull|mcp] [--model a:cloud,b:cloud]
-          [--levels 3] [--tier 0|1|2|3] [--bot perfect|typist:wpm[:rate]] [--seed n]
-          [--ollama http://127.0.0.1:11434] [--samples 10]
-          [--voice auto|on|off] [--voice-url http://127.0.0.1:7788]`;
+const USAGE = `usage: pnpm sit --cabinet vibe-typer [--seat none|pull|mcp]
+         [--model a:cloud,b:cloud] [--levels 3] [--tier 0|1|2|3]
+         [--bot perfect|typist:wpm[:rate]] [--seed n]
+         [--ollama http://127.0.0.1:11434] [--samples 10]
+         [--voice auto|on|off] [--voice-url http://127.0.0.1:7788]
+next:  start host voice worker first with pnpm voice (--voice off skips it)
+exit:  0 ok · 1 seat/run failed · 2 usage`;
 
 const FLAGS = new Set([
   'cabinet',

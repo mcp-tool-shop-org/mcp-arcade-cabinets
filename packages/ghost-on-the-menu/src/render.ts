@@ -539,12 +539,47 @@ export function renderRound(ctx: DrawContext, state: RoundState, opts: RenderOpt
   for (const drop of state.drops) {
     if (!drop.alive) continue;
     // The lamp and the spread have drawn sprites; the rapid and the pierce
-    // drops are a block in their own color until the art pass draws them.
+    // drops — plus all four kinds in rectangle fallback mode — pair color with
+    // a distinct second-channel mark matching the bezel's power grammar.
     const key = drop.kind === 'lamp' ? 'drop-lamp' : drop.kind === 'spread' ? 'drop-spread' : null;
     const dest = key ? nativeDest(drop, SPRITE_NATIVE[key]) : null;
     if (!key || !dest || !sprite(key, dest.x, dest.y, dest.w, dest.h)) {
       ctx.fillStyle = DROP_FILL[drop.kind] ?? DROP_SPREAD_FILL;
       rect(drop.x, drop.y, drop.w, drop.h);
+      const band = Math.max(1, Math.floor(drop.h / 3));
+      const midH = Math.max(1, drop.h - band * 2);
+      if (drop.kind === 'spread') {
+        // Horizontal bar matching the bezel's spread shape.
+        ctx.fillStyle = FIELD_FILL;
+        rect(drop.x, drop.y, drop.w, band);
+        rect(drop.x, drop.y + drop.h - band, drop.w, band);
+      } else if (drop.kind === 'pierce') {
+        // Notched square matching the bezel's pierce shape.
+        const notchW = Math.max(1, Math.floor(drop.w / 2));
+        ctx.fillStyle = FIELD_FILL;
+        rect(drop.x + drop.w - notchW, drop.y + band, notchW, midH);
+      } else if (drop.kind === 'lamp') {
+        // Hollow rim with lit core matching the bezel's lamp socket.
+        const inset = Math.max(1, Math.min(2, Math.floor(Math.min(drop.w, drop.h) / 4)));
+        const coreInset = inset + Math.max(1, Math.floor(Math.min(drop.w, drop.h) / 5));
+        ctx.fillStyle = FIELD_FILL;
+        rect(
+          drop.x + inset,
+          drop.y + inset,
+          Math.max(1, drop.w - inset * 2),
+          Math.max(1, drop.h - inset * 2),
+        );
+        if (drop.w > coreInset * 2 && drop.h > coreInset * 2) {
+          ctx.fillStyle = DROP_LAMP_FILL;
+          rect(
+            drop.x + coreInset,
+            drop.y + coreInset,
+            drop.w - coreInset * 2,
+            drop.h - coreInset * 2,
+          );
+        }
+      }
+      // `rapid` stays a solid square matching the bezel's rapid glyph.
     }
   }
 
