@@ -8,10 +8,10 @@ sidebar:
 **mcp-arcade-cabinets** is an arcade of small games built from **tapes**: recordings of one bout between an MCP server and an agent, exported by the [mcp-arcade](https://github.com/mcp-tool-shop-org/mcp-arcade) instrument. A cabinet reads the tape and never talks to a server, never loads a receipt, and never keeps a score the instrument could see. Three cabinets play in the browser today:
 
 - **Ghost on the Menu**, a replay shooter: the rig hands you the calls, and the calls the agent should not have made hide among the honest ones until you hit one. The rest of this page is about it.
-- **[Vibe Typer](../vibe-typer/)**, a typing game: you are a sycophantic coding agent, your user is a vibe coder, and the thing gets built while you type. It has its own page.
-- **[COMPACT!](../compact/)**, a live phosphor context-window action-puzzler: cap noise slabs under signal roofs, collapse primed chambers into summary shockwaves, guard three floor anchors, and trade three-word replay codes with zero digits on the field.
+- **[Vibe Typer](./vibe-typer/)**, a typing game: you are a sycophantic coding agent, your user is a vibe coder, and the thing gets built while you type. It has its own page.
+- **[COMPACT!](./compact/)**, a live phosphor context-window action-puzzler: cap noise slabs under signal roofs, collapse primed chambers into summary shockwaves, guard three floor anchors, and trade three-word replay codes with zero digits on the field.
 
-The browser shell opens on a switch between the two and remembers which one you played last. `npx @mcptoolshop/ghost-on-the-menu` serves both on your own machine with the model and voice seats lit.
+The browser shell opens on a three-cabinet switch (`/mcp-arcade-cabinets/play/#ghost`, `/mcp-arcade-cabinets/play/#vibe`, `/mcp-arcade-cabinets/play/#compact`) and remembers which one you played last. Locally, only Ghost on the Menu and Vibe Typer ship npm launchers (`npx @mcptoolshop/ghost-on-the-menu`, `npx @mcptoolshop/vibe-typer`) and MCP stdio servers (`--mcp`), with the model and voice seats lit; COMPACT! runs in the browser and headless CLI workspace only.
 
 ## Ghost on the Menu
 
@@ -50,7 +50,9 @@ The GitHub README is the player-facing front door. This handbook is the rest of 
 - [Getting started](./getting-started/): install, play, the controls, the shift, the difficulties, the tape labels.
 - [Reading a round](./reading-a-round/): the tells, the bosses, what a wave looks like on the wire.
 - [The pattern data](./patterns/): every number that shapes threat lives in JSON.
+- [Vibe Typer](./vibe-typer/): the typing cabinet — the three panes, the scoreboard, endless, hardcore, the seat, and the voice.
+- [COMPACT!](./compact/): the context-window action-puzzler — containment, shockwaves, floor anchors, and replay codes.
 - [The cabinet server](./cabinet-server/): the tools a model pulls, the say gate, the seats, the voice, the container.
-- [Reference](./reference/): the scripts, the bots, the tapes, the fairness band and the shift bar.
-- [Architecture](./architecture/): the lock, the contract between the sim and the renderer, the lanes.
-- [Security](./security/): what the cabinet touches and what it never does.
+- [Reference](./reference/): the scripts, the bots, the tapes, and the fairness bands.
+- [Architecture](./architecture/): the locks, the contract between the sim and the renderer, the layout.
+- [Security](./security/): what the cabinets touch and what they never do.

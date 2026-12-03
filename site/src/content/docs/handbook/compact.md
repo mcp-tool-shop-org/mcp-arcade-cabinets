@@ -2,10 +2,10 @@
 title: COMPACT!
 description: The context-window action-puzzler — zero digits on the field, Signal-framed containment, floor Anchors, and bit-exact three-word replay codes.
 sidebar:
-  order: 4
+  order: 5
 ---
 
-**COMPACT!** is the arcade's third browser cabinet: a falling-block action-puzzler set inside a live phosphor context window, mounted at [`/play/#compact`](/mcp-arcade-cabinets/play/#compact). Every pressure curve, chamber yield, rotation kick, and replay word lives in JSON levers under `packages/compact/patterns/`, backed by a zero-float 60 Hz deterministic simulation and a four-bot fairness sweep over two thousand seeds. Zero digits ever appear on the field.
+**COMPACT!** is the arcade's third browser cabinet: a falling-block action-puzzler set inside a live phosphor context window, mounted at [`/play/#compact`](/mcp-arcade-cabinets/play/#compact). COMPACT! is a browser and headless CLI workspace package (`@mcp-arcade-cabinets/compact`) only — unlike Ghost on the Menu and Vibe Typer, it has no standalone npm launcher package and no MCP stdio server. Every pressure curve, chamber yield, rotation kick, and replay word lives in JSON levers under `packages/compact/patterns/`, backed by a zero-float 60 Hz deterministic simulation and a four-bot fairness sweep over two thousand seeds. Zero digits ever appear on the field.
 
 ## The field
 
@@ -18,7 +18,7 @@ A `10 × 16` visible phosphor well (`160` visible cells backed by `4` hidden spa
   - **Signal (`I, O, T, S, Z, J, L`):** Unified cyan-phosphor polyominoes (`5`-test SRS kicks plus `180°` 1-wide shaft flips). Conductive across full `10`-wide horizontal rows.
   - **Noise Slabs (`2×2`, `3×2`, and telegraphed `4×2` surges):** Matte hatched blocks that never clear on ordinary horizontal rows. `2×2` slabs rotate internal sub-cell tags in place without climbing; `3×2` and `4×2` slabs use a bottom-aligned ARS pivot with wall nudges and at most one upward floor kick per lowest row reached.
   - **Disguised Hazards:** Masked as clean Signal in `NEXT+1` and `NEXT+2`, then unmasked on entering `NEXT` via three redundant cues: an inharmonic bit-crush FM chirp, an off-beat horizontal glitch-shear, and a permanent `45°` corner bite-notch with internal dot stippling.
-  - **Protected Floor Anchors:** Three octagonal cores rooted permanently in the floor (`Row 19`, columns `2`, `5`, and `9` one-indexed), each starting at `Intact` (`2 HP` -> `Cracked 1 HP` -> `Shattered 0 HP`). Live Anchors conduct horizontal `Row 19` clears without being consumed.
+  - **Protected Floor Anchors:** Three octagonal cores rooted permanently in the floor (0-indexed `row 19`, columns `1`, `4`, and `8` in the `10 × 20` grid), each starting at `Intact` (`2 HP` -> `Cracked 1 HP` -> `Shattered 0 HP`). Live Anchors conduct horizontal `row 19` clears without being consumed.
 - **Signal-Framed Containment:** An orthogonal pocket of four or more Noise/Hazard cells primes (`>> <<` amber circuit traces) when every cell directly above its top boundary is sealed by unbroken Signal or Summary tiles. Pressing **Compact** collapses all primed chambers board-wide on that exact frame into superlinear **Summary Tiles** (`Tier-1` gold diamonds and `Tier-2` white-hot ultra-summaries) while sanitizing enclosed Hazards into `+1` Summary tier upgrades.
 - **Conductive Summary Shockwaves & Anchor Repair:** Clearing a full horizontal row carrying `k` Summary weight (`Tier-1 = 1`, `Tier-2 = 2`) vaporizes up to `k` rows of raw Noise, Hazards, and Slag directly beneath it, triggering step-cascade gravity (`8f` per step, `5f` at `Chain 4+`). Reaching **Chain 2+** mends `+1 HP` on a `Cracked` Anchor (`1 -> 2 HP`, never reviving `0 HP` shattered craters).
 - **Semantic Drift (`Slag`):** Re-compacting an enclosed `Tier-2` Summary a third time — or spamming rapid-fire compactions before context heat cools across piece locks — calcifies into inert, non-conductive **Slag** until blasted away by an adjacent Summary shockwave.

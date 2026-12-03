@@ -2,7 +2,7 @@
 title: Architecture
 description: The lock, the contract between the sim and the renderer, and how the two lanes met.
 sidebar:
-  order: 6
+  order: 8
 ---
 
 ## The lock
@@ -10,7 +10,7 @@ sidebar:
 The design is locked in `docs/study-swarm.dispatch.md` on findings that passed citation verification. Five items bind Ghost on the Menu:
 
 - **G1.** Cabinets are read-only consumers of tape JSON. They never load a receipt; the reveal is the tape's wire-derived fact, never a game-computed verdict.
-- **G7.** The cabinet arranges the tape; it does not transcribe it. Lies are the shootable sprites but are not pre-labelled: they reveal on the hit with disproportionate feedback. The round ends with a scene, not a count.
+- **G7.** The cabinet arranges the tape; it does not transcribe it. Lies are the shootable sprites but are not pre-labeled: they reveal on the hit with disproportionate feedback. The round ends with a scene, not a count.
 - **G8.** No shared-guess surface.
 - **G9.** No "you beat" claim except against the instrument's pinned fact.
 - **G10.** Every end screen names the tape, the server and the policy, and nothing more.
@@ -18,6 +18,12 @@ The design is locked in `docs/study-swarm.dispatch.md` on findings that passed c
 Everything else is negotiable; those are not.
 
 Vibe Typer inherits G1, G8, G12, G14 and G17 and adds its own lock, **G23–G30**, in `docs/vibe-typer.dispatch.md`: the scoreboard is the game's number and never the typist's; points correlate with what is built; nothing yells; the context timer is the pace; difficulty is a formula; the user and the agent are authored data behind the gate, with a model allowed as the endless user; the feel budget is high, not extreme; tapes season, never schedule. Its pipeline is the same shape as Ghost's: `createRun` → `stepRun` one keystroke a step → `state.events` drained by the shell into cues → DOM chat and editor, a canvas preview.
+
+COMPACT! inherits G1, G8, and G10 and adds its own lock, **C1–C10**, in `docs/compact.dispatch.md`:
+
+- **Zero digits and single active verb (`C1`, `C2`):** zero digits anywhere on the playfield, pause curtain, resume countdown, or CLI screen region; one active verb (**Compact**) with three permanent floor Anchors rooted at 0-indexed row 19, columns `[1, 4, 8]`.
+- **Zero-float 60 Hz simulation (`C3`, `C4`):** fixed 60 Hz integer simulation over a `10 × 20` `Uint16Array(200)` matrix (`1/65536 G` fixed-point gravity, integer `xmur3` + `mulberry32` PRNG, `Uint8` input bitmasks, ESLint-enforced zero floats in `packages/compact/src/sim/`) with bit-exact three-word hyphenated replay codes drawn from `1,024` clean words.
+- **Containment, fairness, audio, and isolation (`C5`–`C10`):** Signal-framed containment into superlinear Summary tiles, Semantic Drift (`Slag`), Summary cascades, class-split SRS/ARS kicks with four scheduler fairness invariants, drift-free `25 ms / 100 ms` Web Audio synchronized to `AudioContext.getOutputTimestamp()`, accessible preattentive visuals (`phosphor`, `crisp`, `calm`) plus anti-pause-scum curtain, a 2,000-seed 4-bot sweep (`packages/compact/scripts/sweep-band.mjs`), and `VITE_CABINET` isolation so published npm launchers never bundle COMPACT!.
 
 ## The pipeline
 
@@ -49,11 +55,13 @@ Two models built this, each reviewing the other's diff: Grok wrote the tape load
 | -------------------------------------- | ------------------------------------------------------------------------ |
 | `packages/tape-core`                   | Load a tape, refuse forbidden keys, slice by atom, scoring rules kept for a future cabinet |
 | `packages/ghost-on-the-menu/src`       | `prepass`, `sim`, `patterns` (the loader), `render`, `cues`, `audio`, `play` (the bots) |
-| `packages/ghost-on-the-menu/patterns`  | The ten data files (paths, formations, fire, bosses, ladder, waves, player, drops, voice, parallelism) |
-| `packages/cabinet-server`              | The stdio MCP server: `tools.json`, `personas.json`, the gate, the boundary, the seat machine, the say tiers, the voicer |
+| `packages/ghost-on-the-menu/patterns`  | The data files (paths, formations, fire, bosses, ladder, waves, player, drops, voice, parallelism, shift) |
+| `packages/vibe-typer`                  | Typing cabinet: `sim`, `patterns`, `corpus` snippets, difficulty formula, endless seat gate, bots, and fairness band |
+| `packages/compact`                     | Context-window puzzler: zero-float 60 Hz sim, JSON levers (`patterns/`), 3-word replay codec, 4 bots, and 2,000-seed sweep |
+| `packages/cabinet-server`              | The stdio MCP servers for Ghost and Vibe Typer: `tools.json`, `tools.vibe.json`, `personas.json`, gates, seats, and voicer |
 | `voice/`                               | The host-side voice worker (Kokoro, faster-whisper, fx-dub); `pnpm voice`                              |
 | `packages/ghost-on-the-menu/test`      | Unit tests, the fairness band, the expressive-range plot                 |
-| `apps/cabinets`                        | The Vite shell: tape picker, canvas, controls, sprite atlas              |
+| `apps/cabinets`                        | The Vite shell mounting Ghost, Vibe Typer, and COMPACT! (`/play/#ghost`, `/play/#vibe`, `/play/#compact`) |
 | `fixtures/tapes`                       | Twenty tapes: sixteen from the instrument, four the cabinet recorded of itself |
 | `scripts`                              | `play.mjs`, `film.mjs`, `sweep.mjs`, `sit.mjs`, `voice.mjs`              |
-| `docs`                                 | The lock, the dispatches, citation receipts, the panel and review records, the art brief and receipts |
+| `docs`                                 | The locks, the dispatches, citation receipts, the panel and review records, the art brief and receipts |

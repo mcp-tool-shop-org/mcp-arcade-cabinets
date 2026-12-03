@@ -3,7 +3,7 @@ import type { SiteConfig } from '@mcptoolshop/site-theme';
 export const config: SiteConfig = {
   title: 'mcp-arcade-cabinets',
   description:
-    'Arcade games made from what MCP servers said on the wire. Ghost on the Menu, a replay shooter, and Vibe Typer, a typing game. Cabinets read mcp-arcade tapes and never touch the score.',
+    'Arcade games on one deterministic chassis: Ghost on the Menu (a replay shooter), Vibe Typer (a typing game), and COMPACT! (a context-window action-puzzler). Cabinets read mcp-arcade tapes and never touch the score.',
   logoBadge: 'AC',
   brandName: 'mcp-arcade-cabinets',
   repoUrl: 'https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets',
@@ -137,13 +137,41 @@ export const config: SiteConfig = {
       ],
     },
     {
+      kind: 'features',
+      id: 'compact',
+      title: 'Inside COMPACT!',
+      subtitle: 'Zero digits on the field, Signal-framed containment, floor Anchors, and three-word replay codes.',
+      features: [
+        {
+          title: 'A live phosphor context window',
+          desc: 'Ten columns by sixteen visible rows (plus four hidden spawn and kick buffer rows), stepped at a zero-float 60 Hz fixed rate. Every pressure gauge, surge glyph, epoch filament, and anchor socket communicates without a single digit on the field.',
+        },
+        {
+          title: 'Signal-framed containment',
+          desc: 'Cap orthogonal pockets of four or more Noise and Hazard cells under unbroken cyan Signal or Summary roofs, then press Compact to collapse every primed chamber on that exact frame into dense Tier-1 or Tier-2 Summary tiles.',
+        },
+        {
+          title: 'Summary shockwaves and Anchor repair',
+          desc: 'Clearing a full horizontal row carrying Summary weight vaporizes raw Noise, Hazards, and Slag beneath it across cascading drops. Reaching Chain 2+ mends one HP on a Cracked floor Anchor without reviving Shattered craters.',
+        },
+        {
+          title: 'Disguised Hazards and Semantic Drift',
+          desc: 'Hazards look like Signal in NEXT+1 and NEXT+2 and unmask in NEXT through an FM chirp, off-beat shear, and a 45-degree corner bite-notch. Over-compacting Tier-2 Summaries or thrashing context heat calcifies tiles into inert Slag.',
+        },
+        {
+          title: 'Four fairness invariants, 2,000 seeds',
+          desc: 'Clean Opening Quartet, Anti-Flood Slab Guard, High-Gravity Anchor Shield, and Height-Triggered Signal Relief hold across a 2,000-seed four-bot sweep. Three-word codes like phosphor-vector-latch replay any run bit for bit.',
+        },
+      ],
+    },
+    {
       kind: 'code-cards',
       id: 'usage',
       title: 'Play it',
       cards: [
         {
           title: 'In a browser',
-          code: 'https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/play/',
+          code: 'https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/play/\n\n# Direct hash routes:\n# .../play/#ghost   (Ghost on the Menu)\n# .../play/#vibe    (Vibe Typer)\n# .../play/#compact (COMPACT! — browser only, no npm launcher)',
         },
         {
           title: 'Ghost on the Menu, seats lit',
@@ -163,7 +191,7 @@ export const config: SiteConfig = {
         },
         {
           title: 'Ghost as an MCP server',
-          code: 'npx @mcptoolshop/ghost-on-the-menu --mcp\n\n# or the image, no Node:\ndocker run -i --rm --network none ghcr.io/mcp-tool-shop-org/mcp-arcade-cabinets:0.12.0',
+          code: 'npx @mcptoolshop/ghost-on-the-menu --mcp\n\n# or the image, no Node:\ndocker run -i --rm --network none ghcr.io/mcp-tool-shop-org/mcp-arcade-cabinets:0.13.3',
         },
       ],
     },

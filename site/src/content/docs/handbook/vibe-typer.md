@@ -2,7 +2,7 @@
 title: Vibe Typer
 description: The typing cabinet — you are the agent, the user is a vibe coder, and the thing gets built while you type.
 sidebar:
-  order: 3
+  order: 4
 ---
 
 **Vibe Typer** is the arcade's second cabinet: a typing game. You are a coding agent, hard-working and sycophantic. Your user is a vibe coder whose requests are absurd. Each one lands in blue and asks for what the code in front of you actually does; you type the agent's reply, then the code, line by line; the product assembles in the preview; the last line deploys it and the valuation rolls up. Ghost on the Menu is about reading a tape. Vibe Typer is about typing real code fast and clean, with the joke on the situation every developer knows.

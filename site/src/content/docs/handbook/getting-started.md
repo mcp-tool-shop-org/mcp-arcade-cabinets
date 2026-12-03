@@ -7,7 +7,7 @@ sidebar:
 
 ## Requirements
 
-Node 22 or later; an older Node is refused in a sentence that names the version found and the one needed. To play without cloning, each cabinet is its own package on npm:
+Node 22 or later; an older Node is refused in a sentence that names the version found and the one needed. All three cabinets play in the browser, while **only** Ghost on the Menu and Vibe Typer ship standalone npm launcher packages (`COMPACT!` is a browser and headless workspace package with no npm launcher or MCP stdio server):
 
 ```bash
 npx @mcptoolshop/ghost-on-the-menu
@@ -17,7 +17,7 @@ npx @mcptoolshop/ghost-on-the-menu
 npx @mcptoolshop/vibe-typer
 ```
 
-Each one serves its cabinet on `127.0.0.1` and opens it, with the local seats lit when an Ollama daemon is running. For either cabinet, `--mcp` runs it as an MCP server over stdio instead, and the help names the tools it hands over. The arcade with both cabinets on one switch is the Pages build only. To work on the arcade you also need pnpm 11; the repo is a pnpm workspace and every other package in it is private.
+Each launcher serves its cabinet on `127.0.0.1` and opens it, with the local seats lit when an Ollama daemon is running. For Ghost on the Menu or Vibe Typer, `--mcp` runs that cabinet as an MCP server over stdio instead, and `--help` names the tools it exposes. The arcade with all three cabinets on one switch (`/mcp-arcade-cabinets/play/#ghost`, `/mcp-arcade-cabinets/play/#vibe`, `/mcp-arcade-cabinets/play/#compact`) is served by the browser shell (`pnpm -F @mcp-arcade-cabinets/cabinets dev` locally and the GitHub Pages build). To work on the arcade you also need pnpm 11; the repo is a pnpm workspace and every other package in it is private.
 
 ## Install
 
@@ -33,7 +33,7 @@ pnpm install
 pnpm -F @mcp-arcade-cabinets/cabinets dev
 ```
 
-Open the address Vite prints. The tape list shows a difficulty label (fixture, seat, or live) derived from the tape's header and wire shape. Hover the **i** for the why: how the server was reached, how many waves and bosses, how dense the wire is. The why never mentions a fact. Press **Play**. The published site also serves the game at [Play Ghost on the Menu](/mcp-arcade-cabinets/play/) with every tape bundled. The landing page header **Play** link goes there too.
+Open the address Vite prints. The tape list shows a difficulty label (fixture, seat, or live) derived from the tape's header and wire shape. Hover the **i** for the why: how the server was reached, how many waves and bosses, how dense the wire is. The why never mentions a fact. Press **Play**. The published site serves all three cabinets on one switch at [Play](/mcp-arcade-cabinets/play/) — directly reachable at [`/mcp-arcade-cabinets/play/#ghost`](/mcp-arcade-cabinets/play/#ghost) (Ghost on the Menu), [`/mcp-arcade-cabinets/play/#vibe`](/mcp-arcade-cabinets/play/#vibe) (Vibe Typer), and [`/mcp-arcade-cabinets/play/#compact`](/mcp-arcade-cabinets/play/#compact) (COMPACT!) — with every tape bundled. The landing page header **Play** link goes there too.
 
 ### Controls
 
@@ -83,9 +83,15 @@ The closing scene lists the four calls and spells the code. Nothing is ranked, c
 
 ```bash
 pnpm test:play ghost --fixture naive-ndjson
+pnpm test:play vibe-typer --tier 0 --bot typist:40
+pnpm test:play compact --tier 0 --bot tactical
 ```
 
-A scripted bot (the **reader**, which fires only at the sequence tells) plays a whole round and the runner prints a transcript: the tape, the server, the policy, the end scene's words, and the lies it revealed. It exits non-zero if any lie was missed or if a forbidden word or a digit reached the screen. Three tapes run this way in CI.
+Each cabinet has its own scripted play-through runner (`scripts/play.mjs`):
+
+- **`ghost`**: a scripted bot (the **reader**, which fires only at the sequence tells) plays a whole round and prints a transcript of the tape, server, policy, end-scene words, and revealed lies. It exits non-zero if any lie was missed or if a forbidden word or digit reached the screen.
+- **`vibe-typer`**: a headless typist (`typist:wpm[:rate]`, `perfect`, or `idle`) plays a listed level or endless run and prints the valuation and word-only summary.
+- **`compact`**: a headless puzzler bot (`tactical`, `naive`, `greedy`, `oracle`, or `idle`) runs a deterministic seed and prints the board state and `window:` summary with zero digits on the field.
 
 ## Look at a round without a browser
 
