@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The house rules for the authored shelf, applied mechanically.
 //
-// Usage: node scripts/normalize-lines.mjs [--check]
+// Usage: node scripts/normalize-lines.mjs [--check] [--help]
 //
 // The corpus was two shelves bound under one cover. 249 asks punctuated
 // themselves 27 one way and 222 the other; 249 reactions split 124/125; the
@@ -239,8 +239,36 @@ export function plan() {
   return files.map((f) => ({ ...f, changes: changesIn(f.before, f.after) }));
 }
 
+const USAGE = `usage: node packages/vibe-typer/scripts/normalize-lines.mjs [flags]
+
+  --check       report off-rule lines and exit 1 without rewriting files
+  --help, -h    this`;
+
+function die(why) {
+  console.error(`${why}\n${USAGE}`);
+  process.exit(2);
+}
+
+function parseArgv(argv) {
+  let check = false;
+  for (const a of argv) {
+    if (a === '--help' || a === '-h') return { help: true, check: false };
+    if (a === '--check') {
+      check = true;
+      continue;
+    }
+    if (!a.startsWith('-')) die(`unexpected argument ${a}`);
+    die(`unknown flag ${a}`);
+  }
+  return { help: false, check };
+}
+
 async function main(argv) {
-  const check = argv.includes('--check');
+  const { help, check } = parseArgv(argv);
+  if (help) {
+    console.log(USAGE);
+    return 0;
+  }
   const files = plan();
   let touched = 0;
   // The levers are prettier-formatted and `pnpm lint` checks them, so a

@@ -192,6 +192,7 @@
     "code": "public record Rectangle(double width, double height) {\n    public double area() {\n        return width * height;\n    }\n\n    public double perimeter() {\n        return 2 * (width + height);\n    }\n\n    public String describe() {\n        return String.format(\"%.1f x %.1f\", width, height);\n    }\n}",
     "notes": ["Defines a record with area, perimeter, and describe methods for a rectangle."],
     "topics": ["records", "methods", "string-format"],
+    "for": "coffee-loyalty",
     "ask": "size each loyalty card and show its area",
     "reaction": "my fern never saw such neat rectangles."
   },
@@ -221,6 +222,7 @@
       "Practice nested constructors, parentheses, and != null checks."
     ],
     "topics": ["try-with-resources", "io", "auto-close"],
+    "for": "coffee-loyalty",
     "ask": "load the regulars from the member file",
     "reaction": "it loads them while i stretch my legs."
   },
@@ -234,6 +236,7 @@
       "Defines an enum where each constant implements an abstract apply method for arithmetic."
     ],
     "topics": ["enum", "abstract-method", "polymorphism"],
+    "for": "coffee-loyalty",
     "ask": "add subtract or multiply the stamps they earn",
     "reaction": "it handles them while i take a breath."
   },
@@ -247,6 +250,7 @@
       "Implements a generic Pair class with type parameters for two values and a toString override."
     ],
     "topics": ["generics", "class", "encapsulation", "toString"],
+    "for": "coffee-loyalty",
     "ask": "pair each member with their usual order",
     "reaction": "every member now has their own shadow."
   },
@@ -271,6 +275,7 @@
       "Sorts a list of employees by department, then last name, then first name using chained comparators."
     ],
     "topics": ["comparator", "method-reference", "sorting", "printf"],
+    "for": "coffee-loyalty",
     "ask": "sort them by visits then last name",
     "reaction": "most visits first, then the names settle it."
   },
@@ -296,6 +301,7 @@
       "Practice braces, parentheses, and method chaining."
     ],
     "topics": ["interface", "default-method", "abstraction"],
+    "for": "coffee-loyalty",
     "ask": "make {product} greet them and shout it",
     "reaction": "the hello now shouts back at me."
   },

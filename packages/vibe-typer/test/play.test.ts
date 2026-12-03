@@ -386,6 +386,12 @@ describe('the run code and the milestones on the print', () => {
     const wrong = play({ bot: 'perfect', code: 'ZZZZ-ZZZZ-ZZZZ-ZZZZ' });
     expect(wrong.ok).toBe(false);
     expect(wrong.why).toBe('unknown run code');
+    expect(wrong.text).toContain('17-character');
+    const tainted = play({ bot: 'perfect', code: 'BAD\x1b[31m\nCODE' });
+    expect(tainted.ok).toBe(false);
+    expect(tainted.why).toBe('unknown run code');
+    expect(tainted.text).toContain('BAD?[31m?CODE');
+    expect(tainted.text).not.toContain('\x1b');
   });
 
   it('replays a non-zero listed level from the code alone', () => {

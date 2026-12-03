@@ -160,6 +160,7 @@
       "Iterates over a list of strings with a manual index counter and prints each item with its position."
     ],
     "topics": ["foreach", "list", "string-interpolation"],
+    "for": "hourly-praise",
     "ask": "show each hourly praise and its place in line",
     "reaction": "every hour has its place in line."
   },
@@ -253,6 +254,7 @@
       "Groups a list of order tuples by customer name, sums each group, and prints the results sorted by total descending."
     ],
     "topics": ["linq", "groupby", "anonymous-type", "tuples"],
+    "for": "book-club-metaverse",
     "ask": "rank members by the books they finished",
     "reaction": "it ranks them by the books they read."
   },

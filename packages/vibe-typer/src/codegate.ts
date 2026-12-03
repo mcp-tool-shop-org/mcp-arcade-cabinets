@@ -589,15 +589,21 @@ export function reasonText(result: CodeGateResult): string {
   const detail = result.detail === undefined ? '' : ` (${result.detail})`;
   switch (result.reason) {
     case 'empty':
-      return 'there is no code in it';
+      return result.detail === 'shape'
+        ? 'the request is missing required fields (expected ask, code, title, and notes)'
+        : 'there is no code in it';
     case 'not-ascii':
       return 'the code has a character the field cannot show; plain ascii only';
     case 'tab':
       return 'the code has a tab or a carriage return in it; spaces and newlines only';
     case 'too-many-lines':
-      return `a seated request may run to ${MAX_LINES} lines${detail}`;
+      return result.detail?.endsWith(` of ${MAX_TOTAL_LINES}`)
+        ? `a seated request may run to ${MAX_TOTAL_LINES} total lines including blanks${detail}`
+        : `a seated request may run to ${MAX_LINES} lines${detail}`;
     case 'too-wide':
-      return `a seated line may reach ${MAX_COLS} columns${detail}`;
+      return result.detail?.includes(`chars of ${MAX_CODE_CHARS}`)
+        ? `the seated code may reach ${MAX_CODE_CHARS} characters${detail}`
+        : `a seated line may reach ${MAX_COLS} columns${detail}`;
     case 'unbalanced':
       return 'a bracket or a quote in the code is never closed';
     case 'wrong-language':

@@ -660,4 +660,32 @@ describe('the refusal says what it wants', () => {
     expect(reasonText(badNotes)).toContain('the same scan every authored line passes');
     expect(reasonText(badNotes)).not.toContain('said on the field');
   });
+
+  it('distinguishes candidate shape, character cap, and total line cap in reasonText', () => {
+    const malformed = gateCode({ ask: 'bad shape' }, ctx('python', 1));
+    expect(malformed).toEqual({ ok: false, reason: 'empty', detail: 'shape' });
+    const shapeMsg = reasonText(malformed);
+    expect(shapeMsg).toContain('missing required fields');
+    expect(shapeMsg).not.toContain('no code in it');
+
+    const overChars = gateCode(
+      candidate({ code: ' '.repeat(MAX_CODE_CHARS + 1) + 'x = 1' }),
+      ctx('python', 1),
+    );
+    expect(overChars.ok).toBe(false);
+    const charsMsg = reasonText(overChars);
+    expect(charsMsg).toContain(String(MAX_CODE_CHARS));
+    expect(charsMsg).toContain('characters');
+    expect(charsMsg).not.toContain(`${MAX_COLS} columns`);
+
+    const overTotal = gateCode(
+      candidate({ code: `x = 1${'\n'.repeat(MAX_TOTAL_LINES)}y = 2` }),
+      ctx('python', 1),
+    );
+    expect(overTotal.ok).toBe(false);
+    const totalMsg = reasonText(overTotal);
+    expect(totalMsg).toContain(String(MAX_TOTAL_LINES));
+    expect(totalMsg).toContain('total lines');
+    expect(totalMsg).not.toContain(`to ${MAX_LINES} lines`);
+  });
 });

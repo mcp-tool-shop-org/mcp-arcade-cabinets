@@ -715,16 +715,22 @@ export function createRun(opts: CreateRunOpts): RunState {
     throw new Error('createRun: the run code does not parse');
   }
   if (code) {
-    const same =
-      code.seed === opts.seed >>> 0 &&
-      code.tier === tier &&
-      code.endless === opts.endless &&
-      code.stack === opts.stack &&
-      code.startBand === cleanStartBand(opts.startBand) &&
-      (code.levelIndex === undefined || code.levelIndex === (opts.levelIndex ?? 0));
+    const mismatches: string[] = [];
+    if (code.seed !== opts.seed >>> 0) mismatches.push('seed');
+    if (code.tier !== tier) mismatches.push('tier');
+    if (code.endless !== opts.endless) mismatches.push('endless');
+    if (code.stack !== opts.stack) mismatches.push('stack');
+    if (code.startBand !== cleanStartBand(opts.startBand)) mismatches.push('startBand');
+    if (code.levelIndex !== undefined && code.levelIndex !== (opts.levelIndex ?? 0)) {
+      mismatches.push('levelIndex');
+    }
     // Two statements of one run that disagree. Playing either of them is a
     // guess, and the seed on the end card was wrong for exactly this reason.
-    if (!same) throw new Error('createRun: the run code and the options beside it name two runs');
+    if (mismatches.length > 0) {
+      throw new Error(
+        `createRun: the run code and the options beside it name two runs (mismatched ${mismatches.join(', ')})`,
+      );
+    }
     if (code.corpus !== corpusDigestOf(corpusFingerprint(corpus))) {
       // Every snippet's value is read off a trigram model built over the
       // seasoned corpus, so the same code on a build with other tapes plays
@@ -779,7 +785,11 @@ export function createRun(opts: CreateRunOpts): RunState {
     if (stack !== undefined && (corpus.byStack[stack]?.length ?? 0) === 0) {
       throw new Error(`no ${stack} snippets for levels.${levelOffset}`);
     }
-    throw new Error(`patterns/levels.json: levels.${levelOffset}`);
+    const why =
+      !opts.endless && !set.levels.levels[levelOffset]
+        ? `no level at index ${levelOffset} (ladder has ${set.levels.levels.length} levels)`
+        : 'no snippets matched the level plan';
+    throw new Error(`patterns/levels.json: levels.${levelOffset} — ${why}`);
   }
   const state: RunState = {
     plan,

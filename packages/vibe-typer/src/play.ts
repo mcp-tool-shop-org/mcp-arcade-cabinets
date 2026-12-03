@@ -339,7 +339,10 @@ export function play(args: PlayArgs = {}): Transcript {
   // sentence saying so, not a halt.
   const code = args.code === undefined ? null : parseRunCode(args.code);
   if (args.code !== undefined && !code) {
-    return fail(`unknown run code ${args.code}`, 'unknown run code');
+    return fail(
+      `unknown run code ${plain(args.code)}; expected a 17-character XXXX-XXXX-XXXX-XXXXX Crockford base32 code with matching checksum`,
+      'unknown run code',
+    );
   }
   const tier = code ? code.tier : ((args.tier ?? 0) as Tier);
   const seed = code ? code.seed : (args.seed ?? 1);

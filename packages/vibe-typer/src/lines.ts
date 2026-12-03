@@ -278,33 +278,32 @@ export function askFor(
 
 /**
  * A product name that carries its own relative clause — "an app that rates
- * hat collections", "a website that rates your handwriting". Dropped into
- * `make {product} <verb phrase>` it garden-paths: the reader finishes the
- * clause, takes the request for done, and the verb that follows reads as a
- * second request jammed onto the first ("make an app that rates hat
- * collections give the engineering team a raise").
+ * hat collections", "a website that rates your handwriting". Dropped into a
+ * causative/perception frame (`make|let|have|get|tell|teach {product} <verb
+ * phrase>`) it garden-paths: the reader finishes the clause, takes the request
+ * for done, and the verb that follows reads as a second request jammed onto
+ * the first ("make an app that rates hat collections give the engineering team
+ * a raise").
  */
 const RELATIVE_PRODUCT = /\b(that|which|who)\b/i;
-/** The shape that garden-paths, in any case a seat may write it. */
-const MAKE_PRODUCT = /^make {product} /i;
+/** The causative/perception frames that garden-path in any case a seat may write. */
+const CAUSATIVE_PRODUCT = /^(make|let|have|get|tell|teach) \{product\} /i;
 
 /**
  * Fill an ask template. Unknown placeholders are left alone by design.
  *
- * One shape is rewritten rather than filled: `make {product} <verb phrase>`
- * with a product that carries a relative clause becomes `make it <verb
- * phrase>`. The product is on screen above the chat all level, so the
- * pronoun has its antecedent, and "make it ..." is the voice the template
- * pools already speak. Every other shape — the product at the end of the
- * line, a product with no clause in it — fills exactly as it always did.
+ * One shape is rewritten rather than filled: `<verb> {product} <verb phrase>`
+ * for `make|let|have|get|tell|teach` with a product carrying a relative clause
+ * becomes `<verb> it <verb phrase>`. The product stays on screen above the
+ * chat all level, so the pronoun has its antecedent and "<verb> it ..." reads
+ * naturally. Every other shape fills `{product}` and `{title}` directly.
  */
 export function fill(template: string, product: string, snippet: Snippet): string {
+  const match = CAUSATIVE_PRODUCT.exec(template);
   const jams =
-    MAKE_PRODUCT.test(template) &&
-    template.length > 'make {product} '.length &&
-    RELATIVE_PRODUCT.test(product);
+    match !== null && template.length > match[0].length && RELATIVE_PRODUCT.test(product);
   const filled = jams
-    ? `make it ${template.slice('make {product} '.length)}`
+    ? `${match[1]} it ${template.slice(match[0].length)}`
     : template.split('{product}').join(product);
   return filled.split('{product}').join(product).split('{title}').join(safeTitle(snippet));
 }

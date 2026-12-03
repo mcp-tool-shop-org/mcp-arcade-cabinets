@@ -28,7 +28,7 @@ npx @mcptoolshop/vibe-typer
 - **Copilot.** Hold a streak and the editor offers the rest of the line for a few seconds. Tab takes it, for a smaller payout.
 - **Endless** climbs until the bar empties. With a local Ollama daemon running, a model sits as the user and writes the product, the asks and the code you type, behind a code gate (plain ASCII, twelve lines, eighty columns, balanced brackets and quotes, the stack's own language, no barred word, a value inside the band) and the same word gate as every authored line; the menu's endless entry says which seat will sit, and a late or refused answer is the authored pool, silently. On the published page there is no daemon, so endless plays from the corpus.
 - **Hardcore**, from the selector only, drains faster, burns context on every mistyped character, has no Copilot, and ends the level on empty.
-- **The standup** ends a run: the product as you built it, its premise, the user's closing line, the valuation, the milestones reached, and the run's seed. Type the seed into the menu to replay the same run. The **retro** is opt-in: the key pairs that caught you, then how steady your hands were, in words, against this browser's own past and nothing else.
+- **The standup** ends a run: the product as you built it, its premise, the user's closing line, the valuation, the milestones reached, and the 17-character run code (`XXXX-XXXX-XXXX-XXXXX`). Type the run code into the menu to replay the same run. The **retro** is opt-in: the key pairs that caught you, then how steady your hands were, in words, against this browser's own past and nothing else.
 
 ## What you learn
 

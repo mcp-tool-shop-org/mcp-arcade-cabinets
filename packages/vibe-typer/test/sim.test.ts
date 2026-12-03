@@ -1676,7 +1676,7 @@ describe('a level with nothing to plan from', () => {
     ).toThrow(`no integration snippets for levels.${integrationLevel}`);
     // A level index that is not in the file is still a lever fault.
     expect(() => createRun({ seed: 4, tier: 0, endless: false, levelIndex: 99 })).toThrow(
-      'patterns/levels.json: levels.99',
+      'patterns/levels.json: levels.99 — no level at index 99',
     );
   });
 });
@@ -1800,9 +1800,9 @@ describe('the run code', () => {
     const again = createRun({ seed: 4, tier: 0, endless: false, levelIndex: 7, code });
     expect(JSON.stringify(again.plan)).toBe(JSON.stringify(made.plan));
     expect(again.levelIndex).toBe(7);
-    // A mismatch between the code and the options is a halt.
+    // A mismatch between the code and the options is a halt naming the field.
     expect(() => createRun({ seed: 4, tier: 0, endless: false, levelIndex: 3, code })).toThrow(
-      'the run code and the options beside it name two runs',
+      /the run code and the options beside it name two runs \(mismatched levelIndex\)/,
     );
     // A plain v2 code carries levelIndex 0 explicitly.
     const plain = mintRunCode({ seed: 1, tier: 0, endless: false, weak: 0, corpus: 0 });
@@ -1835,10 +1835,10 @@ describe('the run code', () => {
   it('halts on a code that names another run, another corpus or nothing at all', () => {
     const code = runCodeOf(createRun({ seed: 4, tier: 0, endless: false }));
     expect(() => createRun({ seed: 5, tier: 0, endless: false, code })).toThrow(
-      'the run code and the options beside it name two runs',
+      /the run code and the options beside it name two runs \(mismatched seed\)/,
     );
     expect(() => createRun({ seed: 4, tier: 1, endless: false, code })).toThrow(
-      'the run code and the options beside it name two runs',
+      /the run code and the options beside it name two runs \(mismatched tier\)/,
     );
     expect(() => createRun({ seed: 4, tier: 0, endless: false, code: 'ZZZZ-ZZZZ' })).toThrow(
       'the run code does not parse',

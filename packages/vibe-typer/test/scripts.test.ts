@@ -22,6 +22,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PKG = path.resolve(HERE, '..');
 const SWEEP = path.join(PKG, 'scripts', 'sweep-levels.mjs');
 const AUTHOR = path.join(PKG, 'scripts', 'author.mjs');
+const NORMALIZE = path.join(PKG, 'scripts', 'normalize-lines.mjs');
+const PORT = path.join(PKG, 'scripts', 'port-corpus.mjs');
 
 function run(script: string, args: string[]) {
   return spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', timeout: 60000 });
@@ -96,5 +98,37 @@ describe('the authoring script states every flag it accepts', () => {
     // were a flag.
     expect(text).toMatch(/^commands$/m);
     expect(text.trimEnd().split('\n').pop()).toMatch(/^ {2}--apply /);
+  });
+});
+
+describe('normalize-lines and port-corpus CLI flag validation', () => {
+  it('prints usage and exits 0 for --help and -h on both scripts', () => {
+    for (const flag of ['--help', '-h']) {
+      const norm = run(NORMALIZE, [flag]);
+      expect(norm.status).toBe(0);
+      expect(norm.stdout).toContain('--check');
+
+      const port = run(PORT, [flag]);
+      expect(port.status).toBe(0);
+      expect(port.stdout).toContain('--src');
+    }
+  });
+
+  it('refuses unknown flags, missing flag values, and stray args with exit 2', () => {
+    const badCheck = run(NORMALIZE, ['--cehck']);
+    expect(badCheck.status).toBe(2);
+    expect(badCheck.stderr).toContain('unknown flag --cehck');
+
+    const strayPos = run(NORMALIZE, ['extra']);
+    expect(strayPos.status).toBe(2);
+    expect(strayPos.stderr).toContain('unexpected argument extra');
+
+    const missingSrc = run(PORT, ['--src']);
+    expect(missingSrc.status).toBe(2);
+    expect(missingSrc.stderr).toContain('missing value for --src');
+
+    const badPortFlag = run(PORT, ['--srcc', 'foo']);
+    expect(badPortFlag.status).toBe(2);
+    expect(badPortFlag.stderr).toContain('unknown flag --srcc');
   });
 });

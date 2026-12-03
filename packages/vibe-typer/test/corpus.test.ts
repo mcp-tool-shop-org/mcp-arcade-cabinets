@@ -163,8 +163,34 @@ describe('the ported corpus', () => {
     expect(askIsBound('split one bill among five ducks')).toBe(true);
     expect(askIsBound('keep only the socks with no partner')).toBe(true);
     expect(askIsBound('use unknown if the sock has no owner')).toBe(true);
+    expect(askIsBound('find the plants that need more water')).toBe(true);
+    expect(askIsBound('find every unique item in the fridge')).toBe(true);
+    expect(askIsBound('size each loyalty card and show its area')).toBe(true);
+    expect(askIsBound('rank members by the books they finished')).toBe(true);
     expect(askIsBound('add two numbers and show the answer.')).toBe(false);
     expect(askIsBound('let {product} announce it is here.')).toBe(false);
+  });
+
+  it('binds story-specific corpus asks and keeps sql reactions consistent', () => {
+    const byId = new Map(DEFAULT_CORPUS.snippets.map((s) => [s.id, s]));
+    for (const [id, level] of [
+      ['cal-sq-d1-003', 'sandwich-ledger'],
+      ['cal-sq-d3-002', 'plant-dashboard'],
+      ['cal-sq-d3-003', 'plant-dashboard'],
+      ['cal-sq-d3-004', 'plant-dashboard'],
+      ['cal-sq-d3-005', 'plant-dashboard'],
+      ['cal-jv-d4-004', 'coffee-loyalty'],
+      ['cal-js-d2-001', 'handwriting-rater'],
+      ['js-destructuring', 'handwriting-rater'],
+      ['cal-py-d4-002', 'app-that-rates-apps'],
+      ['cal-py-d5-001', 'app-that-rates-apps'],
+      ['py-decorator', 'thermostat-debate'],
+    ] as const) {
+      expect(byId.get(id)?.for, id).toBe(level);
+    }
+    expect(byId.get('cal-sq-d1-003')!.reaction).not.toContain('have a home');
+    expect(byId.get('cal-sq-d7-001')!.reaction).not.toContain('department');
+    expect(byId.get('cal-sq-d7-001')!.reaction).toContain('loop');
   });
 
   // The authoring run of 2026-09-17 (`docs/vibe-typer.reactions.md`): a line

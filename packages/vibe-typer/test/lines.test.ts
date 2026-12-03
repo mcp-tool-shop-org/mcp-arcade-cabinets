@@ -295,13 +295,22 @@ describe('the ask a snippet carries', () => {
   // request jammed onto the first. The field showed "make an app that rates
   // hat collections give the engineering team a raise".
   it('says one request when the product carries its own clause', () => {
-    const jam: Snippet = { ...SNIPPET, ask: 'make {product} give the engineering team a raise' };
-    expect(fill(jam.ask!, 'an app that rates hat collections', jam)).toBe(
-      'make it give the engineering team a raise',
-    );
-    // A product with no clause in it reads fine and is left alone.
-    expect(fill(jam.ask!, 'a rideshare for ducks', jam)).toBe(
-      'make a rideshare for ducks give the engineering team a raise',
+    for (const verb of ['make', 'let', 'have', 'get', 'tell', 'teach']) {
+      const jam: Snippet = {
+        ...SNIPPET,
+        ask: `${verb} {product} give the engineering team a raise`,
+      };
+      expect(fill(jam.ask!, 'an app that rates hat collections', jam)).toBe(
+        `${verb} it give the engineering team a raise`,
+      );
+      // A product with no clause in it reads fine and is left alone.
+      expect(fill(jam.ask!, 'a rideshare for ducks', jam)).toBe(
+        `${verb} a rideshare for ducks give the engineering team a raise`,
+      );
+    }
+    const capped: Snippet = { ...SNIPPET, ask: 'Let {product} say hello first' };
+    expect(fill(capped.ask!, 'a website that rates your handwriting', capped)).toBe(
+      'Let it say hello first',
     );
     // And the product at the end of the line never jammed, so it still fills.
     const tail: Snippet = { ...SNIPPET, ask: 'add my first sandwich to {product}' };
@@ -310,18 +319,30 @@ describe('the ask a snippet carries', () => {
     );
   });
 
-  it('never jams a request in any product the endless ladder can build', () => {
+  it('never jams a request in any product the endless ladder or story ladder can build', () => {
     const { nouns, templates } = DEFAULT_PATTERNS.products;
-    const products = templates.flatMap((t) => nouns.map((n) => t.split('{noun}').join(n)));
-    const asks = DEFAULT_CORPUS.snippets
+    const products = [
+      ...templates.flatMap((t) => nouns.map((n) => t.split('{noun}').join(n))),
+      ...DEFAULT_PATTERNS.levels.levels.map((l) => l.product),
+    ];
+    const causative = /^(make|let|have|get|tell|teach) \{product\} /i;
+    const poolAsks = Object.values(DEFAULT_PATTERNS.user.asks).flatMap((tiers) =>
+      Object.values(tiers).flat(),
+    );
+    const corpusAsks = DEFAULT_CORPUS.snippets
       .map((s) => s.ask)
-      .filter((ask): ask is string => typeof ask === 'string' && ask.startsWith('make {product} '));
+      .filter((ask): ask is string => typeof ask === 'string');
+    const asks = [...poolAsks, ...corpusAsks].filter((ask) => causative.test(ask));
     expect(asks.length).toBeGreaterThan(0);
     for (const product of products) {
       const clause = /\b(that|which|who)\b/i.test(product);
       for (const ask of asks) {
+        const match = causative.exec(ask)!;
+        const rest = ask.slice(match[0].length);
         const said = fill(ask, product, SNIPPET);
-        expect(said.startsWith(clause ? 'make it ' : `make ${product} `), said).toBe(true);
+        expect(said, ask).toBe(
+          clause ? `${match[1]} it ${rest}` : `${match[1]} ${product} ${rest}`,
+        );
       }
     }
   });

@@ -70,6 +70,18 @@ export const STORY_NOUNS: readonly string[] = [
   'opinion',
   'stroke',
   'toy',
+  'plant',
+  'houseplant',
+  'soil',
+  'handwriting',
+  'swirl',
+  'fridge',
+  'yogurt',
+  'praise',
+  'coffee',
+  'loyalty',
+  'book',
+  'newsletter',
 ];
 
 const STORY_NOUN = new RegExp(`\\b(${STORY_NOUNS.join('|')})(?:s|es)?\\b`, 'i');

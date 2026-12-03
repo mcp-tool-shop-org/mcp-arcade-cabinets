@@ -93,6 +93,7 @@
       "Defines an arrow function that returns a greeting and demonstrates chaining a string method on the result."
     ],
     "topics": ["arrow-function", "template-literals"],
+    "for": "handwriting-rater",
     "ask": "want {product} to shout the grade",
     "reaction": "the grade arrives in perfect caps."
   },
@@ -159,6 +160,7 @@
       "Default values apply when the property is undefined."
     ],
     "topics": ["destructuring", "objects", "defaults"],
+    "for": "handwriting-rater",
     "ask": "pull out the loops swirls and tails",
     "reaction": "the loops and swirls come right out."
   },
@@ -224,6 +226,7 @@
       "Creates a Set for unique words and a Map to count occurrences, then iterates over both to display results."
     ],
     "topics": ["set", "map", "for-of", "iterables"],
+    "for": "fridge-chain",
     "ask": "find every unique item in the fridge",
     "reaction": "the fridge now knows every unique one."
   },
