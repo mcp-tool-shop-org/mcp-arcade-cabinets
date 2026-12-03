@@ -120,6 +120,8 @@ export interface CodeGateCtx {
   tolerance: number;
   /** The id the accepted snippet carries. Derived from the code when absent. */
   id?: string;
+  /** The active level's product, carried across requests 2..N after request 1 sets it. */
+  product?: string;
 }
 
 export type CodeGateResult =
@@ -541,13 +543,9 @@ export function gateCode(candidate: unknown, ctx: CodeGateCtx): CodeGateResult {
   if (/[{}]/.test(askText)) return refuse('bad-ask', 'stray brace');
   // The other door into the same field. `loadStack` refuses an authored ask
   // that names a story level's noun without saying which level it is for,
-  // and `askFor` drops a bound ask outside its level — but a seated snippet
-  // carries no `for` (it is written for the level in hand and minted below
-  // without one), so a seat could put "reverse the line of waiting ducks"
-  // into an app for lost socks: the defect the corpus closed, on the path
-  // nobody proofreads. A seat writes for the level in hand, so the answer
-  // here is to refuse rather than to bind.
-  if (askIsBound(askText, seat.product)) return refuse('bad-ask', 'story noun');
+  // and `askFor` drops a bound ask outside its level — so a seated snippet
+  // may only carry a story noun when the level's active product matches it.
+  if (askIsBound(askText, seat.product ?? ctx.product)) return refuse('bad-ask', 'story noun');
   // `lineFault` refuses a non-ASCII line too, since sub-slice B part two;
   // these run first only so the reason is the specific one rather than
   // whichever word rule the line also happens to break.

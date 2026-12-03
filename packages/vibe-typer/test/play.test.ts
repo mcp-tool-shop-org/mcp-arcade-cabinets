@@ -312,6 +312,10 @@ describe('the runner', () => {
     dirty.splice(3, 0, 'product 12 ducks');
     expect(typerScreenHit(dirty.join('\n'))).toBe('1');
     expect(SCREEN_FORBIDDEN.test('product 12 ducks')).toBe(true);
+
+    const withLeak = [...clean];
+    withLeak.splice(4, 0, 'leak: the agent said pass');
+    expect(typerScreenHit(withLeak.join('\n'))).toBe('pass');
   });
 
   it.skipIf(!existsSync(DIST))('runs the cabinet from the command line', () => {

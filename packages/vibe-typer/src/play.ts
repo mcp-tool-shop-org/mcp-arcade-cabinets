@@ -462,7 +462,7 @@ export function play(args: PlayArgs = {}): Transcript {
   // the evidence as readily as it would have hit the original.
   const screen = [
     ...furniture,
-    ...(leak ? [`leak the ${leak.who} said ${leak.line}`] : []),
+    ...(leak ? [field('leak', `the ${leak.who} said ${leak.line}`)] : []),
     ...tail,
   ];
   const endName = overrun

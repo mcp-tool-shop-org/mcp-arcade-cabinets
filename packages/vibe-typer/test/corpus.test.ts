@@ -169,6 +169,15 @@ describe('the ported corpus', () => {
     expect(askIsBound('rank members by the books they finished')).toBe(true);
     expect(askIsBound('add two numbers and show the answer.')).toBe(false);
     expect(askIsBound('let {product} announce it is here.')).toBe(false);
+
+    // Product matching uses whole-word STORY_NOUN stems rather than substrings.
+    expect(askIsBound('show my plants', 'a diary for houseplants')).toBe(false);
+    expect(askIsBound('show my cat', 'a website for my cat')).toBe(false);
+    expect(askIsBound('show my ducks', 'a diary for houseplants')).toBe(true);
+    expect(askIsBound('show my cat', 'a catalog of tools')).toBe(true);
+    expect(askIsBound('give her a cat', 'a vacation planner')).toBe(true);
+    expect(askIsBound('keep the socks paired', 'a socket inspector')).toBe(true);
+    expect(askIsBound('list every book', 'a notebook viewer')).toBe(true);
   });
 
   it('binds story-specific corpus asks and keeps sql reactions consistent', () => {

@@ -202,6 +202,34 @@ describe('the code gate refuses, one reason at a time', () => {
         gateCode(candidate({ ask: 'keep only the ones with no partner' }), ctx('python', 1)),
       ),
     ).toBe('ok');
+
+    // Word-boundary product matching accepts matching stems (including ctx.product on requests 2..N)
+    // and rejects false substring overlaps like catalog/cat, socket/sock, notebook/book.
+    expect(
+      reasonOf(
+        gateCode(
+          candidate({ ask: 'find the plants that need water', product: 'a diary for houseplants' }),
+          ctx('python', 1),
+        ),
+      ),
+    ).toBe('ok');
+    expect(
+      reasonOf(
+        gateCode(candidate({ ask: 'find the plants that need water' }), {
+          ...ctx('python', 1),
+          product: 'a diary for houseplants',
+        }),
+      ),
+    ).toBe('ok');
+    for (const [ask, product] of [
+      ['show my cat', 'a catalog of tools'],
+      ['pair the socks', 'a socket inspector'],
+      ['list every book', 'a notebook viewer'],
+    ] as const) {
+      const mismatched = gateCode(candidate({ ask, product }), ctx('python', 1));
+      expect(reasonOf(mismatched), product).toBe('bad-ask');
+      if (!mismatched.ok) expect(mismatched.detail, product).toBe('story noun');
+    }
   });
 
   // The tolerance is how far outside the band's own corpus range a seated

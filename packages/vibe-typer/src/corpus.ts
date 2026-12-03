@@ -84,19 +84,29 @@ export const STORY_NOUNS: readonly string[] = [
   'newsletter',
 ];
 
-const STORY_NOUN = new RegExp(`\\b(${STORY_NOUNS.join('|')})(?:s|es)?\\b`, 'gi');
+const STORY_NOUN_SOURCE = `\\b(${STORY_NOUNS.join('|')})(?:s|es)?\\b`;
 
 /**
  * True when an ask leans on a story level's premise without matching `product`.
  * Static corpus loading passes no `product`, so every story noun requires `for`;
- * a live seated request whose own `product` already names that noun (e.g.
- * `a diary for houseplants` asking about `plants`) is true to its own premise.
+ * a live seated request whose own `product` already names that whole-word stem
+ * (e.g. `a diary for houseplants` asking about `plants`) matches its premise
+ * without false-matching substrings inside unrelated words like `catalog` or
+ * `socket`.
  */
 export function askIsBound(ask: string, product?: string): boolean {
-  const prod = product?.toLowerCase() ?? '';
-  for (const m of ask.matchAll(STORY_NOUN)) {
+  const prodStems = new Set<string>();
+  if (product) {
+    for (const m of product.matchAll(new RegExp(STORY_NOUN_SOURCE, 'gi'))) {
+      const stem = (m[1] ?? '').toLowerCase();
+      if (stem === '') continue;
+      prodStems.add(stem);
+      if (stem === 'houseplant') prodStems.add('plant');
+    }
+  }
+  for (const m of ask.matchAll(new RegExp(STORY_NOUN_SOURCE, 'gi'))) {
     const stem = (m[1] ?? '').toLowerCase();
-    if (stem !== '' && (prod === '' || !prod.includes(stem))) {
+    if (stem !== '' && !prodStems.has(stem)) {
       return true;
     }
   }
