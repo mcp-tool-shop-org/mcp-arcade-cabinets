@@ -98,30 +98,88 @@
   ],
   "changes": {
     "fileCounts": {
-      "added": 0,
-      "changed": 3,
+      "added": 2,
+      "assigned": 0,
+      "changed": 134,
       "moved": 0,
-      "parts": 2,
-      "removed": 0
+      "parts": 14,
+      "removed": 0,
+      "unassigned": 0
     },
     "items": [
       {
+        "kind": "door",
+        "sentence": "CI's pull request trigger now also names `*.md` and `docs/**`.",
+        "subjects": [
+          ".github/workflows/ci.yml"
+        ]
+      },
+      {
+        "kind": "door",
+        "sentence": "CI's push trigger now also names `*.md` and `docs/**`.",
+        "subjects": [
+          ".github/workflows/ci.yml"
+        ]
+      },
+      {
+        "kind": "door",
+        "sentence": "CI now also runs voice/tests/.",
+        "subjects": [
+          ".github/workflows/ci.yml",
+          "voice/tests/"
+        ]
+      },
+      {
+        "kind": "door",
+        "sentence": "And 3 more changes to doors.",
+        "subjects": []
+      },
+      {
+        "kind": "landing",
+        "sentence": "Dockerfile is now also read by .github/workflows/ci.yml.",
+        "subjects": [
+          "Dockerfile",
+          ".github/workflows/ci.yml"
+        ]
+      },
+      {
+        "kind": "landing",
+        "sentence": "apps/cabinets/index.html is now also read by apps/cabinets/test/main-routes.test.ts.",
+        "subjects": [
+          "apps/cabinets/index.html",
+          "apps/cabinets/test/main-routes.test.ts"
+        ]
+      },
+      {
+        "kind": "landing",
+        "sentence": "apps/cabinets/public/card.svg is now read by apps/cabinets/test/main-routes.test.ts.",
+        "subjects": [
+          "apps/cabinets/public/card.svg",
+          "apps/cabinets/test/main-routes.test.ts"
+        ]
+      },
+      {
+        "kind": "landing",
+        "sentence": "And 8 more new writers and readers of places.",
+        "subjects": []
+      },
+      {
         "kind": "counts",
-        "sentence": "Nothing structural changed since 2026-12-03; 3 files changed content.",
+        "sentence": "2 files added and 134 changed content, across 14 parts.",
         "subjects": []
       }
     ],
     "since": {
-      "commit": "e69de952b68e456d5f416fb09bc03ae5992d9f69",
-      "generatedAt": "2026-12-03T18:22:33.011Z"
+      "commit": "c4c29fee7d5103a826de1e39d645420346da9216",
+      "generatedAt": "2026-12-03T18:44:35.422Z"
     },
-    "unchanged": true
+    "unchanged": false
   },
   "changesTogether": [
     {
       "a": "apps/cabinets/src/vibe-typer.ts",
       "b": "apps/cabinets/test/typer-mount.test.ts",
-      "either": 26,
+      "either": 27,
       "partLabels": [
         "cabinets",
         "cabinets"
@@ -131,12 +189,12 @@
         "cabinets"
       ],
       "relation": "inside",
-      "shared": 17
+      "shared": 18
     },
     {
       "a": "packages/ghost-on-the-menu/src/patterns.ts",
       "b": "packages/ghost-on-the-menu/src/sim.ts",
-      "either": 47,
+      "either": 48,
       "partLabels": [
         "ghost-on-the-menu",
         "ghost-on-the-menu"
@@ -151,7 +209,7 @@
     {
       "a": "packages/ghost-on-the-menu/src/sim.ts",
       "b": "packages/ghost-on-the-menu/src/types.ts",
-      "either": 46,
+      "either": 47,
       "partLabels": [
         "ghost-on-the-menu",
         "ghost-on-the-menu"
@@ -166,7 +224,7 @@
     {
       "a": "packages/ghost-on-the-menu/src/patterns.ts",
       "b": "packages/ghost-on-the-menu/test/sim.test.ts",
-      "either": 43,
+      "either": 44,
       "partLabels": [
         "ghost-on-the-menu",
         "ghost-on-the-menu"
@@ -180,16 +238,18 @@
     }
   ],
   "changesTogetherNote": [
-    "5 files changed together with their own tests, as expected.",
-    "Window: 180 days; a pair counts from 10 shared commits, since 37 source files reach 10 revisions; the floor falls to 3 when fewer than 20 do."
+    "6 files changed together with their own tests, as expected.",
+    "Window: 180 days; a pair counts from 10 shared commits, since 42 source files reach 10 revisions; the floor falls to 3 when fewer than 20 do."
   ],
-  "changesTogetherWithTests": 5,
-  "commit": "c4c29fee7d5103a826de1e39d645420346da9216",
+  "changesTogetherWithTests": 6,
+  "commit": "2df628bcaad3909e7fe1d7b97d3e676a933151ab",
   "defaultBranch": "main",
-  "derived": "16 parts, mostly TypeScript (182 files), JavaScript (24), Python (6), CSS (2), Astro (1) and HTML (1). Work enters through 6 doors; CI and Site each reach 11 parts, and CI is followed because it comes first by name. It publishes @mcptoolshop/ghost-on-the-menu (packages/launcher) and @mcptoolshop/vibe-typer (packages/launcher-vibe-typer) to npm. It deploys a site to GitHub Pages. People run ghost-on-the-menu and vibe-typer.",
+  "derived": "16 parts, mostly TypeScript (184 files), JavaScript (24), Python (6), CSS (2), Astro (1) and HTML (1). Work enters through 6 doors; the busiest is CI, which reaches 12 parts. It publishes @mcptoolshop/ghost-on-the-menu (packages/launcher) and @mcptoolshop/vibe-typer (packages/launcher-vibe-typer) to npm. It deploys a site to GitHub Pages. People run ghost-on-the-menu and vibe-typer.",
   "doors": [
     {
       "checks": [
+        "catalog/server.vibe.yaml",
+        "catalog/server.yaml",
         "packages/",
         "voice/worker.py",
         "apps/",
@@ -203,8 +263,8 @@
         "scripts/voice.mjs",
         "vitest.config.ts"
       ],
-      "checksCount": 12,
-      "checksMore": 10,
+      "checksCount": 14,
+      "checksMore": 49,
       "file": ".github/workflows/ci.yml",
       "id": ".github/workflows/ci.yml",
       "landings": [],
@@ -234,7 +294,12 @@
         {
           "boundary": "cabinets",
           "depth": 0,
-          "files": 38
+          "files": 39
+        },
+        {
+          "boundary": "catalog",
+          "depth": 0,
+          "files": 2
         },
         {
           "boundary": "compact",
@@ -249,7 +314,7 @@
         {
           "boundary": "launcher",
           "depth": 0,
-          "files": 16
+          "files": 17
         },
         {
           "boundary": "launcher-vibe-typer",
@@ -279,7 +344,7 @@
         {
           "boundary": "voice",
           "depth": 0,
-          "files": 1
+          "files": 2
         }
       ],
       "runs": [
@@ -309,18 +374,19 @@
         "packages/vibe-typer/test/scripts.test.ts",
         "packages/vibe-typer/test/sim.test.ts",
         "packages/vibe-typer/test/spelling.test.ts",
-        "scripts/test/"
+        "scripts/test/",
+        "voice/tests/"
       ],
-      "runsCount": 27,
-      "runsMore": 68,
+      "runsCount": 28,
+      "runsMore": 70,
       "sends": [
         "uploads coverage to Codecov",
         "changes other repositories through the GitHub API"
       ],
       "stages": [],
       "triggers": [
-        "on a pull request touching 21 paths",
-        "on a push to main touching 21 paths",
+        "on a pull request touching 23 paths",
+        "on a push to main touching 23 paths",
         "or by hand"
       ]
     },
@@ -350,7 +416,7 @@
             "scripts/voice.mjs",
             "vitest.config.ts"
           ],
-          "checksMore": 203,
+          "checksMore": 205,
           "lead": "on main",
           "runs": [
             "scripts/play.mjs",
@@ -379,7 +445,7 @@
             "packages/vibe-typer/test/spelling.test.ts",
             "scripts/test/"
           ],
-          "runsMore": 52,
+          "runsMore": 53,
           "when": "on main"
         }
       ],
@@ -396,7 +462,7 @@
         {
           "boundary": "cabinets",
           "depth": 0,
-          "files": 37
+          "files": 38
         },
         {
           "boundary": "compact",
@@ -411,7 +477,7 @@
         {
           "boundary": "launcher",
           "depth": 0,
-          "files": 15
+          "files": 16
         },
         {
           "boundary": "launcher-vibe-typer",
@@ -458,8 +524,8 @@
       ],
       "stages": [],
       "triggers": [
-        "on a pull request touching 14 paths",
-        "on a push to main touching 14 paths",
+        "on a pull request touching 15 paths",
+        "on a push to main touching 15 paths",
         "or by hand"
       ]
     },
@@ -485,7 +551,7 @@
         "vitest.config.ts"
       ],
       "checksCount": 18,
-      "checksMore": 204,
+      "checksMore": 206,
       "file": ".github/workflows/release.yml",
       "id": ".github/workflows/release.yml",
       "landings": [],
@@ -500,7 +566,7 @@
         {
           "boundary": "cabinets",
           "depth": 0,
-          "files": 37
+          "files": 38
         },
         {
           "boundary": "compact",
@@ -515,7 +581,7 @@
         {
           "boundary": "launcher",
           "depth": 0,
-          "files": 15
+          "files": 16
         },
         {
           "boundary": "launcher-vibe-typer",
@@ -575,7 +641,7 @@
         "scripts/test/"
       ],
       "runsCount": 29,
-      "runsMore": 98,
+      "runsMore": 100,
       "sends": [
         "changes other repositories through the GitHub API",
         "publishes @mcptoolshop/ghost-on-the-menu (packages/launcher) and @mcptoolshop/vibe-typer (packages/launcher-vibe-typer) to npm (on a run by hand, only with dry_run false)"
@@ -820,7 +886,7 @@
       "to": "tape-core"
     }
   ],
-  "engine": "1.26.0",
+  "engine": "1.27.0",
   "generated": [
     {
       "block": true,
@@ -911,15 +977,16 @@
       ]
     }
   ],
-  "generatedAt": "2026-12-03T18:44:35.422Z",
+  "generatedAt": "2026-12-03T19:32:45.502Z",
   "limits": [
-    "12 imports could not be resolved: `packages/compact/scripts/sweep-band.mjs` imports a path built at run time; `packages/launcher/src/serve.ts` imports a path built at run time, twice; `packages/vibe-typer/scripts/author.mjs` imports a path built at run time; and 8 more.",
-    "6 writes and 10 reads use paths built at run time and are not named here.",
-    "7 writes and 99 reads go to a path their caller passes, not to this repository.",
-    "5 writes and 9 reads go to the directory the command is run in (.venv/, catalog/, film/ and 1 more place), not to this repository.",
-    "2 writes and 5 reads go to the directory the command is run in (film/, fixtures/, ghost and 1 more place) or a path their caller passes, not to this repository.",
-    "4 writes go to a temporary directory, not to this repository.",
-    "41 commands are built at run time and not followed, 38 of them in tests.",
+    "10 imports could not be resolved: `packages/compact/scripts/sweep-band.mjs` imports a path built at run time; `packages/launcher/src/serve.ts` imports a path built at run time, twice; `packages/vibe-typer/scripts/author.mjs` imports a path built at run time; and 6 more.",
+    "8 writes and 11 reads use paths built at run time and are not named here.",
+    "8 writes and 100 reads go to a path their caller passes, not to this repository.",
+    "8 reads go to the directory the command is run in (catalog/ and fixtures/), not to this repository.",
+    "5 reads go to the directory the command is run in (fixtures/, ghost and packages/) or a path their caller passes, not to this repository.",
+    "3 writes go to a temporary directory, not to this repository.",
+    "1 write goes to the directory the command is run in (film), a temporary directory or a path its caller passes, not to this repository.",
+    "49 commands are built at run time and not followed, 46 of them in tests.",
     "There are a Dockerfile that a workflow builds and none pushes and Docker MCP Catalog entries at catalog/server.vibe.yaml and catalog/server.yaml; what ships from them goes from outside this repository, and is not on this page."
   ],
   "mainDoor": ".github/workflows/ci.yml",
@@ -953,21 +1020,21 @@
   ],
   "summary": null,
   "summaryFrom": null,
-  "testFiles": 86,
+  "testFiles": 88,
   "testedBy": {
-    "cabinet-server": 23,
-    "cabinets": 16,
-    "compact": 18,
-    "ghost-on-the-menu": 34,
-    "launcher": 9,
+    "cabinet-server": 24,
+    "cabinets": 17,
+    "compact": 19,
+    "ghost-on-the-menu": 35,
+    "launcher": 10,
     "launcher-vibe-typer": 3,
     "scripts": 8,
-    "tape-core": 28,
-    "vibe-typer": 36,
+    "tape-core": 29,
+    "vibe-typer": 37,
     "voice": 1
   },
   "testedCodeParts": 10,
-  "unnamedWrites": 6,
+  "unnamedWrites": 8,
   "unread": [
     {
       "place": "docs/vibe-typer.author-sample.md",
@@ -985,8 +1052,6 @@
   "unreadFiles": 0,
   "unreadNote": [],
   "untested": [],
-  "untestedNote": [
-    "voice/tests/test_worker.py runs in no workflow."
-  ],
+  "untestedNote": [],
   "written": 13
 }
