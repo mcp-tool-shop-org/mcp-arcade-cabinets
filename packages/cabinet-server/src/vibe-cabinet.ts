@@ -54,7 +54,7 @@ export type AskAnswer =
  * be said over the next piece. `no such request` is a handle the view does
  * not list.
  */
-export type ReactAnswer = 'waiting' | 'dropped' | 'missed' | 'no such request';
+export type ReactAnswer = 'waiting' | 'dropped' | 'missed' | 'upcoming' | 'no such request';
 
 /**
  * Words only, and a place to put a proposal. Everything the four tools can
@@ -132,8 +132,10 @@ export function reactFault(
   if (fault !== null) return { ok: false, reason: fault };
   if (VIBE_NAMES.test(line)) return { ok: false, reason: 'names a tool or a model' };
   const key = lineKey(line);
-  for (const said of recent) {
-    if (lineKey(said) === key) return { ok: false, reason: 'that line was just said' };
+  if (key !== '') {
+    for (const said of recent) {
+      if (lineKey(said) === key) return { ok: false, reason: 'that line was just said' };
+    }
   }
   return { ok: true, line };
 }
@@ -266,25 +268,38 @@ function badArgument(field: string, rule: string, hint?: string): string {
   return hint === undefined ? `${field} must be ${rule}` : `${field} must be ${rule}; ${hint}`;
 }
 
+export const DEFAULT_VIBE_MAX_LOG = 1024;
+
+export interface VibeCabinetOpts {
+  /** Maximum call records retained in `cabinet.log`. Set 0 to disable retention. */
+  maxLog?: number;
+}
+
 /** The typing cabinet: its four tools over a host of words. */
-export function createVibeCabinet(host: VibeHost): VibeCabinet {
+export function createVibeCabinet(host: VibeHost, opts: VibeCabinetOpts = {}): VibeCabinet {
   const log: VibeCallRecord[] = [];
+  const maxLog = opts.maxLog ?? DEFAULT_VIBE_MAX_LOG;
+  const pushLog = (entry: VibeCallRecord) => {
+    if (maxLog <= 0) return;
+    while (log.length >= maxLog) log.shift();
+    log.push(entry);
+  };
   const stuck = () => host.stuck?.() === true;
 
   function view(): VibeToolResult {
-    log.push({ name: 'view', ok: true });
+    pushLog({ name: 'view', ok: true });
     const lines = host.view();
     return text(stuck() ? `${lines}\n${STUCK_VIEW_LINE}` : lines);
   }
 
   function product(args: unknown): VibeToolResult {
     if (stuck()) {
-      log.push({ name: 'product', ok: false });
+      pushLog({ name: 'product', ok: false });
       return text(STUCK_ANSWER);
     }
     const raw = argOf(args, 'product');
     if (typeof raw !== 'string') {
-      log.push({ name: 'product', ok: false });
+      pushLog({ name: 'product', ok: false });
       return text(badArgument('product', 'a few plain words', 'it is the thing being built'), true);
     }
     const name = normalizeLine(raw);
@@ -297,13 +312,13 @@ export function createVibeCabinet(host: VibeHost): VibeCabinet {
       // The log keeps the gate's own word, as `ask` does: it is this
       // package's vocabulary and nothing a client reads. Only the answer is
       // translated.
-      log.push({ name: 'product', ok: false, gate: fault });
+      pushLog({ name: 'product', ok: false, gate: fault });
       return text(
         `the gate refused it (${sayReason(fault)}); the cabinet draws one of its own instead`,
       );
     }
     const r = host.product(name);
-    log.push({ name: 'product', ok: r === 'set', gate: 'ok' });
+    pushLog({ name: 'product', ok: r === 'set', gate: 'ok' });
     return text(
       r === 'set'
         ? 'the next level will build that'
@@ -315,7 +330,7 @@ export function createVibeCabinet(host: VibeHost): VibeCabinet {
 
   function ask(args: unknown): VibeToolResult {
     if (stuck()) {
-      log.push({ name: 'ask', ok: false });
+      pushLog({ name: 'ask', ok: false });
       return text(STUCK_ANSWER);
     }
     const askText = argOf(args, 'ask');
@@ -334,7 +349,7 @@ export function createVibeCabinet(host: VibeHost): VibeCabinet {
       typeof title !== 'string' ||
       typeof notesRaw !== 'string'
     ) {
-      log.push({ name: 'ask', ok: false });
+      pushLog({ name: 'ask', ok: false });
       return text(
         badArgument('ask, code, title and notes', 'words, and all four must be sent'),
         true,
@@ -344,32 +359,36 @@ export function createVibeCabinet(host: VibeHost): VibeCabinet {
       tooLong('ask', key, argOf(args, key)),
     );
     if (over) {
-      log.push({ name: 'ask', ok: false, gate: TOO_LONG });
+      pushLog({ name: 'ask', ok: false, gate: TOO_LONG });
       return text(`the gate refused it (${TOO_LONG}); the cabinet plays one of its own instead`);
     }
     const r = host.ask({ ask: askText, code, title, notes: splitNotes(notesRaw) });
     if (r.kind === 'full') {
-      log.push({ name: 'ask', ok: false, gate: 'full' });
+      pushLog({ name: 'ask', ok: false, gate: 'full' });
       return text('the next level is full');
     }
     if (r.kind === 'refused') {
       // The log keeps the gate's own token — it is this package's word and
       // nothing a client reads. The answer carries the rule instead.
-      log.push({ name: 'ask', ok: false, gate: r.reason });
+      pushLog({ name: 'ask', ok: false, gate: r.reason });
       const detail = sayDetail(r.detail);
       const why = detail === null ? VIBE_ASK_FIX[r.reason] : `${VIBE_ASK_FIX[r.reason]}: ${detail}`;
       return text(`the gate refused it (${why}); the cabinet plays one of its own instead`);
     }
-    log.push({ name: 'ask', ok: true, gate: 'ok' });
+    pushLog({ name: 'ask', ok: true, gate: 'ok' });
     return text('the next request is queued');
   }
 
   function react(args: unknown): VibeToolResult {
     if (stuck()) {
-      log.push({ name: 'react', ok: false });
+      pushLog({ name: 'react', ok: false });
       return text(STUCK_ANSWER);
     }
     const raw = argOf(args, 'text');
+    if (typeof raw !== 'string') {
+      pushLog({ name: 'react', ok: false });
+      return text(badArgument('text', 'words', 'it is the line the user says'), true);
+    }
     const aboutRaw = argOf(args, 'about');
     // Refuse rather than degrade. A handle of the wrong type used to be
     // turned into no handle at all, so the line landed on whatever shipped
@@ -379,7 +398,7 @@ export function createVibeCabinet(host: VibeHost): VibeCabinet {
     // zod shape covers an MCP client, so the gap is the in-process caller.
     // An absent handle stays the untagged path it always was.
     if (aboutRaw !== undefined && typeof aboutRaw !== 'string') {
-      log.push({ name: 'react', ok: false });
+      pushLog({ name: 'react', ok: false });
       return text(
         badArgument(
           'about',
@@ -392,13 +411,13 @@ export function createVibeCabinet(host: VibeHost): VibeCabinet {
     const over = tooLong('react', 'text', raw) || tooLong('react', 'about', aboutRaw);
     const gate = over ? ({ ok: false, reason: TOO_LONG } as const) : reactFault(raw, host.recent());
     if (!gate.ok) {
-      log.push({ name: 'react', ok: false, gate: gate.reason });
+      pushLog({ name: 'react', ok: false, gate: gate.reason });
       return text(
         `the gate refused it (${sayReason(gate.reason)}); the user says one of their own instead`,
       );
     }
     const r = host.react(gate.line, aboutRaw);
-    log.push({ name: 'react', ok: r === 'waiting', gate: r === 'waiting' ? 'ok' : r });
+    pushLog({ name: 'react', ok: r === 'waiting', gate: r === 'waiting' ? 'ok' : r });
     // The answer is honest about the tag: a line written for a request that
     // has already shipped is dropped, not promised, because saying it over
     // the next piece is what the tag was added to stop.
@@ -407,9 +426,11 @@ export function createVibeCabinet(host: VibeHost): VibeCabinet {
         ? 'the user will say it at the next thing that ships'
         : r === 'missed'
           ? 'that request has already shipped; the line missed it and was not said'
-          : r === 'no such request'
-            ? 'the view does not name that request; the line was not said'
-            : 'a reaction is already waiting; dropped',
+          : r === 'upcoming'
+            ? 'that request has not started yet; wait until it is in hand'
+            : r === 'no such request'
+              ? 'the view does not name that request; the line was not said'
+              : 'a reaction is already waiting; dropped',
     );
   }
 
@@ -434,7 +455,7 @@ export function createVibeCabinet(host: VibeHost): VibeCabinet {
         // this boundary has, and the same reason as the shooter's cabinet:
         // this path is reachable from in-process callers that build the name
         // from a string. The create-time handler check stays the andon.
-        log.push({ name: NO_LEVER, ok: false, gate: NO_LEVER });
+        pushLog({ name: NO_LEVER, ok: false, gate: NO_LEVER });
         return text('no such lever on this cabinet', true);
       }
       return handlers[name as VibeToolName](args);

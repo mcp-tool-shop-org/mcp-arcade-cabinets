@@ -484,4 +484,43 @@ describe('a live worker that answers with something else', () => {
     expect(s.refused).toBe(2);
     expect(voiceOutcomes(s)).toBe(s.asked);
   });
+
+  it('rejects null/primitive JSON payloads as receipt failed and enforces redirect and size limits', async () => {
+    for (const payload of [null, 123, 'str', []]) {
+      const fetchImpl = (async () => ({
+        ok: true,
+        status: 200,
+        json: async () => payload,
+      })) as unknown as typeof fetch;
+      const a = await speakLine(JOB, { url: '/voice', fetchImpl });
+      expect(a.status).toBe('receipt failed');
+      expect(a.error).toBe(BAD_PAYLOAD);
+      expect(a.receipt).toBeNull();
+    }
+
+    const seenInit: RequestInit[] = [];
+    const seenUrls: string[] = [];
+    const fetchImpl = (async (url: string, init?: RequestInit) => {
+      seenUrls.push(url);
+      if (init) seenInit.push(init);
+      if (url.endsWith('/stats')) {
+        return { ok: true, json: async () => ({ ok: true, engine: 'kokoro' }) };
+      }
+      return {
+        ok: true,
+        status: 200,
+        text: async () => 'x'.repeat(70 * 1024),
+      };
+    }) as unknown as typeof fetch;
+    const h = await voiceHealth({ url: 'http://127.0.0.1:7788///', fetchImpl });
+    expect(h?.engine).toBe('kokoro');
+    expect(seenUrls[0]).toBe('http://127.0.0.1:7788/stats');
+    expect(seenInit[0]?.redirect).toBe('error');
+
+    const big = await speakLine(JOB, { url: 'http://127.0.0.1:7788/', fetchImpl });
+    expect(seenUrls[1]).toBe('http://127.0.0.1:7788/speak');
+    expect(seenInit[1]?.redirect).toBe('error');
+    expect(big.status).toBe('receipt failed');
+    expect(big.error).toBe(BAD_PAYLOAD);
+  });
 });

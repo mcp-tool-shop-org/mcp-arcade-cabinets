@@ -880,4 +880,87 @@ describe('a reaction names the request it was written about', () => {
     }
     expect(cab.call('view', {}).content[0]!.text).toMatch(/^round the round is not moving$/m);
   });
+
+  it('rejects non-string text in react, avoids empty lineKey repeat collisions, and bounds history', () => {
+    const host = fakeVibeHost();
+    const cab = createVibeCabinet(host, { maxLog: 2 });
+    for (const bad of [42, undefined, null]) {
+      const r = cab.call('react', { text: bad });
+      expect(r.isError).toBe(true);
+    }
+    expect(cab.log).toHaveLength(2);
+    expect(reactFault('---', ['...'])).toEqual({ ok: true, line: '---' });
+    expect(reactFault('---', ['???'])).not.toEqual({
+      ok: false,
+      reason: 'that line was just said',
+    });
+  });
+
+  it('handles upcoming queued handles, multi-level gone handles, and empty about cleanly', () => {
+    const live: VibeLive = {
+      state: createRun({ seed: 3, tier: 0, endless: true }),
+      seed: 3,
+    };
+    const host = vibeHostFor(() => live, { maxAccepted: 1 });
+    const cab = createVibeCabinet(host);
+
+    // Queue a request for the next level.
+    const next = endlessPeek({
+      set: leversOf(live.state),
+      seed: live.seed,
+      tier: planOf(live.state).tier,
+      levelIndex: live.state.levelIndex + 1,
+    });
+    const pool = inBand(corpusOf(live.state), next.stack, next.bandMin, next.bandMax);
+    expect(
+      cab.call('ask', {
+        ask: 'can you make {product} whistle softly',
+        code: pool[0]!.code,
+        title: 'a soft whistle',
+        notes: 'it whistles once',
+      }).content[0]!.text,
+    ).toBe('the next request is queued');
+    expect(
+      cab.call('ask', {
+        ask: 'can you make {product} blink twice',
+        code: pool[0]!.code,
+        title: 'a double blink',
+        notes: 'it blinks once',
+      }).content[0]!.text,
+    ).toBe('the next request is queued');
+    expect(host.accepted).toHaveLength(1);
+
+    // The queued handle is visible in view and answers upcoming rather than no such request.
+    const viewText = cab.call('view', {}).content[0]!.text;
+    const askedLine = viewText.split('\n').find((l) => l.includes('whistle softly'))!;
+    const upcomingHandle = askedLine.split(' ')[1]!;
+    const upcomingReply = cab.call('react', {
+      text: 'that came out lovely',
+      about: upcomingHandle,
+    });
+    expect(upcomingReply.content[0]!.text).toBe(
+      'that request has not started yet; wait until it is in hand',
+    );
+
+    // Explicitly provided empty/whitespace about returns 'no such request' rather than untagged.
+    const emptyAbout = cab.call('react', { text: 'that came out lovely', about: '   ' });
+    expect(emptyAbout.content[0]!.text).toBe(
+      'the view does not name that request; the line was not said',
+    );
+
+    // Advance across multiple levels without calling view/react in between:
+    // the queued handle that shipped in an intermediate level becomes missed.
+    const bot = botFor(parseBot('typist:45')!, 3);
+    const startLevel = live.state.levelIndex;
+    let guard = 0;
+    while (live.state.levelIndex < startLevel + 2 && !live.state.over && guard++ < 400_000) {
+      stepRun(live.state, bot(live.state), DT);
+    }
+    if (live.state.levelIndex >= startLevel + 2) {
+      const missed = cab.call('react', { text: 'that came out lovely', about: upcomingHandle });
+      expect(missed.content[0]!.text).toBe(
+        'that request has already shipped; the line missed it and was not said',
+      );
+    }
+  });
 });

@@ -238,7 +238,7 @@ export function parseRequest(raw: unknown): EndlessRequest | null {
 
 async function askClaudeEndless(prompt: EndlessPrompt, key: string): Promise<EndlessAnswer> {
   const t0 = Date.now();
-  const client = new Anthropic({ apiKey: key, timeout: 20_000, maxRetries: 0 });
+  const client = new Anthropic({ apiKey: key.trim(), timeout: 20_000, maxRetries: 0 });
   try {
     const response = await client.beta.messages.create({
       model: CLAUDE_MODEL,
@@ -317,7 +317,7 @@ export async function askEndlessFor(view: EndlessView, opts: SayOpts): Promise<E
   // no statement of what configuring one would mean. The say seat's twin
   // says the same thing in the same words.
   if (!pick) throw new Error(NO_SEAT('endless'));
-  if (pick.tier === 'claude') return askClaudeEndless(prompt, opts.anthropicKey!);
+  if (pick.tier === 'claude') return askClaudeEndless(prompt, opts.anthropicKey!.trim());
   const chat: ChatOpts = { url: opts.ollamaUrl, model: pick.model };
   if (opts.fetchImpl) chat.fetchImpl = opts.fetchImpl;
   return askOllamaEndless(prompt, chat, pick.tier);

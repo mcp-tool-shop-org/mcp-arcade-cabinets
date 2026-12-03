@@ -3,7 +3,8 @@
 // sends a shape the contract does not admit, and asks for a name that was
 // never on the menu. The endless run underneath is the real sim.
 
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -33,7 +34,7 @@ import {
 } from '../src/server-vibe';
 
 const PKG = path.resolve(__dirname, '..');
-const OUT = path.join(PKG, 'dist', 'server-vibe.test-build.js');
+const BAKED_TAPES = path.resolve(__dirname, '../../../fixtures/tapes');
 
 describe('the version the handshake reports', () => {
   it('is the one the release gate reads, and the one the package carries', () => {
@@ -221,20 +222,28 @@ describe('the headless endless round', () => {
 describe('the stdio server', () => {
   let client: Client;
   let transport: StdioClientTransport;
+  let suiteDir: string;
+  let outFile: string;
 
   beforeAll(async () => {
+    suiteDir = mkdtempSync(path.join(os.tmpdir(), 'vibe-server-stdio-'));
+    outFile = path.join(suiteDir, 'server-vibe.test-build.js');
     await build({
       entryPoints: [path.join(PKG, 'src', 'server-vibe.ts')],
       bundle: true,
       platform: 'node',
       format: 'esm',
-      outfile: OUT,
+      outfile: outFile,
       logLevel: 'warning',
     });
     transport = new StdioClientTransport({
       command: process.execPath,
-      args: [OUT],
-      env: { ...process.env, CABINET_SEED: '5' } as Record<string, string>,
+      args: [outFile],
+      env: {
+        ...process.env,
+        CABINET_SEED: '5',
+        CABINET_TAPES: BAKED_TAPES,
+      } as Record<string, string>,
       stderr: 'pipe',
     });
     client = new Client({ name: 'test', version: '0' });
@@ -243,6 +252,7 @@ describe('the stdio server', () => {
 
   afterAll(async () => {
     await client.close();
+    rmSync(suiteDir, { recursive: true, force: true });
   });
 
   it("lists the four tools, with the contract's words, within two seconds", async () => {
@@ -321,6 +331,11 @@ describe('the stdio server', () => {
 
     const bad = await client.callTool({ name: 'react', arguments: { text: 42 } });
     expect((bad as { isError?: boolean }).isError).toBe(true);
+    const extra = await client.callTool({
+      name: 'react',
+      arguments: { text: 'that is lovely', extra: 'unexpected' },
+    });
+    expect((extra as { isError?: boolean }).isError).toBe(true);
 
     // The tag is optional at the transport: the zod shape used to make every
     // property required whatever the contract's `required` list said, so a

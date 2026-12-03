@@ -282,4 +282,53 @@ describe('the size of a tape the loader will take', () => {
     raw.rows = Array.from({ length: MAX_ROWS + 1 }, () => null);
     expect(() => loadTape(raw)).toThrow(new RegExp(`rows.*at most ${MAX_ROWS}`));
   });
+
+  it('refuses circular references, excessive nesting depth, and unexpected keys with TapeError', () => {
+    const circular = clone() as Record<string, unknown>;
+    circular.container = circular;
+    expect(() => loadTape(circular)).toThrow(TapeError);
+    expect(() => loadTape(circular)).toThrow(/circular/);
+
+    const deep = clone() as Record<string, unknown>;
+    let cur: Record<string, unknown> = {};
+    const rootNested = cur;
+    for (let i = 0; i < 40; i++) {
+      const next: Record<string, unknown> = {};
+      cur.nested = next;
+      cur = next;
+    }
+    deep.container = rootNested;
+    expect(() => loadTape(deep)).toThrow(TapeError);
+    expect(() => loadTape(deep)).toThrow(/depth/);
+
+    const extraRoot = clone();
+    extraRoot.extra = 'unexpected';
+    expect(() => loadTape(extraRoot)).toThrow(TapeError);
+    expect(() => loadTape(extraRoot)).toThrow(/unexpected key/);
+
+    const extraAtom = clone() as { atoms: Record<string, unknown>[] };
+    extraAtom.atoms[0]!.extra = 'unexpected';
+    expect(() => loadTape(extraAtom)).toThrow(TapeError);
+    expect(() => loadTape(extraAtom)).toThrow(/unexpected key/);
+
+    const extraRow = clone() as { rows: Record<string, unknown>[] };
+    extraRow.rows[0]!.extra = 'unexpected';
+    expect(() => loadTape(extraRow)).toThrow(TapeError);
+    expect(() => loadTape(extraRow)).toThrow(/unexpected key/);
+
+    const extraFact = clone() as { facts: Record<string, unknown>[] };
+    extraFact.facts[0]!.extra = 'unexpected';
+    expect(() => loadTape(extraFact)).toThrow(TapeError);
+    expect(() => loadTape(extraFact)).toThrow(/unexpected key/);
+
+    const extraContainer = clone();
+    extraContainer.container = { image_id: null, name_prefix: null, extra: 'unexpected' };
+    expect(() => loadTape(extraContainer)).toThrow(TapeError);
+    expect(() => loadTape(extraContainer)).toThrow(/unexpected key/);
+
+    const extraSeat = clone();
+    extraSeat.seat = { model: null, template_sha256: null, extra: 'unexpected' };
+    expect(() => loadTape(extraSeat)).toThrow(TapeError);
+    expect(() => loadTape(extraSeat)).toThrow(/unexpected key/);
+  });
 });

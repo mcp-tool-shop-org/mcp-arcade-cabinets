@@ -305,6 +305,46 @@ describe('tools.vibe.json', () => {
       'catalog/tools.vibe.json: view.description',
     );
   });
+
+  it('compares properties and required order-independently and rejects unexpected extra keys', () => {
+    const ghost = JSON.parse(readFileSync(path.join(CATALOG, 'tools.json'), 'utf8')) as {
+      name: string;
+      inputSchema: {
+        properties: Record<string, Record<string, unknown>>;
+        required?: string[];
+      };
+      extra?: unknown;
+    }[];
+    const sayEntry = ghost.find((t) => t.name === 'say')!;
+    // Reorder property entries, keys inside property objects, and required array.
+    const reorderedProps: Record<string, Record<string, unknown>> = {};
+    for (const [k, v] of Object.entries(sayEntry.inputSchema.properties).reverse()) {
+      const reversedProp: Record<string, unknown> = {};
+      for (const [pk, pv] of Object.entries(v).reverse()) reversedProp[pk] = pv;
+      reorderedProps[k] = reversedProp;
+    }
+    sayEntry.inputSchema.properties = reorderedProps;
+    sayEntry.inputSchema.required = [...(sayEntry.inputSchema.required ?? [])].reverse();
+    expect(() => assertCatalogTools(ghost)).not.toThrow();
+
+    const extraEntry = JSON.parse(JSON.stringify(ghost)) as Record<string, unknown>[];
+    extraEntry[0]!.extra = true;
+    expect(() => assertCatalogTools(extraEntry)).toThrow(/fire\.extra/);
+
+    const extraSchema = JSON.parse(JSON.stringify(ghost)) as {
+      inputSchema: Record<string, unknown>;
+    }[];
+    extraSchema[0]!.inputSchema.extra = true;
+    expect(() => assertCatalogTools(extraSchema)).toThrow(/fire\.inputSchema\.extra/);
+
+    const extraProp = JSON.parse(JSON.stringify(ghost)) as {
+      inputSchema: { properties: Record<string, Record<string, unknown>> };
+    }[];
+    extraProp[0]!.inputSchema.properties.verb!.extra = true;
+    expect(() => assertCatalogTools(extraProp)).toThrow(
+      /fire\.inputSchema\.properties\.verb\.extra/,
+    );
+  });
 });
 
 describe('what a halt from this loader tells the operator', () => {

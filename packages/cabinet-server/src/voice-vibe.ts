@@ -110,6 +110,7 @@ export interface VibeVoicerStats {
   /** Still at the worker when a newer user line landed. */
   replaced: number;
   receiptFailed: number;
+  speakFailed: number;
   refused: number;
   noWorker: number;
   cached: number;
@@ -157,6 +158,8 @@ interface Slot {
 
 /** How long a take is assumed to run when its receipt gave no length. */
 const NO_LENGTH_S = 3;
+/** Sane ceiling on a receipt-reported audio duration, seconds. */
+const MAX_DURATION_S = 120;
 
 /**
  * Which line may wait behind which. The reaction or the review of the request
@@ -204,6 +207,7 @@ export function createVibeVoicer(opts: VibeVoicerOpts): VibeVoicer {
     dropped: 0,
     replaced: 0,
     receiptFailed: 0,
+    speakFailed: 0,
     refused: 0,
     noWorker: 0,
     cached: 0,
@@ -250,7 +254,12 @@ export function createVibeVoicer(opts: VibeVoicerOpts): VibeVoicer {
   const start = (slot: Slot, how: 'beat' | 'boundary') => {
     slot.status = 'playing';
     slot.finished = false;
-    slot.endsAt = now() + Math.max(1, slot.duration ?? NO_LENGTH_S) * 1000;
+    const rawDuration = slot.duration;
+    const durationS =
+      typeof rawDuration === 'number' && Number.isFinite(rawDuration) && rawDuration > 0
+        ? Math.min(MAX_DURATION_S, Math.max(1, rawDuration))
+        : NO_LENGTH_S;
+    slot.endsAt = now() + durationS * 1000;
     if (how === 'beat') {
       stats.playedOnBeat += 1;
       say('voice: spoke on the beat');
@@ -298,6 +307,7 @@ export function createVibeVoicer(opts: VibeVoicerOpts): VibeVoicer {
           return;
         }
         if (a.status === 'speak failed') {
+          stats.speakFailed += 1;
           say(VOICE_WORDS.speakFailed);
           return;
         }

@@ -124,7 +124,7 @@ function parseCall(args: unknown): SayCall | null {
 
 async function askClaude(prompt: SayPrompt, key: string): Promise<SayAnswer> {
   const t0 = Date.now();
-  const client = new Anthropic({ apiKey: key, timeout: 8_000, maxRetries: 0 });
+  const client = new Anthropic({ apiKey: key.trim(), timeout: 8_000, maxRetries: 0 });
   const def = toolDef('say');
   try {
     const response = await client.beta.messages.create({
@@ -188,7 +188,7 @@ export async function askSay(
   const prompt = sayPrompt(view, persona, seeds, recent);
   const pick = sayTier(opts);
   if (!pick) throw new Error(NO_SEAT('say'));
-  if (pick.tier === 'claude') return askClaude(prompt, opts.anthropicKey!);
+  if (pick.tier === 'claude') return askClaude(prompt, opts.anthropicKey!.trim());
   const chat: ChatOpts = { url: opts.ollamaUrl, model: pick.model };
   if (opts.fetchImpl) chat.fetchImpl = opts.fetchImpl;
   return askOllamaSay(prompt, chat, pick.tier);

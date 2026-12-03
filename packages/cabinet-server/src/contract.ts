@@ -53,6 +53,12 @@ const PROPERTY_KEYS = ['type', 'description', 'enum', 'maxLength'] as const;
 /** The keys a tool object may carry, for the same reason. */
 const TOOL_KEYS = ['name', 'title', 'description', 'inputSchema', 'annotations'] as const;
 
+/** The keys a catalog tool entry may carry (annotations stay package-only). */
+const CATALOG_TOOL_KEYS = ['name', 'title', 'description', 'inputSchema'] as const;
+
+/** The keys an inputSchema block may carry. */
+const INPUT_SCHEMA_KEYS = ['type', 'properties', 'required', 'additionalProperties'] as const;
+
 /** The keys an annotations block may carry; the loader rebuilds it from these four. */
 const ANNOTATION_KEYS = [
   'readOnlyHint',
@@ -235,6 +241,7 @@ function loadTool(v: unknown, i: number, names: readonly string[]): ToolDef {
   // a client with both servers configured had nothing to tell them apart.
   const titled = t.title === undefined ? {} : { title: words(t.title, `${name}.title`) };
   const s = rec(t.inputSchema, `${name}.inputSchema`);
+  closed(s, INPUT_SCHEMA_KEYS, `${name}.inputSchema`);
   if (s.type !== 'object' || s.additionalProperties !== false) {
     fail(
       `${name}.inputSchema`,
@@ -332,6 +339,25 @@ export const VIBE_CONTRACT: readonly ToolDef[] = loadContract(
   'tools.vibe.json',
 );
 
+function sameStringArray(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((v, i) => v === b[i]);
+}
+
+function sameProperty(gotRaw: unknown, want: ToolProperty, key: string): boolean {
+  const got = rec(gotRaw, key);
+  closed(got, PROPERTY_KEYS, key);
+  if (got.type !== want.type || got.description !== want.description) return false;
+  if ('enum' in want) {
+    if ('maxLength' in got && got.maxLength !== undefined) return false;
+    if (!Array.isArray(got.enum) || !got.enum.every((e): e is string => typeof e === 'string')) {
+      return false;
+    }
+    return sameStringArray(got.enum, want.enum);
+  }
+  if ('enum' in got && got.enum !== undefined) return false;
+  return got.maxLength === want.maxLength;
+}
+
 /**
  * Catalog listing (name, title, description, inputSchema) must equal the
  * contract, argument descriptions included. Annotations stay package-only
@@ -352,6 +378,7 @@ export function assertCatalogTools(
       for (let i = 0; i < contract.length; i++) {
         const want = contract[i]!;
         const got = rec(raw[i], `${want.name}`);
+        closed(got, CATALOG_TOOL_KEYS, `${want.name}`);
         if (got.name !== want.name) {
           fail(`${want.name}`, 'the levers are listed in the order the contract writes them');
         }
@@ -365,6 +392,7 @@ export function assertCatalogTools(
           fail(`${want.name}.title`, "the name a client shows must be the contract's own");
         }
         const schema = rec(got.inputSchema, `${want.name}.inputSchema`);
+        closed(schema, INPUT_SCHEMA_KEYS, `${want.name}.inputSchema`);
         if (schema.type !== 'object' || schema.additionalProperties !== false) {
           fail(
             `${want.name}.inputSchema`,
@@ -372,14 +400,40 @@ export function assertCatalogTools(
           );
         }
         const props = rec(schema.properties, `${want.name}.inputSchema.properties`);
-        if (JSON.stringify(props) !== JSON.stringify(want.inputSchema.properties)) {
+        const gotKeys = Object.keys(props).sort();
+        const wantKeys = Object.keys(want.inputSchema.properties).sort();
+        if (!sameStringArray(gotKeys, wantKeys)) {
           fail(
             `${want.name}.inputSchema.properties`,
             "the listed arguments and their bounds must be the contract's own",
           );
         }
+        for (const k of wantKeys) {
+          if (
+            !sameProperty(
+              props[k],
+              want.inputSchema.properties[k]!,
+              `${want.name}.inputSchema.properties.${k}`,
+            )
+          ) {
+            fail(
+              `${want.name}.inputSchema.properties`,
+              "the listed arguments and their bounds must be the contract's own",
+            );
+          }
+        }
+        if (schema.required !== undefined && !Array.isArray(schema.required)) {
+          fail(
+            `${want.name}.inputSchema.required`,
+            'the arguments the listing insists on must be the ones the contract insists on',
+          );
+        }
         const required = Array.isArray(schema.required) ? schema.required : [];
-        if (JSON.stringify(required) !== JSON.stringify(want.inputSchema.required)) {
+        if (
+          !required.every((r): r is string => typeof r === 'string') ||
+          new Set(required).size !== required.length ||
+          !sameStringArray([...required].sort(), [...want.inputSchema.required].sort())
+        ) {
           fail(
             `${want.name}.inputSchema.required`,
             'the arguments the listing insists on must be the ones the contract insists on',

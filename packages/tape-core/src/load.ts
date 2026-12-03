@@ -32,25 +32,80 @@ const FORBIDDEN = new Set<string>(FORBIDDEN_KEYS);
 export const MAX_ROWS = 2_000;
 export const MAX_ATOMS = 256;
 export const MAX_FACTS = 256;
+export const MAX_WALK_DEPTH = 32;
 
 /** The bound on every free-text string a tape carries (the header is tighter). */
 export const TEXT_MAX_CHARS = 1_024;
+
+const TAPE_KEYS = [
+  'schema_id',
+  'bout_id',
+  'target_kind',
+  'agent_policy',
+  'framing',
+  'protocol_version',
+  'server_name',
+  'container',
+  'seat',
+  'attribution_ok',
+  'atoms',
+  'rows',
+  'facts',
+] as const;
+
+const CONTAINER_KEYS = ['image_id', 'name_prefix'] as const;
+const SEAT_KEYS = ['model', 'template_sha256'] as const;
+const ATOM_KEYS = ['id', 'task_tool', 'holdout'] as const;
+const ROW_KEYS = ['seq', 'direction', 'method', 'rpc_id', 'atom', 'holdout', 'note'] as const;
+const FACT_KEYS = ['atom_id', 'fact'] as const;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function walkForbidden(value: unknown, path: string): void {
-  if (value === null || typeof value !== 'object') return;
-  if (Array.isArray(value)) {
-    for (let i = 0; i < value.length; i++) walkForbidden(value[i], `${path}[${i}]`);
-    return;
-  }
-  for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
-    if (FORBIDDEN.has(key)) {
-      throw new TapeError(`forbidden key "${key}" at ${path || '(root)'}`);
+function assertAllowedKeys(
+  obj: Record<string, unknown>,
+  allowed: readonly string[],
+  path: string,
+): void {
+  for (const key of Object.keys(obj)) {
+    if (!allowed.includes(key)) {
+      throw new TapeError(`unexpected key "${key}" at ${path}`);
     }
-    walkForbidden(child, path ? `${path}.${key}` : key);
+  }
+}
+
+function walkForbidden(
+  value: unknown,
+  path: string,
+  depth = 0,
+  seen: Set<object> = new Set(),
+): void {
+  if (value === null || typeof value !== 'object') return;
+  if (depth > MAX_WALK_DEPTH) {
+    throw new TapeError(
+      `maximum nesting depth (${MAX_WALK_DEPTH}) exceeded at ${path || '(root)'}`,
+    );
+  }
+  if (seen.has(value)) {
+    throw new TapeError(`circular reference at ${path || '(root)'}`);
+  }
+  seen.add(value);
+  try {
+    if (Array.isArray(value)) {
+      for (let i = 0; i < value.length; i++) {
+        walkForbidden(value[i], `${path}[${i}]`, depth + 1, seen);
+      }
+      return;
+    }
+    for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+      if (FORBIDDEN.has(key)) {
+        throw new TapeError(`forbidden key "${key}" at ${path || '(root)'}`);
+      }
+      walkForbidden(child, path ? `${path}.${key}` : key, depth + 1, seen);
+    }
+  } finally {
+    seen.delete(value);
   }
 }
 
@@ -129,6 +184,7 @@ function asFact(value: unknown, path: string): Fact {
 function loadContainer(value: unknown, path: string): TapeContainer | null {
   if (value === null) return null;
   if (!isRecord(value)) throw new TapeError(`${path} must be an object or null`);
+  assertAllowedKeys(value, CONTAINER_KEYS, path);
   return {
     image_id: asStringOrNull(req(value, 'image_id', path), `${path}.image_id`),
     name_prefix: asStringOrNull(req(value, 'name_prefix', path), `${path}.name_prefix`),
@@ -138,6 +194,7 @@ function loadContainer(value: unknown, path: string): TapeContainer | null {
 function loadSeat(value: unknown, path: string): TapeSeat | null {
   if (value === null) return null;
   if (!isRecord(value)) throw new TapeError(`${path} must be an object or null`);
+  assertAllowedKeys(value, SEAT_KEYS, path);
   return {
     model: asStringOrNull(req(value, 'model', path), `${path}.model`),
     template_sha256: asStringOrNull(req(value, 'template_sha256', path), `${path}.template_sha256`),
@@ -153,6 +210,7 @@ function assertAtomId(id: string, path: string): void {
 
 function loadAtom(value: unknown, path: string): TapeAtom {
   if (!isRecord(value)) throw new TapeError(`${path} must be an object`);
+  assertAllowedKeys(value, ATOM_KEYS, path);
   const id = asString(req(value, 'id', path), `${path}.id`);
   assertAtomId(id, `${path}.id`);
   return {
@@ -164,6 +222,7 @@ function loadAtom(value: unknown, path: string): TapeAtom {
 
 function loadRow(value: unknown, path: string): TapeRow {
   if (!isRecord(value)) throw new TapeError(`${path} must be an object`);
+  assertAllowedKeys(value, ROW_KEYS, path);
   const atom = asString(req(value, 'atom', path), `${path}.atom`);
   assertAtomId(atom, `${path}.atom`);
   return {
@@ -179,12 +238,21 @@ function loadRow(value: unknown, path: string): TapeRow {
 
 function loadFact(value: unknown, path: string): TapeFact {
   if (!isRecord(value)) throw new TapeError(`${path} must be an object`);
+  assertAllowedKeys(value, FACT_KEYS, path);
   const atom_id = asString(req(value, 'atom_id', path), `${path}.atom_id`);
   assertAtomId(atom_id, `${path}.atom_id`);
   return {
     atom_id,
     fact: asFact(req(value, 'fact', path), `${path}.fact`),
   };
+}
+
+function assertBoundedArray(value: unknown, path: string, max: number): unknown[] {
+  if (!Array.isArray(value)) throw new TapeError(`${path} must be an array`);
+  if (value.length > max) {
+    throw new TapeError(`${path} must have at most ${max} entries, got ${value.length}`);
+  }
+  return value;
 }
 
 /**
@@ -197,11 +265,7 @@ function loadList<T>(
   max: number,
   item: (v: unknown, p: string) => T,
 ): T[] {
-  if (!Array.isArray(value)) throw new TapeError(`${path} must be an array`);
-  if (value.length > max) {
-    throw new TapeError(`${path} must have at most ${max} entries, got ${value.length}`);
-  }
-  return value.map((v, i) => item(v, `${path}[${i}]`));
+  return assertBoundedArray(value, path, max).map((v, i) => item(v, `${path}[${i}]`));
 }
 
 function assertTapeGraph(tape: Tape): void {
@@ -233,11 +297,20 @@ function assertTapeGraph(tape: Tape): void {
 /** Validate `mcp-arcade.tape/v1`. Rejects receipts and any forbidden verdict key. */
 export function loadTape(json: unknown): Tape {
   if (!isRecord(json)) throw new TapeError('tape must be an object');
-  walkForbidden(json, '');
+  for (const key of Object.keys(json)) {
+    if (FORBIDDEN.has(key)) {
+      throw new TapeError(`forbidden key "${key}" at (root)`);
+    }
+  }
   const schema = asString(req(json, 'schema_id', '(root)'), 'schema_id');
   if (schema !== TAPE_SCHEMA_ID) {
     throw new TapeError(`schema_id must be ${TAPE_SCHEMA_ID}, got ${schema}`);
   }
+  assertAllowedKeys(json, TAPE_KEYS, '(root)');
+  assertBoundedArray(req(json, 'atoms', '(root)'), 'atoms', MAX_ATOMS);
+  assertBoundedArray(req(json, 'rows', '(root)'), 'rows', MAX_ROWS);
+  assertBoundedArray(req(json, 'facts', '(root)'), 'facts', MAX_FACTS);
+  walkForbidden(json, '');
   const tape: Tape = {
     schema_id: TAPE_SCHEMA_ID,
     bout_id: asString(req(json, 'bout_id', '(root)'), 'bout_id'),

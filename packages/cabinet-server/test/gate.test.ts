@@ -118,6 +118,11 @@ describe('the say gate', () => {
     expect(lineKey('Hello, World!')).toBe('helloworld');
   });
 
+  it('does not collide on repeat when lineKey is empty', () => {
+    expect(gateLine('...', { recent: ['---'] }).ok).toBe(true);
+    expect(gateLine('こんにちは', { recent: ['さようなら'] }).ok).toBe(true);
+  });
+
   it('refuses nothing at all', () => {
     expect(gateLine('')).toEqual({ ok: false, reason: 'empty' });
     expect(gateLine('   ')).toEqual({ ok: false, reason: 'empty' });

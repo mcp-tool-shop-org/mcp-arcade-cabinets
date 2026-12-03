@@ -4,7 +4,7 @@
 // nothing else is written there. Tools list at once: the sim is built
 // before the transport connects.
 
-import { readdirSync, readFileSync } from 'node:fs';
+import { lstatSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -22,7 +22,7 @@ import {
   type RoundState,
 } from '@mcp-arcade-cabinets/ghost-on-the-menu';
 import { botFor } from '@mcp-arcade-cabinets/ghost-on-the-menu/src/play';
-import { loadTape, type Tape } from '@mcp-arcade-cabinets/tape-core';
+import { loadTape, TapeError, type Tape } from '@mcp-arcade-cabinets/tape-core';
 
 import { createCabinet, type Cabinet, type TapeSource } from './cabinet';
 import { assertCatalogTools, CONTRACT, type ToolDef } from './contract';
@@ -74,6 +74,8 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 /** `packages/cabinet-server/{src,dist}` → the repo's fixtures. Baked into the image later. */
 export const DEFAULT_TAPES_DIR = path.resolve(here, '..', '..', '..', 'fixtures', 'tapes');
 
+const MAX_TAPE_FILE_BYTES = 2 * 1024 * 1024;
+
 function listTapesDir(dir: string, warnMissing: boolean): { name: string; tape: Tape }[] {
   let names: string[];
   try {
@@ -87,19 +89,25 @@ function listTapesDir(dir: string, warnMissing: boolean): { name: string; tape: 
   for (const f of names) {
     if (!f.endsWith('.tape.json')) continue;
     const name = f.replace(/\.tape\.json$/, '');
+    const full = path.join(dir, f);
     try {
-      out.push({ name, tape: loadTape(JSON.parse(readFileSync(path.join(dir, f), 'utf8'))) });
+      const st = lstatSync(full);
+      if (!st.isFile()) {
+        warnLine(`tape ${name}: unreadable\n`);
+        continue;
+      }
+      if (st.size > MAX_TAPE_FILE_BYTES) {
+        warnLine(`tape ${name}: too large\n`);
+        continue;
+      }
+      out.push({ name, tape: loadTape(JSON.parse(readFileSync(full, 'utf8'))) });
     } catch (err) {
-      const code =
-        err && typeof err === 'object' && 'code' in err
-          ? String((err as { code: unknown }).code)
-          : '';
       const why =
-        code === 'ENOENT' || code === 'EACCES'
-          ? 'unreadable'
-          : err instanceof Error
-            ? err.message
-            : 'did not load';
+        err instanceof TapeError
+          ? err.message
+          : err instanceof SyntaxError
+            ? 'invalid json'
+            : 'unreadable';
       warnLine(`tape ${name}: ${why}\n`);
     }
   }
@@ -169,7 +177,7 @@ function zodShape(def: ToolDef) {
     const base = p.description === undefined ? typed : typed.describe(p.description);
     shape[k] = needed.has(k) ? base : base.optional();
   }
-  return shape;
+  return z.strictObject(shape);
 }
 
 export interface HeadlessOpts {
@@ -184,6 +192,8 @@ export interface HeadlessOpts {
   voiceUrl?: string | null;
   /** The worker's bearer token (VOICE_TOKEN), when it binds beyond loopback. */
   voiceToken?: string;
+  /** Maximum call records retained in `cabinet.log`. Set 0 to disable retention. */
+  maxLog?: number;
   /**
    * The stderr sink for the voice hook's once-lines, taken as an argument so
    * a test can read them without a spawn — the same shape `guardStep` uses.
@@ -276,7 +286,10 @@ export function headlessRound(opts: HeadlessOpts = {}) {
   // Owned here rather than by `startStdio`, because the cabinet is built here
   // and the tools have to be able to read the count.
   const faults = createStepFaults();
-  const voiceUrl = opts.voiceUrl === undefined ? DEFAULT_VOICE_URL : opts.voiceUrl;
+  const rawVoiceUrl = opts.voiceUrl === undefined ? DEFAULT_VOICE_URL : opts.voiceUrl;
+  const voiceUrl = rawVoiceUrl
+    ? voiceUrlOf(rawVoiceUrl.trim(), Boolean(opts.voiceToken?.trim()))
+    : null;
   const note = voiceNotes(opts.warn ?? warnLine);
   // Whether the worker will speak for us. Probed via authenticated GET /stats
   // (bearer when set) with a short abort at start and on a cadence, and set
@@ -327,6 +340,7 @@ export function headlessRound(opts: HeadlessOpts = {}) {
           workerUp = false;
           return;
         }
+        if (refusedAuth || !workerUp) takeGen += 1;
         refusedAuth = false;
         markLive();
       })
@@ -358,40 +372,50 @@ export function headlessRound(opts: HeadlessOpts = {}) {
             return workerUp ? 'checking' : false;
           },
           voiceRefused: () => refusedAuth,
-          voice: (job) => {
+          voice: (job, retry) => {
             voiced.asked += 1;
             const gen = takeGen;
-            void speakLine(job, voiceOpts).then((a) => {
-              const live = gen === takeGen;
-              // Said once on stderr, path-free, whatever the take does to
-              // the liveness bit below.
-              note(a);
-              if (a.status === 'voiced') {
-                voiced.ok += 1;
-                if (live) markLive();
-              } else if (a.status === 'receipt failed') {
-                voiced.failed += 1;
-                if (live) markLive();
-              } else if (a.status === 'speak failed') {
-                voiced.failed += 1;
-                if (live) markLive();
-              } else if (a.status === 'refused' && a.refused !== 'auth') {
-                voiced.refused += 1;
-                if (live) markLive();
-              } else if (a.status === 'refused') {
-                voiced.refused += 1;
-                refusedAuth = true;
-                if (live) dropWorker();
-              } else {
-                voiced.noWorker += 1;
-                if (live) dropWorker();
-              }
-            });
+            void speakLine(job, voiceOpts)
+              .then((a) => {
+                const live = gen === takeGen;
+                if (a.status !== 'voiced') retry?.();
+                // Said once on stderr, path-free, whatever the take does to
+                // the liveness bit below.
+                note(a);
+                if (a.status === 'voiced') {
+                  voiced.ok += 1;
+                  if (live) markLive();
+                } else if (a.status === 'receipt failed') {
+                  voiced.failed += 1;
+                  if (live) markLive();
+                } else if (a.status === 'speak failed') {
+                  voiced.failed += 1;
+                  if (live) markLive();
+                } else if (a.status === 'refused' && a.refused !== 'auth') {
+                  voiced.refused += 1;
+                  if (live) markLive();
+                } else if (a.status === 'refused') {
+                  voiced.refused += 1;
+                  if (live) {
+                    refusedAuth = true;
+                    dropWorker();
+                  }
+                } else {
+                  voiced.noWorker += 1;
+                  if (live) dropWorker();
+                }
+              })
+              .catch(() => {
+                retry?.();
+              });
           },
         }
       : {}),
   });
-  const cabinet: Cabinet = createCabinet(host);
+  const cabinet: Cabinet = createCabinet(
+    host,
+    opts.maxLog === undefined ? undefined : { maxLog: opts.maxLog },
+  );
   const step = (dt: number) => {
     if (live.state.scene) {
       // A new round is a new state and a new bot, and the host forgets the
@@ -447,10 +471,37 @@ export function buildServer(cabinet: Cabinet): McpServer {
  * it, and `new URL` alone would accept it (as a scheme), so the scheme is
  * checked too.
  */
-function voiceUrlOf(raw: string): string | null {
+function isLoopbackHost(hostname: string): boolean {
+  const h = hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  return (
+    h === 'localhost' ||
+    h === '::1' ||
+    h === '127.0.0.1' ||
+    /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h)
+  );
+}
+
+function isMetadataOrLinkLocalHost(hostname: string): boolean {
+  const h = hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  return (
+    h === 'metadata.google.internal' ||
+    h.startsWith('169.254.') ||
+    /^fe[89ab][0-9a-f]:/.test(h) ||
+    h.startsWith('::ffff:169.254.') ||
+    h.startsWith('::ffff:a9fe:')
+  );
+}
+
+export function voiceUrlOf(raw: string, hasToken = false): string | null {
   try {
     const u = new URL(raw);
-    return u.protocol === 'http:' || u.protocol === 'https:' ? raw : null;
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+    if (u.username !== '' || u.password !== '') return null;
+    if (u.search !== '' || u.hash !== '') return null;
+    if (isMetadataOrLinkLocalHost(u.hostname)) return null;
+    if (hasToken && u.protocol === 'http:' && !isLoopbackHost(u.hostname)) return null;
+    const cleanPath = u.pathname.replace(/\/+$/, '');
+    return `${u.origin}${cleanPath}`;
   } catch {
     return null;
   }
@@ -514,10 +565,14 @@ export function ghostEnv(
   // route stays exactly one variable away: DEFAULT_VOICE_URL is what
   // VOICE_URL means when it is set to that bare default, not what silence
   // means.
+  const hasToken =
+    (typeof opts.voiceToken === 'string' && opts.voiceToken.trim() !== '') ||
+    Boolean(setEnv(env.VOICE_TOKEN));
+
   if (opts.voiceUrl === undefined && env.VOICE_URL === undefined) out.voiceUrl = null;
   if (opts.voiceUrl === undefined && env.VOICE_URL !== undefined) {
     const raw = env.VOICE_URL.trim();
-    const url = raw === '' ? null : voiceUrlOf(raw);
+    const url = raw === '' ? null : voiceUrlOf(raw, hasToken);
     // An empty VOICE_URL is the Catalog's own silent default and says
     // nothing; one that cannot be read says so once and then plays silent.
     if (raw !== '' && url === null) {
@@ -621,11 +676,14 @@ export function stopOn(
 /** The two a container runtime and a terminal send; both are the same stop here. */
 export const STOP_SIGNALS: readonly NodeJS.Signals[] = ['SIGTERM', 'SIGINT'];
 
-export async function startStdio(opts: HeadlessOpts = {}): Promise<StdioServerTransport> {
+export async function startStdio(
+  opts: HeadlessOpts = {},
+  onShutdown?: (close: () => Promise<void>) => void,
+): Promise<StdioServerTransport> {
   checkCatalogListing();
   const read = ghostEnv(process.env, opts);
   for (const note of read.notes) warnLine(note);
-  const h = headlessRound(read.opts);
+  const h = headlessRound({ maxLog: 0, ...read.opts });
   const server = buildServer(h.cabinet);
   let last = Date.now();
   // A throw from the sim is a quiet round, never a dead server (see step-guard).
@@ -633,14 +691,23 @@ export async function startStdio(opts: HeadlessOpts = {}): Promise<StdioServerTr
   const step = guardStep(h.step, h.faults, warnLine);
   const timer = setInterval(() => {
     const now = Date.now();
-    const dt = Math.min(0.05, (now - last) / 1000);
+    const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
     last = now;
     step(dt);
   }, 33);
   timer.unref();
   const probeTimer = setInterval(h.probe, VOICE_PROBE_S * 1000);
   probeTimer.unref();
+  const clearTimers = () => {
+    clearInterval(timer);
+    clearInterval(probeTimer);
+  };
   const transport = new StdioServerTransport();
+  transport.onclose = clearTimers;
+  onShutdown?.(async () => {
+    clearTimers();
+    await transport.close();
+  });
   await server.connect(transport);
   process.stderr.write(tagged(`${SERVER_VERSION}: ${h.fixture}, tools listed\n`));
   return transport;
@@ -658,13 +725,13 @@ if (invoked === fileURLToPath(import.meta.url)) {
   } else if (asked === '--help' || asked === '-h') {
     process.stdout.write(helpText());
   } else {
-    startStdio()
-      .then((transport) => {
-        stopOn(STOP_SIGNALS, () => transport.close());
-      })
-      .catch((err: unknown) => {
-        process.stderr.write(tagged(`${err instanceof Error ? err.message : String(err)}\n`));
-        process.exit(1);
-      });
+    let closeNow: (() => Promise<void>) | null = null;
+    stopOn(STOP_SIGNALS, () => closeNow?.());
+    startStdio({}, (shutdown) => {
+      closeNow = shutdown;
+    }).catch((err: unknown) => {
+      process.stderr.write(tagged(`${err instanceof Error ? err.message : String(err)}\n`));
+      process.exit(1);
+    });
   }
 }

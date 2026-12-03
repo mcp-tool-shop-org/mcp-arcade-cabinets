@@ -256,8 +256,21 @@ export function tapeLine(card: TapeCard): string {
   return [`${card.name}: ${card.label}. ${card.why}`, ...marks].join(' ');
 }
 
-export function createCabinet(host: CabinetHost): Cabinet {
+export const DEFAULT_MAX_LOG = 1024;
+
+export interface CabinetOpts {
+  /** Maximum call records retained in `cabinet.log`. Set 0 to disable retention. */
+  maxLog?: number;
+}
+
+export function createCabinet(host: CabinetHost, opts: CabinetOpts = {}): Cabinet {
   const log: CallRecord[] = [];
+  const maxLog = opts.maxLog ?? DEFAULT_MAX_LOG;
+  const pushLog = (entry: CallRecord) => {
+    if (maxLog <= 0) return;
+    while (log.length >= maxLog) log.shift();
+    log.push(entry);
+  };
   const stuck = () => host.stuck?.() === true;
   const verbs = enumOf('fire', 'verb');
   const leads = enumOf('say', 'lead');
@@ -268,15 +281,15 @@ export function createCabinet(host: CabinetHost): Cabinet {
   function fire(args: unknown): ToolResult {
     const verb = argOf(args, 'verb');
     if (typeof verb !== 'string' || !verbs.includes(verb)) {
-      log.push({ name: 'fire', ok: false });
+      pushLog({ name: 'fire', ok: false });
       return text(`verb must be one of ${verbs.join(', ')}`, true);
     }
     if (stuck()) {
-      log.push({ name: 'fire', ok: false });
+      pushLog({ name: 'fire', ok: false });
       return text(STUCK_ANSWER);
     }
     const r = host.propose(verb as PilotIntent);
-    log.push({ name: 'fire', ok: r === 'proposed' });
+    pushLog({ name: 'fire', ok: r === 'proposed' });
     return text(
       r === 'proposed'
         ? `the boss will ${verb} at its next beat`
@@ -289,14 +302,18 @@ export function createCabinet(host: CabinetHost): Cabinet {
   function say(args: unknown): ToolResult {
     const lead = argOf(args, 'lead');
     if (typeof lead !== 'string' || !leads.includes(lead)) {
-      log.push({ name: 'say', ok: false });
+      pushLog({ name: 'say', ok: false });
       return text(`lead must be one of ${leads.join(', ')}`, true);
     }
+    const raw = argOf(args, 'text');
+    if (typeof raw !== 'string') {
+      pushLog({ name: 'say', ok: false });
+      return text('text must be words', true);
+    }
     if (stuck()) {
-      log.push({ name: 'say', ok: false });
+      pushLog({ name: 'say', ok: false });
       return text(STUCK_ANSWER);
     }
-    const raw = argOf(args, 'text');
     // The bound refuses; it never clips. A line shortened to fit and then
     // admitted would have the boss say something the caller did not write,
     // and the caller would read it as accepted. The stdio transport's zod
@@ -309,7 +326,7 @@ export function createCabinet(host: CabinetHost): Cabinet {
     });
     const r = host.say(gate.ok ? gate.line : null, lead as Lead);
     if (r === 'scene') {
-      log.push({ name: 'say', ok: false, gate: gate.ok ? 'ok' : gate.reason });
+      pushLog({ name: 'say', ok: false, gate: gate.ok ? 'ok' : gate.reason });
       return text(
         gate.ok
           ? SCENE_ANSWERS.say
@@ -317,7 +334,7 @@ export function createCabinet(host: CabinetHost): Cabinet {
       );
     }
     if (r === 'no boss') {
-      log.push({ name: 'say', ok: false, gate: gate.ok ? 'ok' : gate.reason });
+      pushLog({ name: 'say', ok: false, gate: gate.ok ? 'ok' : gate.reason });
       // Both facts about the call, not one. The gate verdict is already
       // computed and already logged; a client told only about the timing
       // sends the same refused line at the next boss and is refused again,
@@ -329,7 +346,7 @@ export function createCabinet(host: CabinetHost): Cabinet {
           : `no boss on the field; nothing said, and the gate would have refused it (${GATE_FIX[gate.reason]}) anyway`,
       );
     }
-    log.push({ name: 'say', ok: true, gate: gate.ok ? 'ok' : gate.reason });
+    pushLog({ name: 'say', ok: true, gate: gate.ok ? 'ok' : gate.reason });
     return text(
       gate.ok
         ? 'the boss will say it'
@@ -340,25 +357,25 @@ export function createCabinet(host: CabinetHost): Cabinet {
   function sfx(args: unknown): ToolResult {
     const kind = argOf(args, 'kind');
     if (typeof kind !== 'string' || !sounds.includes(kind)) {
-      log.push({ name: 'sfx', ok: false });
+      pushLog({ name: 'sfx', ok: false });
       return text(`kind must be one of ${sounds.join(', ')}`, true);
     }
     if (stuck()) {
-      log.push({ name: 'sfx', ok: false });
+      pushLog({ name: 'sfx', ok: false });
       return text(STUCK_ANSWER);
     }
     const r = host.sfx(kind as SfxName);
-    log.push({ name: 'sfx', ok: r === 'queued' });
+    pushLog({ name: 'sfx', ok: r === 'queued' });
     return text(r === 'queued' ? `${kind} queued` : 'a sound is already queued; dropped');
   }
 
   function speak(): ToolResult {
     if (stuck()) {
-      log.push({ name: 'speak', ok: false });
+      pushLog({ name: 'speak', ok: false });
       return text(STUCK_ANSWER);
     }
     const r = host.speak();
-    log.push({ name: 'speak', ok: r === 'queued' });
+    pushLog({ name: 'speak', ok: r === 'queued' });
     return text(
       r === 'queued'
         ? 'the boss will speak its line'
@@ -377,13 +394,13 @@ export function createCabinet(host: CabinetHost): Cabinet {
   }
 
   function view(): ToolResult {
-    log.push({ name: 'view', ok: true });
+    pushLog({ name: 'view', ok: true });
     const lines = viewLines(host.view());
     return text(stuck() ? `${lines}\n${STUCK_VIEW_LINE}` : lines);
   }
 
   function tapes(): ToolResult {
-    log.push({ name: 'tapes', ok: true });
+    pushLog({ name: 'tapes', ok: true });
     const cards = host.tapes();
     if (cards.length === 0) return text('no tapes on this cabinet');
     return text(cards.map(tapeLine).join('\n'));
@@ -413,7 +430,7 @@ export function createCabinet(host: CabinetHost): Cabinet {
         // from in-process callers (the shell, `pnpm sit`, a test) that build
         // the name from a string. The create-time handler check above stays
         // the real andon for a name in the contract with no dispatch.
-        log.push({ name: NO_LEVER, ok: false, gate: NO_LEVER });
+        pushLog({ name: NO_LEVER, ok: false, gate: NO_LEVER });
         return text('no such lever on this cabinet', true);
       }
       return handlers[name as ToolName](args);

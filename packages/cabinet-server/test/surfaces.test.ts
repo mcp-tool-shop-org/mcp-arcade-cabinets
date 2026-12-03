@@ -219,6 +219,7 @@ describe('the screen needle', () => {
     expect(VIBE_SCREEN.source, 'packages/vibe-typer/src/play.ts').toBe(CANON);
     for (const rel of [
       'packages/ghost-on-the-menu/src/play.ts',
+      'packages/compact/src/play.ts',
       'packages/vibe-typer/src/play.ts',
       'scripts/play.mjs',
       'scripts/transcript.mjs',

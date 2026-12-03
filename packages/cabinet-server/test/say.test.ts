@@ -204,4 +204,45 @@ describe('askSay over an Ollama daemon', () => {
       ),
     ).rejects.toThrow(NO_SEAT('endless'));
   });
+
+  it('rejects null JSON payloads, sanitizes error bodies, validates url, and sets redirect error', async () => {
+    const seenInit: RequestInit[] = [];
+    vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
+      if (init) seenInit.push(init);
+      return { ok: true, json: async () => null };
+    });
+    await expect(
+      askSay(view, DEFAULT_PERSONAS.boss.whisperer, [], [], {
+        anthropicKey: null,
+        ollamaUrl: '/x',
+        models: ['qwen2.5:7b-instruct'],
+      }),
+    ).rejects.toThrow('ollama bad payload');
+    expect(seenInit[0]?.redirect).toBe('error');
+
+    vi.stubGlobal('fetch', async () => ({
+      ok: true,
+      json: async () => ({ error: 'model qwen2.5 failed at C:/secret/123' }),
+    }));
+    let msg = '';
+    try {
+      await askSay(view, DEFAULT_PERSONAS.boss.whisperer, [], [], {
+        anthropicKey: null,
+        ollamaUrl: 'http://127.0.0.1:11434/api/chat',
+        models: ['qwen2.5:7b-instruct'],
+      });
+    } catch (err) {
+      msg = err instanceof Error ? err.message : String(err);
+    }
+    expect(msg).toBe('ollama error');
+    expect(msg).not.toMatch(/secret|123|qwen/);
+
+    await expect(
+      askSay(view, DEFAULT_PERSONAS.boss.whisperer, [], [], {
+        anthropicKey: null,
+        ollamaUrl: 'file:///etc/passwd',
+        models: ['qwen2.5:7b-instruct'],
+      }),
+    ).rejects.toThrow('ollama bad url');
+  });
 });

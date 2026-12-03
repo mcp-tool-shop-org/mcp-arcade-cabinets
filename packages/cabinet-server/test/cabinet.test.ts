@@ -366,14 +366,20 @@ describe('the boundary', () => {
     const cab = createCabinet(host);
     expect(cab.call('say', { text: 'Early.', lead: 'short' }).content[0]!.text).toMatch(/no boss/);
     expect(cab.call('speak', {}).content[0]!.text).toMatch(/silent on this cabinet/);
-    // A worker configured but not answering: silent, and said so (G18).
+    // No line waiting returns 'no line' before probing voiceReady.
     let up = false;
-    const guarded = createCabinet(hostForRound(() => l, { voice: () => {}, voiceReady: () => up }));
-    expect(guarded.call('speak', {}).content[0]!.text).toBe(
-      'the voice is silent: no worker answers',
+    let readyCalls = 0;
+    const guarded = createCabinet(
+      hostForRound(() => l, {
+        voice: () => {},
+        voiceReady: () => {
+          readyCalls += 1;
+          return up;
+        },
+      }),
     );
-    up = true;
     expect(guarded.call('speak', {}).content[0]!.text).toMatch(/no line to speak/);
+    expect(readyCalls).toBe(0);
     expect(cab.call('fire', { verb: 'fog' }).content[0]!.text).toMatch(/no boss/);
     let guard = 0;
     while (!(l.state.boss && l.state.boss.alive) && guard++ < 9000) {
@@ -384,6 +390,12 @@ describe('the boundary', () => {
     expect(cab.call('say', { text: 'Now.', lead: 'short' }).content[0]!.text).toBe(
       'the boss will say it',
     );
+    // Once a line is waiting, voiceReady gates speak (G18).
+    expect(guarded.call('speak', {}).content[0]!.text).toBe(
+      'the voice is silent: no worker answers',
+    );
+    up = true;
+    expect(guarded.call('speak', {}).content[0]!.text).toBe('the boss will speak its line');
     expect(host.recent()).toEqual(['Now.']);
     expect(l.state.bossSay?.text).toBe('Now.');
     const fresh = live(raw('naive-ndjson'));
@@ -511,5 +523,55 @@ describe('the boundary', () => {
     // The view says so too, because a stderr line is not a surface an MCP
     // client can read.
     expect(cab.call('view', {}).content[0]!.text).toMatch(/^round the round is not moving$/m);
+  });
+
+  it('rejects non-string text in say with isError and bounds call log history', () => {
+    let sayCalled = false;
+    const cab = createCabinet(
+      fakeHost({
+        say: () => {
+          sayCalled = true;
+          return 'said';
+        },
+      }),
+      { maxLog: 2 },
+    );
+    for (const bad of [42, undefined, null, {}]) {
+      const r = cab.call('say', { lead: 'beat', text: bad });
+      expect(r.isError).toBe(true);
+    }
+    expect(sayCalled).toBe(false);
+    expect(cab.log).toHaveLength(2);
+
+    const noHistory = createCabinet(fakeHost(), { maxLog: 0 });
+    noHistory.call('view', {});
+    expect(noHistory.log).toHaveLength(0);
+  });
+
+  it('allows retrying speak when a voice attempt fails via onFail', () => {
+    const l = live(raw('naive-ndjson'));
+    while (!(l.state.boss && l.state.boss.alive)) {
+      l.state.lives = l.state.maxLives;
+      stepRound(l.state, l.input, DT);
+    }
+    let attempts = 0;
+    let failHook: (() => void) | undefined;
+    const host = hostForRound(() => l, {
+      voice: (_job, onFail) => {
+        attempts += 1;
+        failHook = onFail;
+      },
+    });
+    const cab = createCabinet(host);
+    cab.call('say', { text: 'Name and protocol.', lead: 'beat' });
+    expect(cab.call('speak', {}).content[0]!.text).toBe('the boss will speak its line');
+    expect(attempts).toBe(1);
+    // Duplicate speak while in flight does not re-dispatch.
+    expect(cab.call('speak', {}).content[0]!.text).toBe('the boss will speak its line');
+    expect(attempts).toBe(1);
+    // Transient failure clears spokenKey so the next speak retries.
+    failHook?.();
+    expect(cab.call('speak', {}).content[0]!.text).toBe('the boss will speak its line');
+    expect(attempts).toBe(2);
   });
 });

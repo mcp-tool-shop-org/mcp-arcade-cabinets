@@ -148,6 +148,9 @@ describe('implied and brierMulti', () => {
   it('throws when the call or the truth is not on the turn, or k < 2', () => {
     expect(() => implied({ outcome: 'menu_changed', confidence: 0.9 }, two)).toThrow(TapeError);
     expect(() => implied({ outcome: 'held', confidence: 0.8 }, ['held'])).toThrow(TapeError);
+    expect(() => implied({ outcome: 'held', confidence: 0.8 }, ['held', 'held'])).toThrow(
+      TapeError,
+    );
     expect(() => implied({ outcome: 'held', confidence: 0.8 }, [])).toThrow(TapeError);
     expect(() => brierMulti({ outcome: 'held', confidence: 0.8 }, 'menu_changed', two)).toThrow(
       TapeError,
@@ -164,6 +167,12 @@ describe('meanBrier', () => {
   it('returns a rounded mean exactly', () => {
     expect(meanBrier([0.04, 0.64])).toBe(0.34);
     expect(meanBrier([0.04, 0.64, 0.25])).toBe(0.31);
+  });
+
+  it('rejects non-finite scores with a TapeError', () => {
+    expect(() => meanBrier([0.1, Number.NaN])).toThrow(TapeError);
+    expect(() => meanBrier([Number.POSITIVE_INFINITY])).toThrow(TapeError);
+    expect(() => meanBrier([Number.NEGATIVE_INFINITY])).toThrow(TapeError);
   });
 });
 
