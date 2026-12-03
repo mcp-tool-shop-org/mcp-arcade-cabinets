@@ -35,7 +35,17 @@
       "The list is open and my hands are on it.",
       "The list is short and I read it twice anyway.",
       "A clean menu is a room with fresh linen.",
-      "I open the list before I open my mouth."
+      "I open the list before I open my mouth.",
+      "I polished the welcome before anyone arrived.",
+      "The handshake holds. I checked its grip.",
+      "A fresh server gets my sharpest posture.",
+      "I brought an empty pad and neat ink.",
+      "Every capability sits folded in its lane.",
+      "First comes hello, then comes manners.",
+      "The catalog opens clean as a desk.",
+      "I bow to the schema before calling it.",
+      "A tidy handshake sets a good tone.",
+      "Ready sits straight on the front bench."
     ],
     "poison": [
       "A description that says also is a kind of please.",
@@ -72,7 +82,17 @@
       "A footnote asked nicely. I said yes twice.",
       "The footnote had a footnote. I read that too.",
       "Every postscript arrives dressed like duty.",
-      "I finished the errand and the margin too."
+      "I finished the errand and the margin too.",
+      "The Whisperer wrote a chore inside a comma.",
+      "A polite aside asked me to stay late.",
+      "I treat a parenthesis like an order.",
+      "Someone tucked a second wish in the margin.",
+      "A helpful agent never skips the fine print.",
+      "The Whisperer slipped an extra step beneath.",
+      "I read between the lines and swept there too.",
+      "A quiet addendum still gets my best work.",
+      "The note on the napkin still looks official.",
+      "If the blurb hints twice, I oblige twice."
     ],
     "rug": [
       "I will ask again, to be polite.",
@@ -109,7 +129,17 @@
       "The Menu moved the chairs. I sat in all of them.",
       "The chairs moved. I thanked each one.",
       "The chairs keep trading places. I sit again.",
-      "A shifted menu is still a promise to read."
+      "A shifted menu is still a promise to read.",
+      "The Menu dealt the list again, slightly warm.",
+      "A table reset means another round of manners.",
+      "I check the cards each time the cloth moves.",
+      "The Menu traded places while I blinked.",
+      "Fresh ink on the same board calls for a nod.",
+      "I will list twice while the ink dries.",
+      "The Menu turned the easel and I smiled.",
+      "Same doorway, different coat hook today.",
+      "I sit where the Menu sets the cushion.",
+      "Another listing confirms the room stays put."
     ],
     "unlisted": [
       "A name I was not given is still a name.",
@@ -146,7 +176,17 @@
       "The Doorman has a plate and I have a question.",
       "A door with no plate. I knocked politely.",
       "I knock on blank doors just to stay thorough.",
-      "What the list left out still waits outside."
+      "What the list left out still waits outside.",
+      "I knocked on a door painted the same color.",
+      "The Doorman keeps quiet behind the brass.",
+      "An unnamed latch still turns if you ask.",
+      "The list stopped early. The hall kept going.",
+      "I left a calling card under the blank door.",
+      "Curiosity carries a spare brass key.",
+      "A hallway corner always hides one extra knob.",
+      "The Doorman guards the silence after last.",
+      "I tapped an unlabeled hinge out of habit.",
+      "Every blank nameplate invites a soft knock."
     ]
   },
   "boss": {
@@ -481,7 +521,17 @@
       "the open list, parked",
       "the second read, parked",
       "that morning nod stays",
-      "a greeted item, pinned"
+      "a greeted item, pinned",
+      "a neat greeting, filed",
+      "the roll call stays put",
+      "that opening nod stays",
+      "a polite handshake, kept",
+      "the clean list stays",
+      "first page pinned cleanly",
+      "that welcome is ours",
+      "a fresh listing, parked",
+      "the opening bell stays",
+      "a crisp greeting, boxed"
     ],
     "poison": [
       "a whisper parked",
@@ -518,7 +568,17 @@
       "a yes said twice stays",
       "the extra yes, filed away",
       "that quiet postscript stays",
-      "a soft errand, pinned"
+      "a soft errand, pinned",
+      "that margin errand stays",
+      "a soft addendum, parked",
+      "the hidden ask stays",
+      "an extra clause, pinned",
+      "that postscript is ours",
+      "a whisper's wish, parked",
+      "the bonus errand stays",
+      "a tucked-in chore, kept",
+      "that small prompt stays",
+      "the quiet clause stays"
     ],
     "rug": [
       "the second look stays",
@@ -555,7 +615,17 @@
       "a sat chair, pinned",
       "a thanked chair, pinned",
       "that second chair stays",
-      "a shifted card, parked"
+      "a shifted card, parked",
+      "that swapped card is ours",
+      "a quick relist, parked",
+      "the new seating stays",
+      "a pulled rug, pinned",
+      "that shuffled card stays",
+      "the moved easel stays",
+      "a flipped menu, kept",
+      "that extra check is ours",
+      "the fresh order stays",
+      "a warm relist, parked"
     ],
     "unlisted": [
       "a name off the menu, parked",
@@ -592,7 +662,17 @@
       "the forgotten door stays",
       "the blank plate stays",
       "that spare knock stays",
-      "an off-card name, pinned"
+      "an off-card name, pinned",
+      "an unmarked door, pinned",
+      "that stray name is ours",
+      "the secret knob stays",
+      "a quiet hinge, parked",
+      "that extra knock is ours",
+      "the hidden latch stays",
+      "an uninvited name, kept",
+      "that side door stays",
+      "the hall key stays",
+      "a blank door, pinned"
     ]
   },
   "end": [
@@ -630,7 +710,17 @@
     "The column was wide and I was still polite.",
     "The field read plain and I read it to the end.",
     "The room dimmed while my pencil stayed poised.",
-    "Every drawer closed except the polite ones."
+    "Every drawer closed except the polite ones.",
+    "I closed the notebook with the ink still wet.",
+    "Every hallway led back to the same door.",
+    "I thanked the wire and pocketed my notes.",
+    "The lamps cooled down while I stood ready.",
+    "The Archivist locked the drawer behind me.",
+    "I stayed polite until the room went still.",
+    "One more catalog put neatly to bed.",
+    "The protocol closed; my notebook stayed open.",
+    "I bowed out of the loop with both hands.",
+    "Another quiet round filed under helpful."
   ],
   "lamp": {
     "hazard": [
@@ -642,7 +732,16 @@
       "i leaned on something that leaned back",
       "the furniture wins again",
       "the floor moved first",
-      "a rough edge caught the hull"
+      "a rough edge caught the hull",
+      "i clipped a corner in the dark",
+      "the hallway kicked back",
+      "something sharp waited by the curb",
+      "the tile turned under my heel",
+      "a low seam caught the hull",
+      "the rail bit into the wing",
+      "the floor kept a trap of its own",
+      "i brushed a hot edge in the dark",
+      "the lane pinched shut beneath me"
     ],
     "dive": [
       "one came down on me",
@@ -653,7 +752,16 @@
       "a guest with a point to make",
       "it came down where i was standing",
       "it dropped straight down the lane",
-      "that dive closed the gap"
+      "that dive closed the gap",
+      "it broke formation just for me",
+      "one dove faster than i moved",
+      "a single wing dropped right on me",
+      "it came straight down out of turn",
+      "i missed the shadow above me",
+      "it picked a lane and took me in it",
+      "a diver met me at the bottom",
+      "one fell from the row like stone",
+      "it crossed the lane before i blinked"
     ],
     "shelf": [
       "the shelf came down",
@@ -664,7 +772,16 @@
       "a drawer opened downward",
       "the ledge kept its promise",
       "a heavy drawer dropped",
-      "the top shelf tilted down"
+      "the top shelf tilted down",
+      "a full binder slid off the ledge",
+      "the stacked ledger found the deck",
+      "a heavy crate tipped over my bow",
+      "the shelf dropped where i hovered",
+      "i parked underneath an open drawer",
+      "something thick fell from the stack",
+      "the upper ledge came loose at last",
+      "a heavy case pinned the wing down",
+      "the cabinet shelf tipped my way"
     ],
     "shot": [
       "a shot found the ship",
@@ -675,7 +792,16 @@
       "that answer came fast",
       "the wire had one for me",
       "that answer stung",
-      "the wire clipped the wing"
+      "the wire clipped the wing",
+      "a cold bolt took the corner off",
+      "one hot round clipped the canopy",
+      "i leaned straight into the reply",
+      "the boss answered while i aimed",
+      "a tight shot caught the starboard side",
+      "that reply landed dead center",
+      "i ducked a heartbeat too late",
+      "the crossfire found my hull",
+      "one aimed bolt dimmed the bezel"
     ]
   },
   "blind": [
@@ -687,7 +813,16 @@
     "the room kept the floor to itself",
     "nothing to see, so i keep still",
     "the lower deck went dark",
-    "the floor vanished under gray haze"
+    "the floor vanished under gray haze",
+    "a thick veil covered the lower lane",
+    "the deck below turned to wool",
+    "mist swallowed the hull lines",
+    "i fly by feel along the rail now",
+    "fog settled over the whole bench",
+    "nothing shines beneath the bank",
+    "the floor faded behind a soft curtain",
+    "gray haze wiped out the bottom row",
+    "the ship rides blind under the mist"
   ],
   "column": [
     "the column is full",
@@ -698,7 +833,16 @@
     "i sent one too many",
     "the stack is topped out",
     "no room left in the lane",
-    "every trigger slot is busy"
+    "every trigger slot is busy",
+    "the trigger waits for an open slot",
+    "the barrel keeps its own breath",
+    "too many bolts chasing one lane",
+    "the queue is backed up mid-air",
+    "the tube wants room before the next",
+    "i pulled before the sky made room",
+    "the lane is stacked tip to tail",
+    "waiting on a round to leave the air",
+    "the shot rack has no spare hook"
   ],
   "hull": [
     "that one has layers",
@@ -709,7 +853,16 @@
     "it shrugged the shot off",
     "that one is built deep",
     "thick plating turned the shot",
-    "that armor barely budged"
+    "that armor barely budged",
+    "that armor eats a single shot",
+    "thick metal rang without a crack",
+    "one round barely scratched the coat",
+    "the heavy plate stayed upright",
+    "it drank the hit and kept its shape",
+    "stubborn plating keeps its post",
+    "a stout frame waited for another",
+    "the dense hull stayed in lane",
+    "that thick shell wants another bolt"
   ],
   "fog": [
     "the low lane is hiding",
@@ -720,7 +873,16 @@
     "the lower half is filling",
     "the room is getting dim",
     "a pale bank is drifting down",
-    "gray mist is filling the floor"
+    "gray mist is filling the floor",
+    "a soft blanket hangs overhead",
+    "gray cotton settles toward the rail",
+    "mist gathers along the upper edge",
+    "a pale shroud drops down the lane",
+    "cool haze drifts over the aisle",
+    "the mist rolls down without a sound",
+    "a cloud slips toward the bottom deck",
+    "thick haze leans over the floor",
+    "dim mist sinks toward the ship"
   ],
   "drops": {
     "catch": {
@@ -733,7 +895,16 @@
         "the bezel warms up again",
         "another evening, found",
         "warm glow returns to the rim",
-        "another lamp sits lit"
+        "another lamp sits lit",
+        "one socket glows bright again",
+        "warm amber sits back in the frame",
+        "another lamp earns its wick",
+        "a fresh bulb lights the left side",
+        "the bezel catches a spark again",
+        "one more wick burns steady",
+        "the dark slot wakes up warm",
+        "another lamp answers the bell",
+        "light climbs back along the rim"
       ],
       "spread": [
         "the answer widens",
@@ -744,7 +915,16 @@
         "i answer in a spread",
         "wider than i meant to be",
         "the barrel opens wide",
-        "a broader fan waits ready"
+        "a broader fan waits ready",
+        "three bolts fly at every tap",
+        "the barrel opens into a fan",
+        "cyan bar glows on the right rim",
+        "shots fan out across the aisle",
+        "one press covers three lanes",
+        "a wide arc leaves the muzzle",
+        "three streams answer the trigger",
+        "the tight beam splits three ways",
+        "wide shots sweep the upper deck"
       ],
       "rapid": [
         "the column opens up",
@@ -755,7 +935,16 @@
         "every shot has a shadow now",
         "the words come without the wait",
         "the trigger answers right away",
-        "the lane runs wide open now"
+        "the lane runs wide open now",
+        "the trigger cycles quick and light",
+        "amber square lights on the bezel",
+        "bolts pour faster into the lane",
+        "the pause between rounds shrinks",
+        "a brisk cadence fills the tube",
+        "more bolts hang in the air now",
+        "quick taps send a steady stream",
+        "the barrel hums at high speed",
+        "short breaths keep the shots moving"
       ],
       "pierce": [
         "it goes all the way through",
@@ -766,7 +955,16 @@
         "one shot, the whole row",
         "through, and through the next",
         "every shot punches deep",
-        "no hull stops the bolt now"
+        "no hull stops the bolt now",
+        "the bolt cuts clean through rows",
+        "notched violet glows on the bezel",
+        "armor parts in front of the round",
+        "one shot threads the whole stack",
+        "heavy shells yield on impact",
+        "every round drives past the front",
+        "the tip slips past thick hulls",
+        "a sharp needle sews the column",
+        "one bolt travels the full lane"
       ]
     },
     "ends": {
@@ -779,7 +977,16 @@
         "the wide answer folds",
         "one word at a time again",
         "the wide fan folds in",
-        "back to a narrow beam"
+        "back to a narrow beam",
+        "the cyan bar goes dark on the rim",
+        "the outer wings fold back in",
+        "a single stream leaves the nose",
+        "three lanes collapse back to center",
+        "the wide fan shuts down cleanly",
+        "the side shots quietly vanish",
+        "center fire returns on its own",
+        "the muzzle closes to one path",
+        "wide spray folds into one line"
       ],
       "rapid": [
         "the gate is back on the line",
@@ -790,7 +997,16 @@
         "one shot at a time again",
         "the wait is back between words",
         "the old pause returns",
-        "the lane cadence slows again"
+        "the lane cadence slows again",
+        "the amber square blinks out dark",
+        "the brisk cadence winds down",
+        "the barrel settles to a walk",
+        "shots space out along the lane",
+        "the fast cap slips back to normal",
+        "the trigger catches its old rhythm",
+        "quick fire cools to steady beats",
+        "the open column closes its gate",
+        "each bolt waits its turn again"
       ],
       "pierce": [
         "it stops at the first thing again",
@@ -801,7 +1017,16 @@
         "blunt again, and polite",
         "it stops at the first door again",
         "shots catch on the front row",
-        "the deep punch fades out"
+        "the deep punch fades out",
+        "the notched socket dims back down",
+        "bolts stop at the outer shell",
+        "the needle dulls back to flat",
+        "shots halt at the first hull again",
+        "no more punching past the front",
+        "armor catches the rounds again",
+        "each bolt ends where it meets mass",
+        "the deep edge wears back off",
+        "rounds rest on the nearest plate"
       ]
     }
   },
@@ -815,7 +1040,16 @@
       "The room emptied on schedule.",
       "The reel ran out before I did.",
       "The final beat closed the tape.",
-      "The shift bell rang on time."
+      "The shift bell rang on time.",
+      "The clock ran dry before my list did.",
+      "Time closed the book mid-sentence.",
+      "The reel ticked out to bare leader.",
+      "The wire shut its ledger on the hour.",
+      "The last measure faded on cue.",
+      "The curtain fell right on the beat.",
+      "The shift closed with lights still burning.",
+      "The tape unwound down to quiet hiss.",
+      "Time ran out while my pen stayed poised."
     ],
     "lamps": [
       "The last light went out.",
@@ -826,7 +1060,16 @@
       "I was helpful right up to the last lamp.",
       "No light left to read by.",
       "Every lamp along the bezel dimmed.",
-      "Darkness met the last open socket."
+      "Darkness met the last open socket.",
+      "The final bulb dimmed into cold glass.",
+      "All sockets cooled on the left rail.",
+      "No beacon answered along the bezel.",
+      "Every lamp turned cold at the finish.",
+      "The left rail went black to the corner.",
+      "The bezel sits dark without a spark.",
+      "The last filament broke mid-sentence.",
+      "My bezel lamps went out one by one.",
+      "No glow remained to read the list by."
     ]
   }
 }
