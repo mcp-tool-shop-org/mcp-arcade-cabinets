@@ -1,27 +1,33 @@
 # mcp-arcade-cabinets: how it works
 
-Mapped at 2026-12-03 from commit f36c031 by Atlas 1.27.0.
+Mapped at 2026-12-03 from commit 033f5c0 by Atlas 1.27.0.
 
 ## What this is
 
-16 parts, mostly TypeScript (184 files), JavaScript (24), Python (6), CSS (2), Astro (1) and HTML (1). Work enters through 6 doors; the busiest is CI, which reaches 12 parts. It publishes @mcptoolshop/ghost-on-the-menu (packages/launcher) and @mcptoolshop/vibe-typer (packages/launcher-vibe-typer) to npm. It deploys a site to GitHub Pages. People run ghost-on-the-menu and vibe-typer.
+16 parts, mostly TypeScript (184 files), JavaScript (25), Python (6), CSS (2), Astro (1) and HTML (1). Work enters through 6 doors; the busiest is CI, which reaches 12 parts. It publishes @mcptoolshop/ghost-on-the-menu (packages/launcher) and @mcptoolshop/vibe-typer (packages/launcher-vibe-typer) to npm. It deploys a site to GitHub Pages. People run ghost-on-the-menu and vibe-typer.
 
-## What changed since 2026-12-03 (14cb938)
+## What changed since 2026-12-03 (f36c031)
 
-Nothing structural changed since 2026-12-03; 2 files changed content.
+- CI now also checks packages/cabinet-server/personas.json, packages/cabinet-server/src/, packages/cabinet-server/tools.json and 10 more.
+- apps/cabinets/package.json is now read by apps/cabinets/test/main-routes.test.ts.
+- catalog/server.vibe.yaml is now read by packages/cabinet-server/test/surfaces.test.ts.
+- catalog/tools.json is now also read by packages/cabinet-server/test/server.test.ts.
+- And 10 more new writers and readers of places.
+- In packages/cabinet-server/src/server.ts, `startStdio` gained a step, `parseCatalogListing`, before `assertCatalogTools`.
+- 3 files added and 106 changed content, across 13 parts.
 
 ## What comes in
 
-1. **CI.** On a pull request touching 23 paths; on a push to main touching 23 paths; or by hand. Runs scripts/play.mjs, apps/cabinets/src/, apps/cabinets/test/ and 70 more; checks catalog/server.vibe.yaml, catalog/server.yaml, packages/ and 49 more; packs apps/cabinets/package.json, fixtures/tapes/, package.json and 10 more into an image.
-2. **Site.** On a pull request touching 15 paths; on a push to main touching 15 paths; or by hand. Runs apps/cabinets/src/, apps/cabinets/vite.config.ts, site/astro.config.mjs and 2 more. On main, it also runs scripts/play.mjs, apps/cabinets/test/, packages/cabinet-server/test/ and 53 more; checks packages/cabinet-server/src/index.ts, packages/cabinet-server/src/server-vibe.ts, packages/cabinet-server/src/server.ts and 205 more.
-3. **Publish.** When a release is published; or by hand. Runs packages/launcher-vibe-typer/scripts/build.mjs, packages/launcher/scripts/build.mjs, scripts/play.mjs and 100 more; checks package.json, packages/cabinet-server/src/index.ts, packages/cabinet-server/src/server-vibe.ts and 206 more.
+1. **CI.** On a pull request touching 23 paths; on a push to main touching 23 paths; or by hand. Runs scripts/play.mjs, apps/cabinets/src/, apps/cabinets/test/ and 70 more; checks catalog/server.vibe.yaml, catalog/server.yaml, packages/compact/src/play.ts and 204 more; packs apps/cabinets/package.json, fixtures/tapes/, package.json and 77 more into an image.
+2. **Site.** On a pull request touching 15 paths; on a push to main touching 15 paths; or by hand. Runs apps/cabinets/src/, apps/cabinets/vite.config.ts, site/astro.config.mjs and 2 more. On main, it also runs scripts/play.mjs, apps/cabinets/test/, packages/cabinet-server/test/ and 53 more; checks packages/cabinet-server/src/index.ts, packages/cabinet-server/src/server-vibe.ts, packages/cabinet-server/src/server.ts and 206 more.
+3. **Publish.** When a release is published; or by hand. Runs packages/launcher-vibe-typer/scripts/build.mjs, packages/launcher/scripts/build.mjs, scripts/play.mjs and 100 more; checks package.json, packages/cabinet-server/src/index.ts, packages/cabinet-server/src/server-vibe.ts and 207 more.
 4. **cabinet-server** (a command bundled into @mcptoolshop/ghost-on-the-menu). Runs packages/cabinet-server/src/server.ts.
 5. **vibe-typer** (a command people run). Runs packages/launcher-vibe-typer/src/cli.ts.
 6. **ghost-on-the-menu** (a command people run). Runs packages/launcher/src/cli.ts.
 
 ## What happens through CI
 
-1. The workflow runs scripts/play.mjs and scripts/test/ in scripts, packages/cabinet-server/test/ in cabinet-server, apps/cabinets/src/, apps/cabinets/test/ and apps/cabinets/vite.config.ts in cabinets, packages/compact/test/ in compact, packages/ghost-on-the-menu/test/ in ghost-on-the-menu, and 30 files in 5 more parts; it checks apps/ in cabinets, catalog/server.vibe.yaml and catalog/server.yaml in catalog, eslint.config.js and vitest.config.ts in the repository root, 8 files in scripts, voice/worker.py in voice, and packages/ (7 parts); it packs packages/cabinet-server/package.json in cabinet-server, apps/cabinets/package.json in cabinets, packages/compact/package.json in compact, packages/ghost-on-the-menu/package.json in ghost-on-the-menu, packages/launcher/package.json in launcher, and 7 files in 5 more parts into an image.
+1. The workflow runs scripts/play.mjs and scripts/test/ in scripts, packages/cabinet-server/test/ in cabinet-server, apps/cabinets/src/, apps/cabinets/test/ and apps/cabinets/vite.config.ts in cabinets, packages/compact/test/ in compact, packages/ghost-on-the-menu/test/ in ghost-on-the-menu, and 30 files in 5 more parts; it checks catalog/server.vibe.yaml and catalog/server.yaml in catalog, packages/compact/src/play.ts in compact, voice/worker.py in voice, apps/ in cabinets, eslint.config.js and vitest.config.ts in the repository root, and 163 files in 2 more places; it packs 29 files in cabinet-server, apps/cabinets/package.json in cabinets, packages/compact/package.json in compact, 15 files in ghost-on-the-menu, packages/launcher/package.json in launcher, and 30 files in 5 more parts into an image.
 2. It uploads coverage to Codecov.
 3. It changes other repositories through the GitHub API.
 
@@ -31,9 +37,9 @@ CI writes nothing this map can see.
 
 ## The other doors
 
-**Site** runs apps/cabinets/src/, apps/cabinets/vite.config.ts, site/astro.config.mjs and 2 more, runs scripts/play.mjs, apps/cabinets/test/, packages/cabinet-server/test/ and 53 more and checks packages/cabinet-server/src/index.ts, packages/cabinet-server/src/server-vibe.ts, packages/cabinet-server/src/server.ts and 205 more on main, changes other repositories through the GitHub API, and deploys the site on main.
+**Site** runs apps/cabinets/src/, apps/cabinets/vite.config.ts, site/astro.config.mjs and 2 more, runs scripts/play.mjs, apps/cabinets/test/, packages/cabinet-server/test/ and 53 more and checks packages/cabinet-server/src/index.ts, packages/cabinet-server/src/server-vibe.ts, packages/cabinet-server/src/server.ts and 206 more on main, changes other repositories through the GitHub API, and deploys the site on main.
 
-**Publish** runs packages/launcher-vibe-typer/scripts/build.mjs, packages/launcher/scripts/build.mjs, scripts/play.mjs and 100 more, checks package.json, packages/cabinet-server/src/index.ts, packages/cabinet-server/src/server-vibe.ts and 206 more, changes other repositories through the GitHub API, and publishes @mcptoolshop/ghost-on-the-menu (packages/launcher) and @mcptoolshop/vibe-typer (packages/launcher-vibe-typer) to npm (on a run by hand, only with dry_run false).
+**Publish** runs packages/launcher-vibe-typer/scripts/build.mjs, packages/launcher/scripts/build.mjs, scripts/play.mjs and 100 more, checks package.json, packages/cabinet-server/src/index.ts, packages/cabinet-server/src/server-vibe.ts and 207 more, changes other repositories through the GitHub API, and publishes @mcptoolshop/ghost-on-the-menu (packages/launcher) and @mcptoolshop/vibe-typer (packages/launcher-vibe-typer) to npm (on a run by hand, only with dry_run false).
 
 **cabinet-server** (a command bundled into @mcptoolshop/ghost-on-the-menu) runs packages/cabinet-server/src/server.ts and reaches ghost-on-the-menu and tape-core.
 
@@ -54,14 +60,14 @@ CI writes nothing this map can see.
 
 ## What tends to change together
 
-- **apps/cabinets/src/vibe-typer.ts** and **apps/cabinets/test/typer-mount.test.ts** changed together in 18 of 27 commits, inside the cabinets part.
-- **packages/ghost-on-the-menu/src/patterns.ts** and **packages/ghost-on-the-menu/src/sim.ts** changed together in 29 of 48 commits, inside the ghost-on-the-menu part.
-- **packages/ghost-on-the-menu/src/sim.ts** and **packages/ghost-on-the-menu/src/types.ts** changed together in 27 of 47 commits, inside the ghost-on-the-menu part.
-- **packages/ghost-on-the-menu/src/patterns.ts** and **packages/ghost-on-the-menu/test/sim.test.ts** changed together in 23 of 44 commits, inside the ghost-on-the-menu part.
+- **apps/cabinets/src/vibe-typer.ts** and **apps/cabinets/test/typer-mount.test.ts** changed together in 18 of 28 commits, inside the cabinets part.
+- **packages/ghost-on-the-menu/src/patterns.ts** and **packages/ghost-on-the-menu/src/sim.ts** changed together in 29 of 49 commits, inside the ghost-on-the-menu part.
+- **packages/ghost-on-the-menu/src/sim.ts** and **packages/ghost-on-the-menu/src/types.ts** changed together in 27 of 48 commits, inside the ghost-on-the-menu part.
+- **packages/ghost-on-the-menu/src/patterns.ts** and **packages/ghost-on-the-menu/test/sim.test.ts** changed together in 23 of 45 commits, inside the ghost-on-the-menu part.
 
-6 files changed together with their own tests, as expected.
+9 files changed together with their own tests, as expected.
 
-Window: 180 days; a pair counts from 10 shared commits, since 43 source files reach 10 revisions; the floor falls to 3 when fewer than 20 do.
+Window: 180 days; a pair counts from 10 shared commits, since 47 source files reach 10 revisions; the floor falls to 3 when fewer than 20 do.
 
 ## What no test touches
 
@@ -78,11 +84,11 @@ These are candidates from names and call order, not a judgement.
 
 - **badArgLines** is exported by packages/launcher-vibe-typer/src/cli.ts (launcher-vibe-typer) and packages/launcher/src/cli.ts (launcher); the two look alike.
 - **botFor** is exported by packages/ghost-on-the-menu/src/play.ts (ghost-on-the-menu) and packages/vibe-typer/src/play.ts (vibe-typer); the two look alike.
-- **bugsIn** is exported by packages/launcher-vibe-typer/src/cli.ts (launcher-vibe-typer) and packages/launcher/src/cli.ts (launcher); the two look alike.
 - **checkSeats** is exported by packages/launcher-vibe-typer/src/cli.ts (launcher-vibe-typer) and packages/launcher/src/cli.ts (launcher); the two look alike.
 - **loadPatterns** is exported by 3 parts (compact, ghost-on-the-menu and vibe-typer); with the same name in this many parts it is most likely a shared contract, not a copy.
+- **mcpStartLines** is exported by packages/launcher-vibe-typer/src/cli.ts (launcher-vibe-typer) and packages/launcher/src/cli.ts (launcher); the two look alike.
 
-And 9 more candidates.
+And 6 more candidates.
 
 ## Generated, never hand-edited
 
@@ -112,14 +118,14 @@ Read those in order to follow one pull request end to end.
 
 ## What this map cannot see
 
-- 10 imports could not be resolved: `packages/compact/scripts/sweep-band.mjs` imports a path built at run time; `packages/launcher/src/serve.ts` imports a path built at run time, twice; `packages/vibe-typer/scripts/author.mjs` imports a path built at run time; and 6 more.
-- 8 writes and 11 reads use paths built at run time and are not named here.
-- 8 writes and 99 reads go to a path their caller passes, not to this repository.
-- 8 reads go to the directory the command is run in (catalog/ and fixtures/), not to this repository.
-- 5 reads go to the directory the command is run in (fixtures/, ghost and packages/) or a path their caller passes, not to this repository.
+- 8 imports could not be resolved: `packages/compact/scripts/sweep-band.mjs` imports a path built at run time; `packages/launcher/scripts/build.mjs` imports a path built at run time; `packages/launcher/src/serve.ts` imports a path built at run time, twice; and 4 more.
+- 8 writes and 12 reads use paths built at run time and are not named here.
+- 8 writes and 107 reads go to a path their caller passes, not to this repository.
+- 9 reads go to the directory the command is run in (catalog/ and fixtures/), not to this repository.
+- 7 reads go to the directory the command is run in (fixtures/, ghost and packages/) or a path their caller passes, not to this repository.
 - 3 writes go to a temporary directory, not to this repository.
 - 1 write goes to the directory the command is run in (film), a temporary directory or a path its caller passes, not to this repository.
-- 49 commands are built at run time and not followed, 46 of them in tests.
+- 58 commands are built at run time and not followed, 54 of them in tests.
 - There are a Dockerfile that a workflow builds and none pushes and Docker MCP Catalog entries at catalog/server.vibe.yaml and catalog/server.yaml; what ships from them goes from outside this repository, and is not on this page.
 
 Regenerate with `npx --yes @dogfood-lab/atlas map`.

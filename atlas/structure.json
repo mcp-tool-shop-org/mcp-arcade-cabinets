@@ -9,15 +9,15 @@
       "externals": 0,
       "files": [
         {
-          "hash": "11858cfef3787128a5baa9ce97c1175b2aa64f63ec83be3e5a090c510e035018",
+          "hash": "704c400e84504d74e5fea67542a6117f4c98c7de94dce9da0945b690f72e47bc",
           "path": ".github/workflows/ci.yml"
         },
         {
-          "hash": "953c59125169cd9ac0610e441916336d71cf485c3fbb90bf976f97f33a1f568e",
+          "hash": "76cfd1eca9319df55c224efeca10bd0d7d2c4dc0f816d85314797cc9456593b1",
           "path": ".github/workflows/pages.yml"
         },
         {
-          "hash": "7232f85b6718de86d27a64be44fef9cbb94b86a1f67f72cc38eb80072892f56b",
+          "hash": "ab1822bc7b2065d9a29bfe69d1420ac1b2a9daac2100d0d8c464358b3fcb1954",
           "path": ".github/workflows/release.yml"
         }
       ],
@@ -89,10 +89,10 @@
             {
               "in": "createCabinet",
               "kind": "throw",
-              "line": 421
+              "line": 422
             }
           ],
-          "hash": "acd16059bf0dd66e0d0ab23d8a47862581f63521ee588d6ff1d1873a70221df9",
+          "hash": "853795818d1a8a401726d2c31b60ce659a27049f4400fcc5daf41fbb7bec3a75",
           "importNames": [
             {
               "form": "import",
@@ -135,14 +135,14 @@
             {
               "calls": [
                 {
-                  "line": 275,
+                  "line": 276,
                   "name": "enumOf",
                   "target": {
                     "file": "packages/cabinet-server/src/contract.ts"
                   }
                 },
                 {
-                  "line": 278,
+                  "line": 279,
                   "name": "toolDef",
                   "target": {
                     "file": "packages/cabinet-server/src/contract.ts"
@@ -173,60 +173,60 @@
             {
               "in": "seatPrompt",
               "kind": "throw",
-              "line": 58
+              "line": 59
             },
             {
               "in": "statusError",
               "kind": "catch",
-              "line": 163
+              "line": 182
             },
             {
               "in": "validChatUrl",
               "kind": "catch",
-              "line": 182
+              "line": 201
             },
             {
               "in": "chatOnce",
               "kind": "throw",
-              "line": 204
+              "line": 223
             },
             {
               "in": "chatOnce",
               "kind": "catch",
-              "line": 233
+              "line": 252
             },
             {
               "in": "chatOnce",
               "kind": "throw",
-              "line": 234
+              "line": 253
             },
             {
               "in": "chatOnce",
               "kind": "throw",
-              "line": 237
+              "line": 256
             },
             {
               "in": "chatOnce",
               "kind": "catch",
-              "line": 242
+              "line": 261
             },
             {
               "in": "chatOnce",
               "kind": "throw",
-              "line": 243
+              "line": 262
             },
             {
               "in": "chatOnce",
               "kind": "throw",
-              "line": 246
+              "line": 265
             },
             {
               "in": "chatOnce",
               "kind": "throw",
-              "line": 249
+              "line": 268
             }
           ],
-          "hash": "7117b28a8e2c291a939d8c466c134a54ddbe8ab7c369f5b477ccae2028e5359c",
+          "hash": "ed3309a406f14ec8223a7a18f05763b29f67d1c1def78733dad20d241d0ce31e",
           "importNames": [
             {
               "form": "import",
@@ -252,12 +252,14 @@
             "packages/ghost-on-the-menu/src/index.ts",
             "packages/cabinet-server/src/cabinet.ts",
             "packages/cabinet-server/src/contract.ts",
-            "packages/cabinet-server/src/gate.ts"
+            "packages/cabinet-server/src/gate.ts",
+            "packages/cabinet-server/src/voice.ts"
           ],
           "importsFiles": [
             "packages/cabinet-server/src/cabinet.ts",
             "packages/cabinet-server/src/contract.ts",
             "packages/cabinet-server/src/gate.ts",
+            "packages/cabinet-server/src/voice.ts",
             "packages/ghost-on-the-menu/src/index.ts"
           ],
           "packages": [
@@ -275,27 +277,38 @@
             "assertCatalogTools",
             "enumOf",
             "loadContract",
+            "parseCatalogListing",
             "toolDef",
             "vibeToolDef"
           ],
           "failurePaths": [
             {
+              "in": "parseCatalogListing",
+              "kind": "catch",
+              "line": 121
+            },
+            {
+              "in": "parseCatalogListing",
+              "kind": "throw",
+              "line": 122
+            },
+            {
               "in": "fail",
               "kind": "throw",
-              "line": 145
+              "line": 153
             },
             {
               "in": "defOf",
               "kind": "throw",
-              "line": 450
+              "line": 458
             },
             {
               "in": "enumIn",
               "kind": "throw",
-              "line": 456
+              "line": 464
             }
           ],
-          "hash": "b25062e1e1c23208ce66a6c7266def850291167d697064cbde61ab9aa9f0f402",
+          "hash": "fc0976a73c04125ff063c412ef5347828acccf744b7255920692b0208a10b555",
           "importsFiles": [
             "packages/cabinet-server/src/gate.ts",
             "packages/cabinet-server/src/tool-names.ts",
@@ -307,7 +320,7 @@
             {
               "calls": [
                 {
-                  "line": 169,
+                  "line": 177,
                   "name": "test",
                   "target": {
                     "file": "packages/cabinet-server/src/gate.ts"
@@ -322,7 +335,7 @@
             {
               "calls": [
                 {
-                  "line": 169,
+                  "line": 177,
                   "name": "test",
                   "target": {
                     "file": "packages/cabinet-server/src/gate.ts"
@@ -338,7 +351,7 @@
             {
               "calls": [
                 {
-                  "line": 169,
+                  "line": 177,
                   "name": "test",
                   "target": {
                     "file": "packages/cabinet-server/src/gate.ts"
@@ -354,7 +367,7 @@
             {
               "calls": [
                 {
-                  "line": 169,
+                  "line": 177,
                   "name": "test",
                   "target": {
                     "file": "packages/cabinet-server/src/gate.ts"
@@ -387,22 +400,27 @@
               "line": 206
             },
             {
+              "in": "parseRequest",
+              "kind": "catch",
+              "line": 217
+            },
+            {
               "in": "askClaudeEndless",
               "kind": "catch",
-              "line": 280
+              "line": 304
             },
             {
               "in": "askClaudeEndless",
               "kind": "throw",
-              "line": 281
+              "line": 305
             },
             {
               "in": "askEndlessFor",
               "kind": "throw",
-              "line": 319
+              "line": 343
             }
           ],
-          "hash": "32bc6d3cfe17eefe0bc0c56d5fde3aa8c40e55fca46c9d68d50b08f59c816544",
+          "hash": "6d1cb2d18afdeb78e3d2e0af753f3364683460852eabb6d32e6f1ee03b907c6b",
           "importNames": [
             {
               "form": "import",
@@ -685,20 +703,20 @@
             {
               "in": "askClaude",
               "kind": "catch",
-              "line": 158
+              "line": 174
             },
             {
               "in": "askClaude",
               "kind": "throw",
-              "line": 159
+              "line": 175
             },
             {
               "in": "askSay",
               "kind": "throw",
-              "line": 190
+              "line": 206
             }
           ],
-          "hash": "e062acd990351be598c2d5a06fb2fafb1f0d2fcff02fa83ad67267b7e0b661ba",
+          "hash": "dcdd5d38172bde56c8e28fd25c1f815113f9956387bf85094859b2124e3ccee7",
           "importNames": [
             {
               "form": "import",
@@ -836,7 +854,7 @@
               "line": 93
             }
           ],
-          "hash": "ae0584dde350d3005f2b9a6db18dfba125a485db33e8b3c6ba2a5f765e51202d",
+          "hash": "6ca7317e828422bfa5087a48ecdc150ec34ce2760e1591c7ce474752ec523137",
           "importNames": [
             {
               "form": "import",
@@ -978,35 +996,35 @@
             {
               "in": "listTapesDir",
               "kind": "catch",
-              "line": 83
+              "line": 88
             },
             {
               "in": "listTapesDir",
               "kind": "catch",
-              "line": 104
+              "line": 109
             },
             {
               "in": "checkCatalogListing",
               "kind": "catch",
-              "line": 156
+              "line": 168
             },
             {
               "in": "headlessRound",
               "kind": "throw",
-              "line": 264
+              "line": 282
             },
             {
               "in": "headlessRound",
               "kind": "throw",
-              "line": 269
+              "line": 287
             },
             {
               "in": "voiceUrlOf",
               "kind": "catch",
-              "line": 505
+              "line": 528
             }
           ],
-          "hash": "ee7163f1709f9408bff71f9920ec23d69699b0dab294e1873f66875d3f14341c",
+          "hash": "6c87d5d52cb89328bda3058d8d6b00cef669e48c5b434445f694212f4c88104d",
           "importNames": [
             {
               "form": "import",
@@ -1143,7 +1161,7 @@
             {
               "calls": [
                 {
-                  "line": 103,
+                  "line": 108,
                   "name": "loadTape",
                   "target": {
                     "file": "packages/tape-core/src/index.ts"
@@ -1158,7 +1176,7 @@
             {
               "calls": [
                 {
-                  "line": 103,
+                  "line": 108,
                   "name": "loadTape",
                   "target": {
                     "file": "packages/tape-core/src/index.ts"
@@ -1174,7 +1192,14 @@
             {
               "calls": [
                 {
-                  "line": 159,
+                  "line": 171,
+                  "name": "parseCatalogListing",
+                  "target": {
+                    "file": "packages/cabinet-server/src/contract.ts"
+                  }
+                },
+                {
+                  "line": 171,
                   "name": "assertCatalogTools",
                   "target": {
                     "file": "packages/cabinet-server/src/contract.ts"
@@ -1189,7 +1214,7 @@
             {
               "calls": [
                 {
-                  "line": 103,
+                  "line": 108,
                   "name": "loadTape",
                   "target": {
                     "file": "packages/tape-core/src/index.ts"
@@ -1197,7 +1222,7 @@
                   "via": "listTapesDir"
                 },
                 {
-                  "line": 275,
+                  "line": 293,
                   "name": "prepassRound",
                   "target": {
                     "file": "packages/ghost-on-the-menu/src/index.ts"
@@ -1205,28 +1230,28 @@
                   "via": "makeRound"
                 },
                 {
-                  "line": 281,
+                  "line": 299,
                   "name": "createRoundState",
                   "target": {
                     "file": "packages/ghost-on-the-menu/src/index.ts"
                   }
                 },
                 {
-                  "line": 282,
+                  "line": 300,
                   "name": "botFor",
                   "target": {
                     "file": "packages/ghost-on-the-menu/src/play.ts"
                   }
                 },
                 {
-                  "line": 288,
+                  "line": 306,
                   "name": "createStepFaults",
                   "target": {
                     "file": "packages/cabinet-server/src/step-guard.ts"
                   }
                 },
                 {
-                  "line": 336,
+                  "line": 355,
                   "name": "voiceHealth",
                   "target": {
                     "file": "packages/cabinet-server/src/voice.ts"
@@ -1234,14 +1259,14 @@
                   "via": "probe"
                 },
                 {
-                  "line": 352,
+                  "line": 371,
                   "name": "hostForRound",
                   "target": {
                     "file": "packages/cabinet-server/src/host.ts"
                   }
                 },
                 {
-                  "line": 415,
+                  "line": 438,
                   "name": "createCabinet",
                   "target": {
                     "file": "packages/cabinet-server/src/cabinet.ts"
@@ -1256,28 +1281,28 @@
             {
               "calls": [
                 {
-                  "line": 530,
+                  "line": 553,
                   "name": "setEnv",
                   "target": {
                     "file": "packages/cabinet-server/src/env.ts"
                   }
                 },
                 {
-                  "line": 536,
+                  "line": 559,
                   "name": "wholeEnv",
                   "target": {
                     "file": "packages/cabinet-server/src/env.ts"
                   }
                 },
                 {
-                  "line": 539,
+                  "line": 562,
                   "name": "setEnv",
                   "target": {
                     "file": "packages/cabinet-server/src/env.ts"
                   }
                 },
                 {
-                  "line": 540,
+                  "line": 563,
                   "name": "SEED_NOTE",
                   "passed": true,
                   "target": {
@@ -1285,28 +1310,28 @@
                   }
                 },
                 {
-                  "line": 544,
+                  "line": 567,
                   "name": "wholeEnv",
                   "target": {
                     "file": "packages/cabinet-server/src/env.ts"
                   }
                 },
                 {
-                  "line": 547,
+                  "line": 570,
                   "name": "setEnv",
                   "target": {
                     "file": "packages/cabinet-server/src/env.ts"
                   }
                 },
                 {
-                  "line": 548,
+                  "line": 571,
                   "name": "tierNote",
                   "target": {
                     "file": "packages/cabinet-server/src/env.ts"
                   }
                 },
                 {
-                  "line": 553,
+                  "line": 576,
                   "name": "setEnv",
                   "target": {
                     "file": "packages/cabinet-server/src/env.ts"
@@ -1321,14 +1346,14 @@
             {
               "calls": [
                 {
-                  "line": 628,
+                  "line": 651,
                   "name": "leverRows",
                   "target": {
                     "file": "packages/cabinet-server/src/env.ts"
                   }
                 },
                 {
-                  "line": 628,
+                  "line": 651,
                   "name": "CONTRACT",
                   "passed": true,
                   "target": {
@@ -1344,69 +1369,20 @@
             {
               "calls": [
                 {
-                  "line": 159,
-                  "name": "assertCatalogTools",
+                  "line": 171,
+                  "name": "parseCatalogListing",
                   "target": {
                     "file": "packages/cabinet-server/src/contract.ts"
                   },
                   "via": "checkCatalogListing"
                 },
                 {
-                  "line": 530,
-                  "name": "setEnv",
+                  "line": 171,
+                  "name": "assertCatalogTools",
                   "target": {
-                    "file": "packages/cabinet-server/src/env.ts"
+                    "file": "packages/cabinet-server/src/contract.ts"
                   },
-                  "via": "ghostEnv"
-                },
-                {
-                  "line": 536,
-                  "name": "wholeEnv",
-                  "target": {
-                    "file": "packages/cabinet-server/src/env.ts"
-                  },
-                  "via": "ghostEnv"
-                },
-                {
-                  "line": 539,
-                  "name": "setEnv",
-                  "target": {
-                    "file": "packages/cabinet-server/src/env.ts"
-                  },
-                  "via": "ghostEnv"
-                },
-                {
-                  "line": 540,
-                  "name": "SEED_NOTE",
-                  "passed": true,
-                  "target": {
-                    "file": "packages/cabinet-server/src/env.ts"
-                  },
-                  "via": "ghostEnv"
-                },
-                {
-                  "line": 544,
-                  "name": "wholeEnv",
-                  "target": {
-                    "file": "packages/cabinet-server/src/env.ts"
-                  },
-                  "via": "ghostEnv"
-                },
-                {
-                  "line": 547,
-                  "name": "setEnv",
-                  "target": {
-                    "file": "packages/cabinet-server/src/env.ts"
-                  },
-                  "via": "ghostEnv"
-                },
-                {
-                  "line": 548,
-                  "name": "tierNote",
-                  "target": {
-                    "file": "packages/cabinet-server/src/env.ts"
-                  },
-                  "via": "ghostEnv"
+                  "via": "checkCatalogListing"
                 },
                 {
                   "line": 553,
@@ -1417,7 +1393,64 @@
                   "via": "ghostEnv"
                 },
                 {
-                  "line": 103,
+                  "line": 559,
+                  "name": "wholeEnv",
+                  "target": {
+                    "file": "packages/cabinet-server/src/env.ts"
+                  },
+                  "via": "ghostEnv"
+                },
+                {
+                  "line": 562,
+                  "name": "setEnv",
+                  "target": {
+                    "file": "packages/cabinet-server/src/env.ts"
+                  },
+                  "via": "ghostEnv"
+                },
+                {
+                  "line": 563,
+                  "name": "SEED_NOTE",
+                  "passed": true,
+                  "target": {
+                    "file": "packages/cabinet-server/src/env.ts"
+                  },
+                  "via": "ghostEnv"
+                },
+                {
+                  "line": 567,
+                  "name": "wholeEnv",
+                  "target": {
+                    "file": "packages/cabinet-server/src/env.ts"
+                  },
+                  "via": "ghostEnv"
+                },
+                {
+                  "line": 570,
+                  "name": "setEnv",
+                  "target": {
+                    "file": "packages/cabinet-server/src/env.ts"
+                  },
+                  "via": "ghostEnv"
+                },
+                {
+                  "line": 571,
+                  "name": "tierNote",
+                  "target": {
+                    "file": "packages/cabinet-server/src/env.ts"
+                  },
+                  "via": "ghostEnv"
+                },
+                {
+                  "line": 576,
+                  "name": "setEnv",
+                  "target": {
+                    "file": "packages/cabinet-server/src/env.ts"
+                  },
+                  "via": "ghostEnv"
+                },
+                {
+                  "line": 108,
                   "name": "loadTape",
                   "target": {
                     "file": "packages/tape-core/src/index.ts"
@@ -1425,7 +1458,7 @@
                   "via": "listTapesDir"
                 },
                 {
-                  "line": 275,
+                  "line": 293,
                   "name": "prepassRound",
                   "target": {
                     "file": "packages/ghost-on-the-menu/src/index.ts"
@@ -1433,7 +1466,7 @@
                   "via": "makeRound"
                 },
                 {
-                  "line": 281,
+                  "line": 299,
                   "name": "createRoundState",
                   "target": {
                     "file": "packages/ghost-on-the-menu/src/index.ts"
@@ -1441,7 +1474,7 @@
                   "via": "headlessRound"
                 },
                 {
-                  "line": 282,
+                  "line": 300,
                   "name": "botFor",
                   "target": {
                     "file": "packages/ghost-on-the-menu/src/play.ts"
@@ -1449,7 +1482,7 @@
                   "via": "headlessRound"
                 },
                 {
-                  "line": 288,
+                  "line": 306,
                   "name": "createStepFaults",
                   "target": {
                     "file": "packages/cabinet-server/src/step-guard.ts"
@@ -1472,7 +1505,7 @@
                       "via": "readJsonCapped"
                     }
                   ],
-                  "line": 336,
+                  "line": 355,
                   "name": "voiceHealth",
                   "target": {
                     "file": "packages/cabinet-server/src/voice.ts"
@@ -1480,7 +1513,7 @@
                   "via": "probe"
                 },
                 {
-                  "line": 352,
+                  "line": 371,
                   "name": "hostForRound",
                   "target": {
                     "file": "packages/cabinet-server/src/host.ts"
@@ -1490,21 +1523,21 @@
                 {
                   "inner": [
                     {
-                      "line": 275,
+                      "line": 276,
                       "name": "enumOf",
                       "target": {
                         "file": "packages/cabinet-server/src/contract.ts"
                       }
                     },
                     {
-                      "line": 278,
+                      "line": 279,
                       "name": "toolDef",
                       "target": {
                         "file": "packages/cabinet-server/src/contract.ts"
                       }
                     }
                   ],
-                  "line": 415,
+                  "line": 438,
                   "name": "createCabinet",
                   "target": {
                     "file": "packages/cabinet-server/src/cabinet.ts"
@@ -1512,7 +1545,7 @@
                   "via": "headlessRound"
                 },
                 {
-                  "line": 691,
+                  "line": 714,
                   "name": "guardStep",
                   "target": {
                     "file": "packages/cabinet-server/src/step-guard.ts"
@@ -1536,10 +1569,10 @@
             {
               "in": "guardStep",
               "kind": "catch",
-              "line": 74
+              "line": 77
             }
           ],
-          "hash": "4f107cc9784197137a7f5ecfc2ce35175af741f89ba8d7350d740c6cdff50963",
+          "hash": "a798c7b5738d0c72f9de5af0892945e9abea3b9def38c207cb7a67c2b482f684",
           "path": "packages/cabinet-server/src/step-guard.ts"
         },
         {
@@ -1559,10 +1592,10 @@
             {
               "in": "createVibeCabinet",
               "kind": "throw",
-              "line": 447
+              "line": 448
             }
           ],
-          "hash": "e9ae43ae411a12d38504d2b86e20401e8f49aeb5726b0944536c765905d5db64",
+          "hash": "4d7db253d03bde9822bd1fe9eac1ecedaf9ba69d3c381058b1f47b9f6cebacdc",
           "importNames": [
             {
               "form": "import",
@@ -1745,10 +1778,11 @@
           "path": "packages/cabinet-server/src/voice-words.ts"
         },
         {
-          "entry": "voiceHealth",
+          "entry": "readJsonCapped",
           "entryRule": 4,
           "exports": [
             "createVoicer",
+            "readJsonCapped",
             "speakLine",
             "voiceHealth",
             "voiceOutcomes"
@@ -1790,7 +1824,7 @@
               "line": 265
             }
           ],
-          "hash": "a9953907a28622e0d3cf0b9300bb4504aff85883e0c5f76f7eb316d729e476fd",
+          "hash": "47f5d7e0d2485a303b0eb788b8858c20c15e2a72928844ef0060d7918549a789",
           "importsFiles": [
             "packages/cabinet-server/src/host.ts",
             "packages/cabinet-server/src/voice-words.ts"
@@ -1811,7 +1845,7 @@
                   "target": null
                 }
               ],
-              "exported": false,
+              "exported": true,
               "invokedAtTopLevel": false,
               "isDefaultExport": false,
               "name": "readJsonCapped"
@@ -1883,7 +1917,7 @@
           ]
         },
         {
-          "hash": "3060f5941eb67ea8ae6d42a45a924a1122f372c66fdeebbc82c02d31f1f217dc",
+          "hash": "38fee422fa958084b787d082928168c77d6f9d6d83cc0c0226781d03347b141e",
           "importNames": [
             {
               "form": "import",
@@ -2055,7 +2089,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "26bf04b24439b4b8820ce09e5a1c6e4d3649fd5767bee0b88208eb617e35f978",
+          "hash": "bd37db69873664fad3deb84210d39810b679570aa1681c31c3026a7543b07913",
           "importNames": [
             {
               "form": "import",
@@ -2169,7 +2203,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "ee98bc3daf7feed529cf200fec3eb35978027df72d47c453cc6282dc9ddfaf6e",
+          "hash": "a0e4b3e0921cf422dcbfc39f3f0cfbcd39e7c38a59dd6c8a769157fa6b831fac",
           "importNames": [
             {
               "form": "import",
@@ -2211,6 +2245,7 @@
           "importOrder": [
             "packages/ghost-on-the-menu/src/index.ts",
             "packages/cabinet-server/src/cabinet.ts",
+            "packages/cabinet-server/src/client.ts",
             "packages/cabinet-server/src/gate.ts",
             "packages/cabinet-server/src/personas.ts",
             "packages/cabinet-server/src/endless.ts",
@@ -2219,6 +2254,7 @@
           ],
           "importsFiles": [
             "packages/cabinet-server/src/cabinet.ts",
+            "packages/cabinet-server/src/client.ts",
             "packages/cabinet-server/src/endless.ts",
             "packages/cabinet-server/src/gate.ts",
             "packages/cabinet-server/src/personas.ts",
@@ -2323,7 +2359,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "5a37f3ab15ab1f2db6937d612092405a0e087deaad202e1c505ac69a38de1c01",
+          "hash": "f7302e4c3a0c52db6863cb7235a49567aca72befa0863105884390c8d4e90773",
           "importNames": [
             {
               "form": "import",
@@ -2424,7 +2460,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "b6634c4d400fa86239fea468f99a0f9e65f949d3d8adf22128fed1c83b68dcf5",
+          "hash": "01da6b25d4b180ef83ffa3f7e0ad3b26109a7e4cab1783bc987d7bf295b4f9bd",
           "importNames": [
             {
               "form": "import",
@@ -2458,7 +2494,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "20f012aa679096da3aa72cc878eb98a0ab59a52872df3ecb1d0f4c861b3aae05",
+          "hash": "3f69a945c2395d46c13d021baee78e096262caf8003569d970138cb3565ae167",
           "importNames": [
             {
               "form": "import",
@@ -2543,7 +2579,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "d73226a03e679aa60c971cfd8bfe2c813225a5951a8fbbbe20fbae2e4a57e47a",
+          "hash": "39608c9fc5054fd582dafbed3229b1ba74768d20c4b86790d23459416e7ea981",
           "importNames": [
             {
               "form": "import",
@@ -2852,7 +2888,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "beed43c849bd4bbd14c2a2e7f1d1d31a0e833074b64bff8cf4f6885fe713de9b",
+          "hash": "fe454e4a7752b249c611ce78d4613c87cd86ef527175379109deba1da27564df",
           "importNames": [
             {
               "form": "import",
@@ -2931,14 +2967,14 @@
           "writes": 0
         },
         {
-          "reads": 1,
+          "reads": 2,
           "where": [
             "cwd:catalog/"
           ],
           "writes": 0
         }
       ],
-      "outsideReads": 3,
+      "outsideReads": 4,
       "role": "code",
       "testRunners": [
         "vitest"
@@ -2955,11 +2991,11 @@
       "externals": 0,
       "files": [
         {
-          "hash": "1e6fb0b2b6acae159711c202ba23e188fd47a31689e24cd2fe00dbc6a87bea96",
+          "hash": "df477393369503a239d4a91ad57dae10495535383310d76ca74a1cdb605aea3a",
           "path": "apps/cabinets/index.html"
         },
         {
-          "hash": "6353eb973a928c999e89980e6cfc36d9cacc1e8a8ffca15726b1f7e0402e27b2",
+          "hash": "063780764647cd756a9b4d29d55d66086c807142e1091e90e26adf760ef67d4c",
           "path": "apps/cabinets/package.json"
         },
         {
@@ -3708,80 +3744,95 @@
             {
               "in": "defaultContextFactory",
               "kind": "catch",
-              "line": 155
+              "line": 158
             },
             {
               "in": "pruneExpiredVoices",
               "kind": "catch",
-              "line": 218
+              "line": 228
             },
             {
               "in": "allocateVoice",
               "kind": "catch",
-              "line": 254
+              "line": 264
             },
             {
               "in": "allocateVoice",
               "kind": "catch",
-              "line": 259
+              "line": 269
             },
             {
               "in": "onContextStateChange",
               "kind": "catch",
-              "line": 494
-            },
-            {
-              "in": "ensureContext",
-              "kind": "catch",
-              "line": 506
-            },
-            {
-              "in": "ensureContext",
-              "kind": "catch",
-              "line": 534
-            },
-            {
-              "in": "ensureContext",
-              "kind": "catch",
               "line": 542
+            },
+            {
+              "in": "ensureContext",
+              "kind": "catch",
+              "line": 564
+            },
+            {
+              "in": "ensureContext",
+              "kind": "catch",
+              "line": 599
+            },
+            {
+              "in": "ensureContext",
+              "kind": "catch",
+              "line": 607
             },
             {
               "in": "unlock",
               "kind": "catch",
-              "line": 574
+              "line": 646
+            },
+            {
+              "in": "pause",
+              "kind": "catch",
+              "line": 673
             },
             {
               "in": "resumeFromUser",
               "kind": "catch",
-              "line": 600
+              "line": 693
+            },
+            {
+              "in": "getScanlineRowPhase",
+              "kind": "catch",
+              "line": 998
             },
             {
               "in": "dispose",
               "kind": "catch",
-              "line": 918
+              "line": 1042
             },
             {
               "in": "dispose",
               "kind": "catch",
-              "line": 923
+              "line": 1047
             },
             {
               "in": "dispose",
               "kind": "catch",
-              "line": 932
+              "line": 1056
             },
             {
               "in": "dispose",
               "kind": "catch",
-              "line": 937
+              "line": 1061
             },
             {
               "in": "dispose",
               "kind": "catch",
-              "line": 942
+              "line": 1066
+            },
+            {
+              "in": "dispose",
+              "kind": "catch",
+              "line": 1071
             }
           ],
-          "hash": "3b1550d5ae3ba2f139668518ee0af196d9378cceb0d4d3ea552be854a1ecec93",
+          "hash": "1ed35b342f55866b82e02f4599010ed01b33af3956516b014cb932ef02605c85",
           "importNames": [
             {
               "form": "import",
@@ -3847,12 +3898,17 @@
               "line": 164
             },
             {
+              "in": "safeMatchMedia",
+              "kind": "catch",
+              "line": 541
+            },
+            {
               "in": "pressBit",
               "kind": "catch",
-              "line": 628
+              "line": 685
             }
           ],
-          "hash": "6a370fda3d5d738afb81159611860573b1b6e64016ec39857588c48e8034d44e",
+          "hash": "3c372aa07806f4338f36c59e7a8c2156a39f881fd060570b4c013b230fd05f77",
           "importNames": [
             {
               "form": "import",
@@ -3978,12 +4034,10 @@
           ],
           "importOrder": [
             "packages/compact/src/index.ts",
-            "apps/cabinets/src/compact-audio.ts",
-            "apps/cabinets/src/pointer.ts"
+            "apps/cabinets/src/compact-audio.ts"
           ],
           "importsFiles": [
             "apps/cabinets/src/compact-audio.ts",
-            "apps/cabinets/src/pointer.ts",
             "packages/compact/src/index.ts"
           ],
           "packages": [
@@ -4059,45 +4113,50 @@
             {
               "in": "goFull",
               "kind": "catch",
-              "line": 1131
+              "line": 1147
             },
             {
               "in": "wakeAudio",
-              "kind": "catch",
-              "line": 1354
-            },
-            {
-              "in": "ensureAudio",
               "kind": "catch",
               "line": 1380
             },
             {
               "in": "ensureAudio",
               "kind": "catch",
-              "line": 1391
+              "line": 1420
+            },
+            {
+              "in": "ensureAudio",
+              "kind": "catch",
+              "line": 1431
             },
             {
               "in": "zoneDown",
               "kind": "catch",
-              "line": 1521
+              "line": 1561
+            },
+            {
+              "in": "play",
+              "kind": "catch",
+              "line": 1705
             },
             {
               "in": "askSay",
               "kind": "catch",
-              "line": 1796
+              "line": 1840
             },
             {
               "in": "askSay",
               "kind": "throw",
-              "line": 1797
+              "line": 1841
             },
             {
               "in": "askSay",
               "kind": "throw",
-              "line": 1800
+              "line": 1844
             }
           ],
-          "hash": "8e8039dfb8f2333a7a5bb6ed02023d6b06b8daa77e10dc7320aee4258c894be1",
+          "hash": "6caf6cc0b4eba36109980a0463ca971148a2f39dfc35af5b1688e5ca4b9a9350",
           "importNames": [
             {
               "form": "import",
@@ -4355,7 +4414,7 @@
               "line": 534
             }
           ],
-          "hash": "c45f3ebbe47072903332974e8d55a5f85b96a151ef585f63cdea0cc59c7ea969",
+          "hash": "b78dbe5365f4c18c836d69c2f39851de9eeaa7415dfb763389b419712da7ef09",
           "importNames": [
             {
               "form": "import",
@@ -4578,7 +4637,10 @@
           "path": "apps/cabinets/src/seats.ts"
         },
         {
-          "hash": "1967fc13cb00182b934f972dbfbdad5cd4e696016c33a3a0be6e047a28ec4b2f",
+          "exports": [
+            "getTapes"
+          ],
+          "hash": "fd64d944f969eb1f9b253a3eea1f82c593bb5268e97254f347d49fe248f5aaeb",
           "importNames": [
             {
               "form": "import",
@@ -4653,27 +4715,32 @@
               "line": 721
             },
             {
+              "in": "resume",
+              "kind": "catch",
+              "line": 806
+            },
+            {
               "in": "play",
               "kind": "throw",
-              "line": 1004
+              "line": 1010
             },
             {
               "in": "close",
               "kind": "catch",
-              "line": 1085
+              "line": 1092
             },
             {
               "in": "close",
               "kind": "catch",
-              "line": 1090
+              "line": 1097
             },
             {
               "in": "close",
               "kind": "catch",
-              "line": 1102
+              "line": 1109
             }
           ],
-          "hash": "8e7b01e9cdfd8563a7ab83093244e03b6062ded8f6bb26c35ca17eb880d54516",
+          "hash": "f039f85658a5a41cb3c43232c2e329593079200149256a2bcdb686688dc967c4",
           "importsFiles": [
             "apps/cabinets/src/typer-cues.ts"
           ],
@@ -4843,40 +4910,40 @@
             {
               "in": "wakeAudio",
               "kind": "catch",
-              "line": 1300
+              "line": 1301
             },
             {
               "in": "ensureAudio",
               "kind": "catch",
-              "line": 1331
+              "line": 1332
             },
             {
               "in": "ensureAudio",
               "kind": "catch",
-              "line": 1337
+              "line": 1338
             },
             {
               "in": "stopTake",
               "kind": "catch",
-              "line": 1405
+              "line": 1406
             },
             {
               "in": "askSeat",
               "kind": "catch",
-              "line": 2177
-            },
-            {
-              "in": "askSeat",
-              "kind": "throw",
               "line": 2178
             },
             {
               "in": "askSeat",
               "kind": "throw",
-              "line": 2181
+              "line": 2179
+            },
+            {
+              "in": "askSeat",
+              "kind": "throw",
+              "line": 2182
             }
           ],
-          "hash": "c5a878877830f8053aa26aecc46f089a772f9fedd3bd68b1f4eb77128bb1713c",
+          "hash": "ec24c52398d4997f719e356d8b17b9952708bbd880d7d9077c1588e272e3080a",
           "importNames": [
             {
               "form": "import",
@@ -5192,7 +5259,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "0c5b08dc9f2c75d1c72a2e37cc27271aca258e1bc1140e9abbcbddde9166c456",
+          "hash": "afe86f9ad897a1ec3f37bba2239a5d9eedf0cc52a57c14a83381d1a469038a7e",
           "importNames": [
             {
               "form": "import",
@@ -5322,7 +5389,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "658f0d76037d41863eb2b7c21faaea17e5b5f5e9c9b869d5cd5f9beaa17c2306",
+          "hash": "6674a9f151a034b26498f20ba887e4472815aecc292b8b73a8fb304ec71cbb6a",
           "importNames": [
             {
               "form": "import",
@@ -5407,7 +5474,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "9a2aaa6fecceb0e2ad337e04c37b0c1afdb2a0b11c658cdb5013b0ff795e4373",
+          "hash": "b3aa15abf5a3750ab39c5bebe63e7eab1a831ba6ca00fb5b18542366e58c6d4a",
           "importNames": [
             {
               "form": "import",
@@ -5520,7 +5587,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "730f3aec2827c6f3ceaea6fe33f4e78a6d963bf20a3c92070de2d7fb5a87ae80",
+          "hash": "888de1c00b788e49eac8a7e574b6d3da73f73fc26c7ffcc2a1af1e84ebc75c53",
           "importNames": [
             {
               "form": "import",
@@ -5586,7 +5653,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "ccb60cb4905471433aeae20f1efb840d8742bc188b9ca3878eaecaef200d5d47",
+          "hash": "cf1294b060794d7817bdf44cdd05719b0aef1d60f0c3eef609fd4864e976eb35",
           "importNames": [
             {
               "form": "import",
@@ -5620,12 +5687,14 @@
             "apps/cabinets/src/ghost.ts",
             "apps/cabinets/src/vibe-typer.ts",
             "apps/cabinets/src/compact.ts",
-            "apps/cabinets/src/main.ts"
+            "apps/cabinets/src/main.ts",
+            "apps/cabinets/src/tapes.ts"
           ],
           "importsFiles": [
             "apps/cabinets/src/compact.ts",
             "apps/cabinets/src/ghost.ts",
             "apps/cabinets/src/main.ts",
+            "apps/cabinets/src/tapes.ts",
             "apps/cabinets/src/vibe-typer.ts"
           ],
           "packages": [
@@ -5638,7 +5707,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "bec033f489e1cc22796a159701a0f653da39873eb606bc1d57872c9b620d2a42",
+          "hash": "f367cdfd126edeab463f903429c9c9952ed02c2b548dd5c505a301c1b7c18c9b",
           "importNames": [
             {
               "form": "import",
@@ -6124,14 +6193,19 @@
             {
               "in": "createCabinetSeatMiddleware",
               "kind": "catch",
-              "line": 387
+              "line": 412
+            },
+            {
+              "in": "createCabinetSeatMiddleware",
+              "kind": "catch",
+              "line": 428
             },
             {
               "kind": "throw",
-              "line": 536
+              "line": 575
             }
           ],
-          "hash": "d5f202a3cb36394517a36af57ea425d4f8da759032c58447b7307e3d6dc28b23",
+          "hash": "eaa939ac590f4657bed036eb74fac9999a8a5b59b91646731c60ae2ae567f670",
           "importNames": [
             {
               "form": "import",
@@ -6260,7 +6334,13 @@
           "path": "packages/compact/patterns/words.json"
         },
         {
-          "hash": "c1a789aee4983acd998525b540739a114bb1a3b8a2235f5a2cddcce299f405c8",
+          "failurePaths": [
+            {
+              "kind": "catch",
+              "line": 143
+            }
+          ],
+          "hash": "16abeb9add04815ccea2740025cad6f0649d2256c575ea8bdc629bebfe6d8a0f",
           "importNames": [
             {
               "form": "import",
@@ -6288,7 +6368,14 @@
             "createBot",
             "runBotEpisode"
           ],
-          "hash": "083ef2ff3dfc06155be7fa8ab493730c820826199779cf63e022bc7913fda798",
+          "failurePaths": [
+            {
+              "in": "createBot",
+              "kind": "throw",
+              "line": 945
+            }
+          ],
+          "hash": "073fd7e5d54f01e0c87067acc789885344d9068af0e7dd7a9b356aabfcb9d3c6",
           "importsFiles": [
             "packages/compact/src/patterns.ts",
             "packages/compact/src/sim/compaction.ts",
@@ -6300,7 +6387,7 @@
           "path": "packages/compact/src/bots.ts"
         },
         {
-          "hash": "d76b3e1464b63114939427af49c91e725b710aef615e2652e4eab43d32ce8fa6",
+          "hash": "b11f4ea6bf7694fd60173b0f7a48a9a421231278d629370ecc876507eaf6f278",
           "importOrder": [
             "packages/compact/src/patterns.ts",
             "packages/compact/src/sim/types.ts",
@@ -6341,7 +6428,7 @@
               "line": 196
             }
           ],
-          "hash": "0a4a25ce6dc8e96a48e28e6a5438da830f3f264c3065982e77d73fea4df06a07",
+          "hash": "a1135112d857a76bb43b51e877b51e5ce74ee094fcd159bf7c7b363c23fb2ebb",
           "importOrder": [
             "packages/compact/src/sim/types.ts",
             "packages/compact/patterns/cabinet.json",
@@ -6367,7 +6454,7 @@
             "play",
             "renderDiegeticScreen"
           ],
-          "hash": "a7874cc2ee2ba389b43095b3cb08b0fdd6aae1c775a41e53948b6f209493a9aa",
+          "hash": "65d75c061c8a96854d2423756e7db66e944900d33e4933daa3ac85517360a278",
           "importsFiles": [
             "packages/compact/src/bots.ts",
             "packages/compact/src/patterns.ts",
@@ -6386,7 +6473,14 @@
             "normalizeCompactSeed",
             "parseCompactCode"
           ],
-          "hash": "0910bb19fab5410aeb75b5409bd6c328180bf2d07ed9a1ecae2742ef2b9b0f09",
+          "failurePaths": [
+            {
+              "in": "encodeCompactCode",
+              "kind": "throw",
+              "line": 30
+            }
+          ],
+          "hash": "2dafbca831d61b3574a854e9839638ba810e2ba04dc4709a5a5b399bf67f5253",
           "importsFiles": [
             "packages/compact/src/patterns.ts",
             "packages/compact/src/sim/rng.ts",
@@ -6424,7 +6518,19 @@
             "encodeReplayPacket",
             "runReplay"
           ],
-          "hash": "416fdd3110ecdd08383f2c0b6a73d67adf1108102ed0c4b2cb750debf6164f43",
+          "failurePaths": [
+            {
+              "in": "runReplay",
+              "kind": "throw",
+              "line": 167
+            },
+            {
+              "in": "runReplay",
+              "kind": "throw",
+              "line": 180
+            }
+          ],
+          "hash": "ad069f0627ea375d994e9dc43a7623d1a8cfa1672bfe0c92186a39a46a356afb",
           "importsFiles": [
             "packages/compact/src/patterns.ts",
             "packages/compact/src/sim/code.ts",
@@ -6485,15 +6591,35 @@
             {
               "in": "createSim",
               "kind": "throw",
-              "line": 243
+              "line": 236
             },
             {
               "in": "createSim",
               "kind": "throw",
-              "line": 247
+              "line": 246
+            },
+            {
+              "in": "createSim",
+              "kind": "throw",
+              "line": 249
+            },
+            {
+              "in": "createSim",
+              "kind": "throw",
+              "line": 254
+            },
+            {
+              "in": "createSim",
+              "kind": "throw",
+              "line": 266
+            },
+            {
+              "in": "createSim",
+              "kind": "throw",
+              "line": 274
             }
           ],
-          "hash": "c82a60a8fc93597fe9baec19e48677f814bc9dd5f3d386ecd6376cdb63e554ca",
+          "hash": "9825b1a9b8c5c104f61f4a5c0312ca05fa6ef8fd2abd365e7fa87c0ad1608a73",
           "importsFiles": [
             "packages/compact/src/patterns.ts",
             "packages/compact/src/sim/code.ts",
@@ -6609,7 +6735,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "2fae8740e317a91d33494bb5df8a324e048bb7a62f554c46998a67c962b078c6",
+          "hash": "d0572ef9c7a73a9cf590a4cba1275ae52c020f20c917bb72cb845907ba2f8553",
           "importNames": [
             {
               "form": "import",
@@ -6643,7 +6769,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "ab087fd44c92652d929f0a03b8bffe085ca1a02ce8b216bce6bab59969aa2d6b",
+          "hash": "27b1260abd041940e93e263e350d24ed2d13db6ff6efff4914c6d61043a031a2",
           "importNames": [
             {
               "form": "import",
@@ -6680,7 +6806,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "a85169dc842a8162e60f1288698f2eeca9a4cfe68904ab6f56ba2f7bb9a111b6",
+          "hash": "4d6b8bc1b625f77c18c17f1db1c970c016dcc567cd89dc880f97b233dd370017",
           "importNames": [
             {
               "form": "import",
@@ -6749,7 +6875,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "dabbcc90907486ddcb29e47f5a67b82356e6d722f019e989a23107aa4fc263d0",
+          "hash": "731911af7aa3bca240892dddc5b8258355663362f47229574feb824c1576ca19",
           "importNames": [
             {
               "form": "import",
@@ -7918,7 +8044,7 @@
       "unresolvedSites": 0
     },
     {
-      "dynamicReads": 1,
+      "dynamicReads": 3,
       "dynamicSpawns": 27,
       "dynamicSpawnsInTests": 27,
       "dynamicWrites": 0,
@@ -7998,65 +8124,65 @@
             {
               "in": "bedRefused",
               "kind": "catch",
-              "line": 556
+              "line": 557
             },
             {
               "in": "bringIn",
               "kind": "catch",
-              "line": 579
+              "line": 580
             },
             {
               "in": "bringIn",
               "kind": "catch",
-              "line": 599
+              "line": 600
             },
             {
               "in": "bringIn",
               "kind": "catch",
-              "line": 604
+              "line": 605
             },
             {
               "in": "silenceOscs",
               "kind": "catch",
-              "line": 635
+              "line": 636
             },
             {
               "in": "silenceOscs",
               "kind": "catch",
-              "line": 643
+              "line": 644
             },
             {
               "in": "silenceOscs",
               "kind": "catch",
-              "line": 648
+              "line": 649
             },
             {
               "in": "restoreBuses",
               "kind": "catch",
-              "line": 666
+              "line": 667
             },
             {
               "in": "schedule",
               "kind": "catch",
-              "line": 688
+              "line": 689
             },
             {
               "in": "setMuted",
               "kind": "catch",
-              "line": 910
+              "line": 911
             },
             {
               "in": "setMuted",
               "kind": "catch",
-              "line": 924
+              "line": 925
             },
             {
               "in": "setMuted",
               "kind": "catch",
-              "line": 929
+              "line": 930
             }
           ],
-          "hash": "81714d76740d860126a69b6ca8ab3dfbe7e34e5352b462bf36041dc1a428f007",
+          "hash": "8830bf8a3651518c428dfb40765bc925212bc23d692098d8071beed2fa4d0efb",
           "path": "packages/ghost-on-the-menu/src/audio.ts"
         },
         {
@@ -8325,22 +8451,7 @@
             {
               "in": "validateOllamaUrl",
               "kind": "catch",
-              "line": 366
-            },
-            {
-              "in": "validateOllamaUrl",
-              "kind": "throw",
-              "line": 367
-            },
-            {
-              "in": "validateOllamaUrl",
-              "kind": "throw",
-              "line": 370
-            },
-            {
-              "in": "validateOllamaUrl",
-              "kind": "throw",
-              "line": 373
+              "line": 376
             },
             {
               "in": "validateOllamaUrl",
@@ -8348,44 +8459,54 @@
               "line": 377
             },
             {
-              "in": "readCapped",
+              "in": "validateOllamaUrl",
               "kind": "throw",
-              "line": 391
+              "line": 380
+            },
+            {
+              "in": "validateOllamaUrl",
+              "kind": "throw",
+              "line": 383
+            },
+            {
+              "in": "validateOllamaUrl",
+              "kind": "throw",
+              "line": 387
             },
             {
               "in": "readCapped",
               "kind": "throw",
-              "line": 404
+              "line": 401
+            },
+            {
+              "in": "readCapped",
+              "kind": "throw",
+              "line": 414
             },
             {
               "in": "readCapped",
               "kind": "catch",
-              "line": 410
+              "line": 420
             },
             {
               "in": "cappedField",
               "kind": "throw",
-              "line": 426
+              "line": 436
             },
             {
               "in": "generate",
               "kind": "catch",
-              "line": 469
+              "line": 479
             },
             {
               "in": "generate",
               "kind": "throw",
-              "line": 470
+              "line": 480
             },
             {
               "in": "generate",
               "kind": "throw",
-              "line": 473
-            },
-            {
-              "in": "generate",
-              "kind": "throw",
-              "line": 475
+              "line": 483
             },
             {
               "in": "generate",
@@ -8394,96 +8515,101 @@
             },
             {
               "in": "generate",
-              "kind": "catch",
-              "line": 490
-            },
-            {
-              "in": "generate",
               "kind": "throw",
-              "line": 494
-            },
-            {
-              "in": "generate",
-              "kind": "throw",
-              "line": 496
-            },
-            {
-              "in": "generate",
-              "kind": "throw",
-              "line": 497
-            },
-            {
-              "in": "generate",
-              "kind": "throw",
-              "line": 498
+              "line": 495
             },
             {
               "in": "generate",
               "kind": "catch",
+              "line": 500
+            },
+            {
+              "in": "generate",
+              "kind": "throw",
+              "line": 504
+            },
+            {
+              "in": "generate",
+              "kind": "throw",
+              "line": 506
+            },
+            {
+              "in": "generate",
+              "kind": "throw",
+              "line": 507
+            },
+            {
+              "in": "generate",
+              "kind": "throw",
               "line": 508
             },
             {
               "in": "generate",
-              "kind": "throw",
-              "line": 509
+              "kind": "catch",
+              "line": 518
             },
             {
               "in": "generate",
               "kind": "throw",
-              "line": 513
+              "line": 519
             },
             {
               "in": "generate",
               "kind": "throw",
-              "line": 514
+              "line": 523
+            },
+            {
+              "in": "generate",
+              "kind": "throw",
+              "line": 524
             },
             {
               "in": "ask",
               "kind": "throw",
-              "line": 532
+              "line": 542
             },
             {
               "in": "ask",
               "kind": "catch",
-              "line": 546
+              "line": 556
             },
             {
               "in": "ask",
               "kind": "throw",
-              "line": 548
+              "line": 558
             },
             {
               "in": "nextPrompt",
               "kind": "throw",
-              "line": 606
+              "line": 616
             },
             {
               "in": "askNextIntents",
               "kind": "catch",
-              "line": 638
+              "line": 649
             },
             {
               "in": "askNextIntents",
               "kind": "catch",
-              "line": 643
+              "line": 654
             },
             {
               "in": "askOllamaLine",
               "kind": "catch",
-              "line": 668
+              "line": 679
             },
             {
               "in": "askOllamaLine",
               "kind": "catch",
-              "line": 672
+              "line": 683
             },
             {
               "in": "askOllamaLine",
               "kind": "throw",
-              "line": 676
+              "line": 687
             }
           ],
-          "hash": "77121cc67745b22f004e84afafe5f9c810f00e1d995f82da0a10716f7fd4696f",
+          "hash": "7fcfb4420f04a2dde92cf29a2333ca7607098f9ecc4199a58d1b208e2102aa07",
           "path": "packages/ghost-on-the-menu/src/pilot.ts"
         },
         {
@@ -8499,52 +8625,67 @@
           ],
           "failurePaths": [
             {
-              "in": "readDir",
+              "in": "verifyTapesDir",
               "kind": "catch",
-              "line": 393
+              "line": 391
+            },
+            {
+              "in": "verifyTapesDir",
+              "kind": "catch",
+              "line": 400
             },
             {
               "in": "readDir",
               "kind": "throw",
-              "line": 394
+              "line": 414
+            },
+            {
+              "in": "readDir",
+              "kind": "catch",
+              "line": 417
+            },
+            {
+              "in": "readDir",
+              "kind": "throw",
+              "line": 418
             },
             {
               "in": "play",
               "kind": "catch",
-              "line": 482
+              "line": 508
             },
             {
               "in": "play",
               "kind": "catch",
-              "line": 496
+              "line": 522
             },
             {
               "in": "play",
               "kind": "catch",
-              "line": 512
+              "line": 540
             },
             {
               "in": "play",
               "kind": "catch",
-              "line": 523
+              "line": 551
             },
             {
               "in": "play",
               "kind": "catch",
-              "line": 529
+              "line": 557
             },
             {
               "in": "playTape",
               "kind": "catch",
-              "line": 619
+              "line": 647
             },
             {
               "in": "playTape",
               "kind": "catch",
-              "line": 673
+              "line": 701
             }
           ],
-          "hash": "34e646d6a66b3cc1285d349e6fc283b096d510a6d50e78cbc4c98635f1b46fb9",
+          "hash": "1dda7275120e889c638b9be01ed6d3b7a55ca8e979d54f45de53be6398016dc4",
           "importNames": [
             {
               "form": "import",
@@ -8601,7 +8742,7 @@
             {
               "calls": [
                 {
-                  "line": 402,
+                  "line": 426,
                   "name": "loadTape",
                   "target": {
                     "file": "packages/tape-core/src/index.ts"
@@ -8617,21 +8758,21 @@
             {
               "calls": [
                 {
-                  "line": 421,
+                  "line": 445,
                   "name": "endlessWords",
                   "target": {
                     "file": "packages/ghost-on-the-menu/src/endless.ts"
                   }
                 },
                 {
-                  "line": 432,
+                  "line": 456,
                   "name": "rungWord",
                   "target": {
                     "file": "packages/ghost-on-the-menu/src/patterns.ts"
                   }
                 },
                 {
-                  "line": 436,
+                  "line": 460,
                   "name": "FIELD_SEP",
                   "passed": true,
                   "target": {
@@ -8639,7 +8780,7 @@
                   }
                 },
                 {
-                  "line": 449,
+                  "line": 473,
                   "name": "endlessScoreLines",
                   "target": {
                     "file": "packages/ghost-on-the-menu/src/endless.ts"
@@ -8655,7 +8796,7 @@
               "calls": [
                 {
                   "branch": "args.endless",
-                  "line": 402,
+                  "line": 426,
                   "name": "loadTape",
                   "target": {
                     "file": "packages/tape-core/src/index.ts"
@@ -8664,7 +8805,7 @@
                 },
                 {
                   "branch": "args.endless",
-                  "line": 488,
+                  "line": 514,
                   "name": "runEndless",
                   "target": {
                     "file": "packages/ghost-on-the-menu/src/endless.ts"
@@ -8672,7 +8813,7 @@
                 },
                 {
                   "branch": "args.endless",
-                  "line": 421,
+                  "line": 445,
                   "name": "endlessWords",
                   "target": {
                     "file": "packages/ghost-on-the-menu/src/endless.ts"
@@ -8681,7 +8822,7 @@
                 },
                 {
                   "branch": "args.endless",
-                  "line": 432,
+                  "line": 456,
                   "name": "rungWord",
                   "target": {
                     "file": "packages/ghost-on-the-menu/src/patterns.ts"
@@ -8690,7 +8831,7 @@
                 },
                 {
                   "branch": "args.endless",
-                  "line": 436,
+                  "line": 460,
                   "name": "FIELD_SEP",
                   "passed": true,
                   "target": {
@@ -8700,7 +8841,7 @@
                 },
                 {
                   "branch": "args.endless",
-                  "line": 449,
+                  "line": 473,
                   "name": "endlessScoreLines",
                   "target": {
                     "file": "packages/ghost-on-the-menu/src/endless.ts"
@@ -8708,14 +8849,14 @@
                   "via": "endlessTranscript"
                 },
                 {
-                  "line": 528,
+                  "line": 556,
                   "name": "loadTape",
                   "target": {
                     "file": "packages/tape-core/src/index.ts"
                   }
                 },
                 {
-                  "line": 562,
+                  "line": 590,
                   "name": "prepassRound",
                   "target": {
                     "file": "packages/ghost-on-the-menu/src/prepass.ts"
@@ -8723,7 +8864,7 @@
                   "via": "playTape"
                 },
                 {
-                  "line": 567,
+                  "line": 595,
                   "name": "createRoundState",
                   "target": {
                     "file": "packages/ghost-on-the-menu/src/sim.ts"
@@ -8731,7 +8872,7 @@
                   "via": "playTape"
                 },
                 {
-                  "line": 588,
+                  "line": 616,
                   "name": "watchSaid",
                   "target": {
                     "file": "packages/ghost-on-the-menu/src/sim.ts"
@@ -8739,7 +8880,7 @@
                   "via": "playTape"
                 },
                 {
-                  "line": 611,
+                  "line": 639,
                   "name": "stepRound",
                   "target": {
                     "file": "packages/ghost-on-the-menu/src/sim.ts"
@@ -8747,13 +8888,13 @@
                   "via": "playTape"
                 },
                 {
-                  "line": 618,
+                  "line": 646,
                   "name": "frame",
                   "target": null,
                   "via": "playTape"
                 },
                 {
-                  "line": 631,
+                  "line": 659,
                   "name": "makeTextCtx",
                   "target": {
                     "file": "packages/ghost-on-the-menu/src/render.ts"
@@ -8761,7 +8902,7 @@
                   "via": "playTape"
                 },
                 {
-                  "line": 632,
+                  "line": 660,
                   "name": "renderRound",
                   "target": {
                     "file": "packages/ghost-on-the-menu/src/render.ts"
@@ -8769,7 +8910,7 @@
                   "via": "playTape"
                 },
                 {
-                  "line": 638,
+                  "line": 666,
                   "name": "saidLine",
                   "passed": true,
                   "target": {
@@ -8778,7 +8919,7 @@
                   "via": "playTape"
                 },
                 {
-                  "line": 666,
+                  "line": 694,
                   "name": "FIELD_SEP",
                   "passed": true,
                   "target": {
@@ -8787,7 +8928,7 @@
                   "via": "playTape"
                 },
                 {
-                  "line": 672,
+                  "line": 700,
                   "name": "summary",
                   "target": null,
                   "via": "playTape"
@@ -8801,54 +8942,54 @@
             {
               "calls": [
                 {
-                  "line": 562,
+                  "line": 590,
                   "name": "prepassRound",
                   "target": {
                     "file": "packages/ghost-on-the-menu/src/prepass.ts"
                   }
                 },
                 {
-                  "line": 567,
+                  "line": 595,
                   "name": "createRoundState",
                   "target": {
                     "file": "packages/ghost-on-the-menu/src/sim.ts"
                   }
                 },
                 {
-                  "line": 588,
+                  "line": 616,
                   "name": "watchSaid",
                   "target": {
                     "file": "packages/ghost-on-the-menu/src/sim.ts"
                   }
                 },
                 {
-                  "line": 611,
+                  "line": 639,
                   "name": "stepRound",
                   "target": {
                     "file": "packages/ghost-on-the-menu/src/sim.ts"
                   }
                 },
                 {
-                  "line": 618,
+                  "line": 646,
                   "name": "frame",
                   "target": null
                 },
                 {
-                  "line": 631,
+                  "line": 659,
                   "name": "makeTextCtx",
                   "target": {
                     "file": "packages/ghost-on-the-menu/src/render.ts"
                   }
                 },
                 {
-                  "line": 632,
+                  "line": 660,
                   "name": "renderRound",
                   "target": {
                     "file": "packages/ghost-on-the-menu/src/render.ts"
                   }
                 },
                 {
-                  "line": 638,
+                  "line": 666,
                   "name": "saidLine",
                   "passed": true,
                   "target": {
@@ -8856,7 +8997,7 @@
                   }
                 },
                 {
-                  "line": 666,
+                  "line": 694,
                   "name": "FIELD_SEP",
                   "passed": true,
                   "target": {
@@ -8864,7 +9005,7 @@
                   }
                 },
                 {
-                  "line": 672,
+                  "line": 700,
                   "name": "summary",
                   "target": null
                 }
@@ -8928,10 +9069,11 @@
           "exports": [
             "bossFrame",
             "fillFor",
+            "fitLines",
             "makeTextCtx",
             "renderRound"
           ],
-          "hash": "db6d43bbcc731b511599cf572203926813a68a53330a8f350f35fa9189ae58ab",
+          "hash": "52ff63aeb912eeb1b43c47ca4902ec09161f1f13a9caa35a7c64776a6fb2d23d",
           "importsFiles": [
             "packages/ghost-on-the-menu/src/types.ts"
           ],
@@ -9027,7 +9169,7 @@
               "line": 207
             }
           ],
-          "hash": "8feeea70efce24c8aaa52e611871c1f8becbe4e83dc6fc95fd67099a5a09d37a",
+          "hash": "a68e7bf1f3fa1fbf1ccdadd6df36eefcecbe6d6d10bc2617562894e20256ca87",
           "importOrder": [
             "packages/ghost-on-the-menu/src/patterns.ts",
             "packages/ghost-on-the-menu/src/types.ts",
@@ -9055,7 +9197,7 @@
           "path": "packages/ghost-on-the-menu/src/types.ts"
         },
         {
-          "hash": "e1e4fe3c046674f6e20828ca121729e203108e0b8decad529a26f378e3bdf978",
+          "hash": "e4b243a5e03378b878858666bda48b4f469e57ce25a54922734fe0a059e21a6e",
           "importNames": [
             {
               "form": "import",
@@ -9419,7 +9561,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "e555c13bdb57722f2abb8b75fa6c9b91f7501858feb449d16f201ce39d490894",
+          "hash": "b768ff0e032f9de4d5fa39d75ed56e4a137e47928fa7979ae13464a74433620c",
           "importNames": [
             {
               "form": "import",
@@ -9460,7 +9602,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "a9f32043c54c2fb359fe841bdfacfa3a5d1454fc2dfbfc774db94834ebf35a32",
+          "hash": "6021847832d99357232a677bde1b84ac74d318ddf04e67b8cd58852f22114ad1",
           "importNames": [
             {
               "form": "import",
@@ -9643,7 +9785,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "ea3f7e73f4fd12e69695f468d5b016bfc4460446dd80ca8e249d2f31a6ae456c",
+          "hash": "eabb0ba3a7bb6380b98d125ee4d2298e3f7a109ffbff4b5772ace3da1dc4fddc",
           "importNames": [
             {
               "form": "import",
@@ -9666,6 +9808,7 @@
           ],
           "importsFiles": [
             "packages/ghost-on-the-menu/src/index.ts",
+            "packages/ghost-on-the-menu/src/render.ts",
             "packages/ghost-on-the-menu/src/types.ts"
           ],
           "packages": [
@@ -9773,7 +9916,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "7b996264b2a76dfe70f673e7b954f490d732dab4db83228134ef1577a16c8fe8",
+          "hash": "94e4d3ecde180dbd64d1768a6030730ec7f585271492c0ce6d66ffb7851558f6",
           "importNames": [
             {
               "form": "import",
@@ -9869,7 +10012,7 @@
     },
     {
       "dynamicReads": 5,
-      "dynamicSpawns": 2,
+      "dynamicSpawns": 3,
       "dynamicSpawnsInTests": 0,
       "dynamicWrites": 1,
       "entryPoints": [
@@ -9882,7 +10025,7 @@
           "path": "packages/launcher/LICENSE"
         },
         {
-          "hash": "c2c86200249679826ca951f0efb6df034aa5752a3c4e4328c9f81e2d0b243577",
+          "hash": "a107571beac92aab6af9aca45697a7409ee79f36cc283067e00170c90cdb7325",
           "path": "packages/launcher/README.md"
         },
         {
@@ -9906,19 +10049,29 @@
             {
               "in": "weigh",
               "kind": "catch",
-              "line": 245
+              "line": 246
             },
             {
               "in": "present",
               "kind": "catch",
-              "line": 254
+              "line": 255
+            },
+            {
+              "in": "checkDist",
+              "kind": "catch",
+              "line": 437
+            },
+            {
+              "in": "realOrResolved",
+              "kind": "catch",
+              "line": 616
             }
           ],
-          "hash": "b3290589a216deb6298264a54f2e1b3e22c53a80f5276b8116657a3d892eaeb0",
+          "hash": "269bbe0ab914e64009b399a91cb4c3f65dc48549a968cb06b4c9faef7be96ac1",
           "importNames": [
             {
               "form": "import",
-              "line": 40,
+              "line": 41,
               "names": [
                 {
                   "name": "build"
@@ -9945,7 +10098,7 @@
             "restAfter",
             "upstreamFor"
           ],
-          "hash": "29a4a0cecd6463850def164a8ac0b33150cbd04a1d0b07260df1a63d1c5b16cf",
+          "hash": "77deb732df4b59845c8c9686ffc85506139c902b5b35f702659cd6009e7039cd",
           "path": "packages/launcher/src/allow.ts"
         },
         {
@@ -9960,7 +10113,7 @@
               "line": 51
             }
           ],
-          "hash": "e30c693882f3395664469ab6fbe1e94fc19915bb05d9e44a0d7a7f9ddd6dc3cb",
+          "hash": "d3b230996ea3f8b5c44c4ae409c806f0ab112fd7dd4d8850ced64897bd142ec9",
           "path": "packages/launcher/src/check.ts"
         },
         {
@@ -9968,42 +10121,20 @@
           "entryRule": 1,
           "exports": [
             "badArgLines",
-            "bugsIn",
             "checkSeats",
             "claudeAsked",
             "claudeLines",
             "main",
-            "mcpIgnored",
             "mcpStartLines",
             "missingLines",
-            "movedPortLine",
             "parseArgs",
-            "sayTrouble",
             "seatLines",
             "serveOpts",
             "version"
           ],
-          "failurePaths": [
-            {
-              "in": "bundledTapes",
-              "kind": "catch",
-              "line": 257
-            },
-            {
-              "in": "bugsIn",
-              "kind": "catch",
-              "line": 272
-            },
-            {
-              "in": "runPlay",
-              "kind": "catch",
-              "line": 459
-            }
-          ],
-          "hash": "f8319941e520c78cf575b17695d3010a6f12ab83649c89d080e387c6f629e5ca",
+          "hash": "a811388cdcdad2f15b093beb0a5d8e5b30a06cf9c52493951fd6a8138767f400",
           "importsFiles": [
             "packages/cabinet-server/src/tool-names.ts",
-            "packages/launcher/src/check.ts",
             "packages/launcher/src/core.ts",
             "packages/launcher/src/serve.ts"
           ],
@@ -10012,10 +10143,25 @@
             {
               "calls": [
                 {
-                  "line": 181,
-                  "name": "checkSeatUrl",
+                  "line": 150,
+                  "name": "parseCliArgs",
                   "target": {
-                    "file": "packages/launcher/src/serve.ts"
+                    "file": "packages/launcher/src/core.ts"
+                  }
+                }
+              ],
+              "exported": true,
+              "invokedAtTopLevel": false,
+              "isDefaultExport": false,
+              "name": "parseArgs"
+            },
+            {
+              "calls": [
+                {
+                  "line": 155,
+                  "name": "checkSeatUrls",
+                  "target": {
+                    "file": "packages/launcher/src/core.ts"
                   }
                 }
               ],
@@ -10027,8 +10173,30 @@
             {
               "calls": [
                 {
-                  "line": 306,
+                  "line": 226,
+                  "name": "bundledTapesIn",
+                  "target": {
+                    "file": "packages/launcher/src/core.ts"
+                  }
+                }
+              ],
+              "exported": false,
+              "invokedAtTopLevel": false,
+              "isDefaultExport": false,
+              "name": "bundledTapes"
+            },
+            {
+              "calls": [
+                {
+                  "line": 249,
                   "name": "versionIn",
+                  "target": {
+                    "file": "packages/launcher/src/core.ts"
+                  }
+                },
+                {
+                  "line": 250,
+                  "name": "sayTrouble",
                   "target": {
                     "file": "packages/launcher/src/core.ts"
                   }
@@ -10042,8 +10210,15 @@
             {
               "calls": [
                 {
-                  "line": 381,
-                  "name": "forwardSignals",
+                  "line": 301,
+                  "name": "bugsIn",
+                  "target": {
+                    "file": "packages/launcher/src/core.ts"
+                  }
+                },
+                {
+                  "line": 293,
+                  "name": "runMcpServer",
                   "target": {
                     "file": "packages/launcher/src/core.ts"
                   }
@@ -10057,18 +10232,17 @@
             {
               "calls": [
                 {
-                  "line": 409,
-                  "name": "checkMcp",
+                  "line": 314,
+                  "name": "bugsIn",
                   "target": {
-                    "file": "packages/launcher/src/check.ts"
+                    "file": "packages/launcher/src/core.ts"
                   }
                 },
                 {
-                  "line": 409,
-                  "name": "TOOL_NAMES",
-                  "passed": true,
+                  "line": 308,
+                  "name": "runMcpCheck",
                   "target": {
-                    "file": "packages/cabinet-server/src/tool-names.ts"
+                    "file": "packages/launcher/src/core.ts"
                   }
                 }
               ],
@@ -10080,8 +10254,16 @@
             {
               "calls": [
                 {
-                  "line": 306,
+                  "line": 249,
                   "name": "versionIn",
+                  "target": {
+                    "file": "packages/launcher/src/core.ts"
+                  },
+                  "via": "version"
+                },
+                {
+                  "line": 250,
+                  "name": "sayTrouble",
                   "target": {
                     "file": "packages/launcher/src/core.ts"
                   },
@@ -10096,53 +10278,23 @@
             {
               "calls": [
                 {
-                  "line": 181,
-                  "name": "checkSeatUrl",
+                  "line": 155,
+                  "name": "checkSeatUrls",
                   "target": {
-                    "file": "packages/launcher/src/serve.ts"
+                    "file": "packages/launcher/src/core.ts"
                   },
                   "via": "checkSeats"
                 },
                 {
-                  "branch": "bad",
-                  "line": 444,
-                  "name": "seatHaltLines",
-                  "target": {
-                    "file": "packages/launcher/src/serve.ts"
-                  }
-                },
-                {
-                  "line": 306,
-                  "name": "versionIn",
+                  "line": 346,
+                  "name": "bugsIn",
                   "target": {
                     "file": "packages/launcher/src/core.ts"
-                  },
-                  "via": "version"
-                },
-                {
-                  "line": 455,
-                  "name": "createCabinetServer",
-                  "target": {
-                    "file": "packages/launcher/src/serve.ts"
                   }
                 },
                 {
-                  "line": 458,
-                  "name": "listenFrom",
-                  "target": {
-                    "file": "packages/launcher/src/serve.ts"
-                  }
-                },
-                {
-                  "line": 460,
-                  "name": "listenLines",
-                  "target": {
-                    "file": "packages/launcher/src/serve.ts"
-                  }
-                },
-                {
-                  "line": 474,
-                  "name": "openBrowser",
+                  "line": 339,
+                  "name": "startPlayServer",
                   "target": {
                     "file": "packages/launcher/src/core.ts"
                   }
@@ -10156,14 +10308,14 @@
             {
               "calls": [
                 {
-                  "line": 488,
+                  "line": 360,
                   "name": "nodeFloorHalt",
                   "target": {
                     "file": "packages/launcher/src/core.ts"
                   }
                 },
                 {
-                  "line": 488,
+                  "line": 360,
                   "name": "NODE_FLOOR",
                   "passed": true,
                   "target": {
@@ -10171,8 +10323,24 @@
                   }
                 },
                 {
+                  "branch": "old",
+                  "line": 362,
+                  "name": "sayAll",
+                  "target": {
+                    "file": "packages/launcher/src/core.ts"
+                  }
+                },
+                {
+                  "line": 150,
+                  "name": "parseCliArgs",
+                  "target": {
+                    "file": "packages/launcher/src/core.ts"
+                  },
+                  "via": "parseArgs"
+                },
+                {
                   "branch": "args.mode === 'version'",
-                  "line": 306,
+                  "line": 249,
                   "name": "versionIn",
                   "target": {
                     "file": "packages/launcher/src/core.ts"
@@ -10181,23 +10349,50 @@
                 },
                 {
                   "branch": "args.mode === 'version'",
-                  "line": 500,
+                  "line": 250,
+                  "name": "sayTrouble",
+                  "target": {
+                    "file": "packages/launcher/src/core.ts"
+                  },
+                  "via": "version"
+                },
+                {
+                  "branch": "args.mode === 'version'",
+                  "line": 372,
                   "name": "versionExit",
                   "target": {
                     "file": "packages/launcher/src/core.ts"
                   }
                 },
                 {
+                  "branch": "args.bad",
+                  "line": 379,
+                  "name": "sayAll",
+                  "target": {
+                    "file": "packages/launcher/src/core.ts"
+                  }
+                },
+                {
+                  "branch": "args.mode === 'mcp'",
+                  "line": 301,
+                  "name": "bugsIn",
+                  "target": {
+                    "file": "packages/launcher/src/core.ts"
+                  },
+                  "via": "runMcp"
+                },
+                {
                   "branch": "args.mode === 'mcp'",
                   "inner": [
                     {
-                      "line": 156,
+                      "line": 173,
                       "name": "on",
-                      "target": null
+                      "target": null,
+                      "via": "forwardSignals"
                     }
                   ],
-                  "line": 381,
-                  "name": "forwardSignals",
+                  "line": 293,
+                  "name": "runMcpServer",
                   "target": {
                     "file": "packages/launcher/src/core.ts"
                   },
@@ -10205,108 +10400,100 @@
                 },
                 {
                   "branch": "args.mode === 'check'",
-                  "line": 409,
-                  "name": "checkMcp",
+                  "line": 314,
+                  "name": "bugsIn",
                   "target": {
-                    "file": "packages/launcher/src/check.ts"
+                    "file": "packages/launcher/src/core.ts"
                   },
                   "via": "runCheck"
                 },
                 {
                   "branch": "args.mode === 'check'",
-                  "line": 409,
-                  "name": "TOOL_NAMES",
-                  "passed": true,
+                  "inner": [
+                    {
+                      "line": 373,
+                      "name": "checkMcp",
+                      "target": {
+                        "file": "packages/launcher/src/check.ts"
+                      }
+                    }
+                  ],
+                  "line": 308,
+                  "name": "runMcpCheck",
                   "target": {
-                    "file": "packages/cabinet-server/src/tool-names.ts"
+                    "file": "packages/launcher/src/core.ts"
                   },
                   "via": "runCheck"
                 },
                 {
-                  "line": 181,
-                  "name": "checkSeatUrl",
+                  "inner": [
+                    {
+                      "line": 271,
+                      "name": "checkSeatUrl",
+                      "target": {
+                        "file": "packages/launcher/src/serve.ts"
+                      }
+                    }
+                  ],
+                  "line": 155,
+                  "name": "checkSeatUrls",
                   "target": {
-                    "file": "packages/launcher/src/serve.ts"
+                    "file": "packages/launcher/src/core.ts"
                   },
                   "via": "checkSeats"
                 },
                 {
-                  "branch": "bad",
-                  "line": 444,
-                  "name": "seatHaltLines",
+                  "line": 346,
+                  "name": "bugsIn",
                   "target": {
-                    "file": "packages/launcher/src/serve.ts"
+                    "file": "packages/launcher/src/core.ts"
                   },
                   "via": "runPlay"
                 },
                 {
                   "inner": [
                     {
-                      "line": 1278,
-                      "name": "onTrouble",
+                      "branch": "opts.badSeats",
+                      "line": 397,
+                      "name": "seatHaltLines",
+                      "target": {
+                        "file": "packages/launcher/src/serve.ts"
+                      }
+                    },
+                    {
+                      "line": 406,
+                      "name": "createServer",
                       "target": null
                     },
                     {
-                      "line": 337,
-                      "name": "setHeader",
-                      "target": null,
-                      "via": "sendJson"
+                      "line": 409,
+                      "name": "listenFrom",
+                      "target": {
+                        "file": "packages/launcher/src/serve.ts"
+                      }
                     },
                     {
-                      "line": 338,
-                      "name": "end",
-                      "target": null,
-                      "via": "sendJson"
-                    }
-                  ],
-                  "line": 455,
-                  "name": "createCabinetServer",
-                  "target": {
-                    "file": "packages/launcher/src/serve.ts"
-                  },
-                  "via": "runPlay"
-                },
-                {
-                  "inner": [
-                    {
-                      "line": 1370,
-                      "name": "once",
-                      "target": null,
-                      "via": "attempt"
+                      "line": 411,
+                      "name": "listenLines",
+                      "target": {
+                        "file": "packages/launcher/src/serve.ts"
+                      }
                     },
                     {
-                      "line": 1372,
-                      "name": "listen",
-                      "target": null,
-                      "via": "attempt"
-                    }
-                  ],
-                  "line": 458,
-                  "name": "listenFrom",
-                  "target": {
-                    "file": "packages/launcher/src/serve.ts"
-                  },
-                  "via": "runPlay"
-                },
-                {
-                  "line": 460,
-                  "name": "listenLines",
-                  "target": {
-                    "file": "packages/launcher/src/serve.ts"
-                  },
-                  "via": "runPlay"
-                },
-                {
-                  "inner": [
-                    {
-                      "line": 84,
+                      "line": 88,
                       "name": "charCodeAt",
                       "target": null,
                       "via": "hasUnsafeBrowserChar"
+                    },
+                    {
+                      "line": 326,
+                      "name": "on",
+                      "target": null,
+                      "via": "installShutdown"
                     }
                   ],
-                  "line": 474,
-                  "name": "openBrowser",
+                  "line": 339,
+                  "name": "startPlayServer",
                   "target": {
                     "file": "packages/launcher/src/core.ts"
                   },
@@ -10325,13 +10512,26 @@
           "entryRule": 1,
           "exports": [
             "browserCommand",
+            "bugsIn",
+            "bundledTapesIn",
+            "checkSeatUrls",
             "exitAfter",
             "floorIn",
             "forwardSignals",
+            "installShutdown",
+            "isDirectRun",
+            "mcpIgnored",
+            "movedPortLine",
             "nodeFloorHalt",
             "nodeMajor",
             "openBrowser",
+            "parseCliArgs",
+            "runMcpCheck",
+            "runMcpServer",
             "safeBrowserUrl",
+            "sayAll",
+            "sayTrouble",
+            "startPlayServer",
             "versionExit",
             "versionIn"
           ],
@@ -10339,31 +10539,60 @@
             {
               "in": "versionIn",
               "kind": "catch",
-              "line": 23
+              "line": 27
             },
             {
               "in": "floorIn",
               "kind": "catch",
-              "line": 45
+              "line": 49
             },
             {
               "in": "safeBrowserUrl",
               "kind": "catch",
-              "line": 99
+              "line": 103
             },
             {
               "in": "openBrowser",
               "kind": "catch",
-              "line": 133
+              "line": 137
+            },
+            {
+              "in": "handler",
+              "kind": "catch",
+              "line": 169
+            },
+            {
+              "in": "realOrResolved",
+              "kind": "catch",
+              "line": 203
+            },
+            {
+              "in": "bugsIn",
+              "kind": "catch",
+              "line": 282
+            },
+            {
+              "in": "bundledTapesIn",
+              "kind": "catch",
+              "line": 292
+            },
+            {
+              "in": "startPlayServer",
+              "kind": "catch",
+              "line": 410
             }
           ],
-          "hash": "2a2b2c9e2c4ba20d4305ed29abb9aa93b58f076d5123d0063206e309eb7b1aea",
+          "hash": "bd68a63642b33ad5be3fb2117b8fdc8ea202b1122ce9b20af31971e85bcca49c",
+          "importsFiles": [
+            "packages/launcher/src/check.ts",
+            "packages/launcher/src/serve.ts"
+          ],
           "path": "packages/launcher/src/core.ts",
           "sequences": [
             {
               "calls": [
                 {
-                  "line": 84,
+                  "line": 88,
                   "name": "charCodeAt",
                   "target": null
                 }
@@ -10376,7 +10605,7 @@
             {
               "calls": [
                 {
-                  "line": 84,
+                  "line": 88,
                   "name": "charCodeAt",
                   "target": null,
                   "via": "hasUnsafeBrowserChar"
@@ -10390,7 +10619,7 @@
             {
               "calls": [
                 {
-                  "line": 84,
+                  "line": 88,
                   "name": "charCodeAt",
                   "target": null,
                   "via": "hasUnsafeBrowserChar"
@@ -10404,7 +10633,7 @@
             {
               "calls": [
                 {
-                  "line": 84,
+                  "line": 88,
                   "name": "charCodeAt",
                   "target": null,
                   "via": "hasUnsafeBrowserChar"
@@ -10418,7 +10647,7 @@
             {
               "calls": [
                 {
-                  "line": 156,
+                  "line": 173,
                   "name": "on",
                   "target": null
                 }
@@ -10427,6 +10656,110 @@
               "invokedAtTopLevel": false,
               "isDefaultExport": false,
               "name": "forwardSignals"
+            },
+            {
+              "calls": [
+                {
+                  "line": 271,
+                  "name": "checkSeatUrl",
+                  "target": {
+                    "file": "packages/launcher/src/serve.ts"
+                  }
+                }
+              ],
+              "exported": true,
+              "invokedAtTopLevel": false,
+              "isDefaultExport": false,
+              "name": "checkSeatUrls"
+            },
+            {
+              "calls": [
+                {
+                  "line": 326,
+                  "name": "on",
+                  "target": null
+                }
+              ],
+              "exported": true,
+              "invokedAtTopLevel": false,
+              "isDefaultExport": false,
+              "name": "installShutdown"
+            },
+            {
+              "calls": [
+                {
+                  "line": 173,
+                  "name": "on",
+                  "target": null,
+                  "via": "forwardSignals"
+                }
+              ],
+              "exported": true,
+              "invokedAtTopLevel": false,
+              "isDefaultExport": false,
+              "name": "runMcpServer"
+            },
+            {
+              "calls": [
+                {
+                  "line": 373,
+                  "name": "checkMcp",
+                  "target": {
+                    "file": "packages/launcher/src/check.ts"
+                  }
+                }
+              ],
+              "exported": true,
+              "invokedAtTopLevel": false,
+              "isDefaultExport": false,
+              "name": "runMcpCheck"
+            },
+            {
+              "calls": [
+                {
+                  "branch": "opts.badSeats",
+                  "line": 397,
+                  "name": "seatHaltLines",
+                  "target": {
+                    "file": "packages/launcher/src/serve.ts"
+                  }
+                },
+                {
+                  "line": 406,
+                  "name": "createServer",
+                  "target": null
+                },
+                {
+                  "line": 409,
+                  "name": "listenFrom",
+                  "target": {
+                    "file": "packages/launcher/src/serve.ts"
+                  }
+                },
+                {
+                  "line": 411,
+                  "name": "listenLines",
+                  "target": {
+                    "file": "packages/launcher/src/serve.ts"
+                  }
+                },
+                {
+                  "line": 88,
+                  "name": "charCodeAt",
+                  "target": null,
+                  "via": "hasUnsafeBrowserChar"
+                },
+                {
+                  "line": 326,
+                  "name": "on",
+                  "target": null,
+                  "via": "installShutdown"
+                }
+              ],
+              "exported": true,
+              "invokedAtTopLevel": false,
+              "isDefaultExport": false,
+              "name": "startPlayServer"
             }
           ]
         },
@@ -10451,8 +10784,6 @@
           "path": "packages/launcher/src/levers.ts"
         },
         {
-          "entry": "readBody",
-          "entryRule": 4,
           "exports": [
             "ceilingLine",
             "checkSeatUrl",
@@ -10477,520 +10808,50 @@
             {
               "in": "checkSeatUrl",
               "kind": "catch",
-              "line": 225
+              "line": 227
             },
             {
               "in": "serveFile",
               "kind": "catch",
-              "line": 597
+              "line": 617
             },
             {
               "in": "proxy",
               "kind": "catch",
-              "line": 714
+              "line": 737
             },
             {
               "in": "handleSay",
               "kind": "catch",
-              "line": 834
+              "line": 857
             },
             {
               "in": "handleSay",
               "kind": "catch",
-              "line": 881
+              "line": 912
             },
             {
               "in": "handleEndless",
               "kind": "catch",
-              "line": 974
+              "line": 1005
             },
             {
               "in": "handleEndless",
               "kind": "catch",
-              "line": 1013
+              "line": 1052
             },
             {
               "in": "probeEndpoint",
               "kind": "catch",
-              "line": 1063
+              "line": 1113
             }
           ],
-          "hash": "9dabf069b61abb77634685a49c6ada86f2861a1d07cdccb36214b2b74f05567d",
+          "hash": "96c6cc2a4aaa12a9112528395d97902e1afbb0b6a40c52bb61d00b7813ccd6b6",
           "importsFiles": [
             "packages/launcher/src/allow.ts",
             "packages/launcher/src/files.ts"
           ],
-          "path": "packages/launcher/src/serve.ts",
-          "sequences": [
-            {
-              "calls": [
-                {
-                  "line": 337,
-                  "name": "setHeader",
-                  "target": null
-                },
-                {
-                  "line": 338,
-                  "name": "end",
-                  "target": null
-                }
-              ],
-              "exported": false,
-              "invokedAtTopLevel": false,
-              "isDefaultExport": false,
-              "name": "sendJson"
-            },
-            {
-              "calls": [
-                {
-                  "line": 348,
-                  "name": "setHeader",
-                  "target": null
-                },
-                {
-                  "line": 349,
-                  "name": "end",
-                  "target": null
-                }
-              ],
-              "exported": false,
-              "invokedAtTopLevel": false,
-              "isDefaultExport": false,
-              "name": "sendText"
-            },
-            {
-              "calls": [
-                {
-                  "line": 337,
-                  "name": "setHeader",
-                  "target": null,
-                  "via": "sendJson"
-                },
-                {
-                  "line": 338,
-                  "name": "end",
-                  "target": null,
-                  "via": "sendJson"
-                }
-              ],
-              "exported": false,
-              "invokedAtTopLevel": false,
-              "isDefaultExport": false,
-              "name": "sendTooLarge"
-            },
-            {
-              "calls": [
-                {
-                  "line": 363,
-                  "name": "setHeader",
-                  "target": null
-                },
-                {
-                  "line": 366,
-                  "name": "end",
-                  "target": null
-                },
-                {
-                  "line": 371,
-                  "name": "destroy",
-                  "target": null
-                }
-              ],
-              "exported": false,
-              "invokedAtTopLevel": false,
-              "isDefaultExport": false,
-              "name": "rejectTooLarge"
-            },
-            {
-              "calls": [
-                {
-                  "line": 378,
-                  "name": "setHeader",
-                  "target": null
-                },
-                {
-                  "line": 381,
-                  "name": "end",
-                  "target": null
-                },
-                {
-                  "line": 386,
-                  "name": "destroy",
-                  "target": null
-                }
-              ],
-              "exported": false,
-              "invokedAtTopLevel": false,
-              "isDefaultExport": false,
-              "name": "rejectTimedOut"
-            },
-            {
-              "calls": [
-                {
-                  "line": 399,
-                  "name": "setHeader",
-                  "target": null
-                },
-                {
-                  "line": 338,
-                  "name": "end",
-                  "target": null,
-                  "via": "sendJson"
-                }
-              ],
-              "exported": false,
-              "invokedAtTopLevel": false,
-              "isDefaultExport": false,
-              "name": "sendSlowDown"
-            },
-            {
-              "calls": [
-                {
-                  "line": 407,
-                  "name": "setHeader",
-                  "target": null
-                },
-                {
-                  "line": 338,
-                  "name": "end",
-                  "target": null,
-                  "via": "sendJson"
-                }
-              ],
-              "exported": false,
-              "invokedAtTopLevel": false,
-              "isDefaultExport": false,
-              "name": "sendBusy"
-            },
-            {
-              "calls": [
-                {
-                  "line": 337,
-                  "name": "setHeader",
-                  "target": null,
-                  "via": "sendJson"
-                },
-                {
-                  "line": 338,
-                  "name": "end",
-                  "target": null,
-                  "via": "sendJson"
-                }
-              ],
-              "exported": false,
-              "invokedAtTopLevel": false,
-              "isDefaultExport": false,
-              "name": "sendNoSuchSeat"
-            },
-            {
-              "calls": [
-                {
-                  "line": 337,
-                  "name": "setHeader",
-                  "target": null,
-                  "via": "sendJson"
-                },
-                {
-                  "line": 338,
-                  "name": "end",
-                  "target": null,
-                  "via": "sendJson"
-                }
-              ],
-              "exported": false,
-              "invokedAtTopLevel": false,
-              "isDefaultExport": false,
-              "name": "sendNoBundle"
-            },
-            {
-              "calls": [
-                {
-                  "line": 337,
-                  "name": "setHeader",
-                  "target": null,
-                  "via": "sendJson"
-                },
-                {
-                  "line": 338,
-                  "name": "end",
-                  "target": null,
-                  "via": "sendJson"
-                }
-              ],
-              "exported": false,
-              "invokedAtTopLevel": false,
-              "isDefaultExport": false,
-              "name": "sendBadJson"
-            },
-            {
-              "calls": [
-                {
-                  "line": 337,
-                  "name": "setHeader",
-                  "target": null,
-                  "via": "sendJson"
-                },
-                {
-                  "line": 338,
-                  "name": "end",
-                  "target": null,
-                  "via": "sendJson"
-                }
-              ],
-              "exported": false,
-              "invokedAtTopLevel": false,
-              "isDefaultExport": false,
-              "name": "sendBadView"
-            },
-            {
-              "calls": [
-                {
-                  "line": 543,
-                  "name": "pause",
-                  "target": null
-                },
-                {
-                  "line": 512,
-                  "name": "off",
-                  "target": null,
-                  "via": "cleanup"
-                },
-                {
-                  "line": 548,
-                  "name": "on",
-                  "target": null
-                }
-              ],
-              "exported": true,
-              "invokedAtTopLevel": false,
-              "isDefaultExport": false,
-              "name": "readBody"
-            },
-            {
-              "calls": [
-                {
-                  "line": 576,
-                  "name": "resolveUnder",
-                  "target": {
-                    "file": "packages/launcher/src/files.ts"
-                  }
-                },
-                {
-                  "branch": "!file",
-                  "line": 348,
-                  "name": "setHeader",
-                  "target": null,
-                  "via": "sendText"
-                },
-                {
-                  "branch": "!file",
-                  "line": 349,
-                  "name": "end",
-                  "target": null,
-                  "via": "sendText"
-                },
-                {
-                  "line": 585,
-                  "name": "resolveUnder",
-                  "target": {
-                    "file": "packages/launcher/src/files.ts"
-                  }
-                },
-                {
-                  "line": 602,
-                  "name": "typeFor",
-                  "target": {
-                    "file": "packages/launcher/src/files.ts"
-                  }
-                },
-                {
-                  "line": 602,
-                  "name": "setHeader",
-                  "target": null
-                },
-                {
-                  "branch": "req.method === 'HEAD'",
-                  "line": 607,
-                  "name": "end",
-                  "target": null
-                }
-              ],
-              "exported": false,
-              "invokedAtTopLevel": false,
-              "isDefaultExport": false,
-              "name": "serveFile"
-            },
-            {
-              "calls": [
-                {
-                  "branch": "!jsonType(req.headers['content-type'])",
-                  "line": 337,
-                  "name": "setHeader",
-                  "target": null,
-                  "via": "sendJson"
-                },
-                {
-                  "branch": "!jsonType(req.headers['content-type'])",
-                  "line": 338,
-                  "name": "end",
-                  "target": null,
-                  "via": "sendJson"
-                },
-                {
-                  "branch": "!jsonType(req.headers['content-type'])",
-                  "line": 641,
-                  "name": "resume",
-                  "target": null
-                },
-                {
-                  "branch": "Number.isFinite(declared) && declared > PROXY_MAX_BYTES",
-                  "line": 651,
-                  "name": "resume",
-                  "target": null
-                },
-                {
-                  "line": 543,
-                  "name": "pause",
-                  "target": null,
-                  "via": "readBody"
-                },
-                {
-                  "line": 512,
-                  "name": "off",
-                  "target": null,
-                  "via": "cleanup"
-                },
-                {
-                  "line": 548,
-                  "name": "on",
-                  "target": null,
-                  "via": "readBody"
-                },
-                {
-                  "branch": "'tooLarge' in read",
-                  "line": 363,
-                  "name": "setHeader",
-                  "target": null,
-                  "via": "rejectTooLarge"
-                },
-                {
-                  "branch": "'tooLarge' in read",
-                  "line": 366,
-                  "name": "end",
-                  "target": null,
-                  "via": "rejectTooLarge"
-                },
-                {
-                  "branch": "'tooLarge' in read",
-                  "line": 371,
-                  "name": "destroy",
-                  "target": null,
-                  "via": "rejectTooLarge"
-                },
-                {
-                  "branch": "'timedOut' in read",
-                  "line": 378,
-                  "name": "setHeader",
-                  "target": null,
-                  "via": "rejectTimedOut"
-                },
-                {
-                  "branch": "'timedOut' in read",
-                  "line": 381,
-                  "name": "end",
-                  "target": null,
-                  "via": "rejectTimedOut"
-                },
-                {
-                  "branch": "'timedOut' in read",
-                  "line": 386,
-                  "name": "destroy",
-                  "target": null,
-                  "via": "rejectTimedOut"
-                },
-                {
-                  "line": 687,
-                  "name": "answering",
-                  "target": null
-                },
-                {
-                  "line": 690,
-                  "name": "setHeader",
-                  "target": null
-                },
-                {
-                  "branch": "!upstream.body",
-                  "line": 692,
-                  "name": "end",
-                  "target": null
-                },
-                {
-                  "line": 701,
-                  "name": "on",
-                  "target": null
-                },
-                {
-                  "line": 719,
-                  "name": "trouble",
-                  "target": null
-                },
-                {
-                  "line": 725,
-                  "name": "end",
-                  "target": null
-                }
-              ],
-              "exported": false,
-              "invokedAtTopLevel": false,
-              "isDefaultExport": false,
-              "name": "proxy"
-            },
-            {
-              "calls": [
-                {
-                  "line": 1278,
-                  "name": "onTrouble",
-                  "target": null
-                },
-                {
-                  "line": 337,
-                  "name": "setHeader",
-                  "target": null,
-                  "via": "sendJson"
-                },
-                {
-                  "line": 338,
-                  "name": "end",
-                  "target": null,
-                  "via": "sendJson"
-                }
-              ],
-              "exported": true,
-              "invokedAtTopLevel": false,
-              "isDefaultExport": false,
-              "name": "createCabinetServer"
-            },
-            {
-              "calls": [
-                {
-                  "line": 1370,
-                  "name": "once",
-                  "target": null,
-                  "via": "attempt"
-                },
-                {
-                  "line": 1372,
-                  "name": "listen",
-                  "target": null,
-                  "via": "attempt"
-                }
-              ],
-              "exported": true,
-              "invokedAtTopLevel": false,
-              "isDefaultExport": false,
-              "name": "listenFrom"
-            }
-          ]
+          "path": "packages/launcher/src/serve.ts"
         },
         {
           "hash": "1ae9115c9e5c2e8ef560a1e9613e90894dd00f4a2e574cac18d7d46be97aebc1",
@@ -11027,7 +10888,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "95ef2bdb75d1d1f79520484dfb57aa606dc639b3902de5f9acd40f5d79d742c8",
+          "hash": "bed93f61a4f4d1ba7e32e0ca57d213b80607e8fd0161127175a3715461a61269",
           "importNames": [
             {
               "form": "import",
@@ -11064,11 +10925,11 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "9c36ff5c392188a6c6ed3ef314f28ac21b994de3b4214d07e8b10ca6b19a7b0b",
+          "hash": "23b6d1aae535d0512d087b7daa96dce3cc3bb61e4c107183aa74dce16465c6d6",
           "importNames": [
             {
               "form": "import",
-              "line": 4,
+              "line": 5,
               "names": [
                 {
                   "name": "describe"
@@ -11136,7 +10997,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "188d67cfa1fd8d768ea8724e0a2a97cb7e9317e33501a8b7dae61069836df4f8",
+          "hash": "0880aeee062cbba719b00604e79edcaf71f747a4783461554dc9fb506e660853",
           "importNames": [
             {
               "form": "import",
@@ -11210,7 +11071,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "cb22bfbecb1472ae28e32dd21951474560d8a060b5d39c9ff6bc59dd8275fcb0",
+          "hash": "3506dc1a011f3de35529d053143d634d0dcdbdebf88d085f64b020f74256bb4a",
           "importNames": [
             {
               "form": "import",
@@ -11262,20 +11123,25 @@
       "origin": "authored",
       "outsidePlaces": [
         {
-          "reads": 2,
+          "reads": 7,
           "where": [
             "caller"
           ],
           "writes": 0
         }
       ],
-      "outsideReads": 2,
+      "outsideReads": 7,
       "role": "code",
       "testRunners": [
         "vitest"
       ],
       "testedBy": 10,
       "unresolvedNamed": [
+        {
+          "path": "packages/launcher/scripts/build.mjs",
+          "specifier": null,
+          "why": "dynamic"
+        },
         {
           "path": "packages/launcher/src/serve.ts",
           "specifier": null,
@@ -11287,10 +11153,10 @@
           "why": "dynamic"
         }
       ],
-      "unresolvedSites": 2
+      "unresolvedSites": 3
     },
     {
-      "dynamicReads": 1,
+      "dynamicReads": 0,
       "dynamicSpawns": 0,
       "dynamicSpawnsInTests": 0,
       "dynamicWrites": 0,
@@ -11329,40 +11195,19 @@
           "entryRule": 1,
           "exports": [
             "badArgLines",
-            "bugsIn",
             "checkSeats",
             "main",
-            "mcpIgnored",
             "mcpStartLines",
             "missingLines",
-            "movedPortLine",
             "nodeFloorHalt",
             "parseArgs",
-            "sayTrouble",
             "seatLines",
+            "serveOpts",
             "version"
           ],
-          "failurePaths": [
-            {
-              "in": "bugsIn",
-              "kind": "catch",
-              "line": 230
-            },
-            {
-              "in": "bundledTapes",
-              "kind": "catch",
-              "line": 268
-            },
-            {
-              "in": "runPlay",
-              "kind": "catch",
-              "line": 429
-            }
-          ],
-          "hash": "4069fbd4442370c7d8c39eb46fd5e6c491efc28c47b0aa679ee5e6fb1eee9246",
+          "hash": "2e75670c86bb2f46bf79171f31ff2be81d785a1c923c21b3696abc18a89cfbaa",
           "importsFiles": [
             "packages/cabinet-server/src/tool-names.ts",
-            "packages/launcher/src/check.ts",
             "packages/launcher/src/core.ts",
             "packages/launcher/src/serve.ts"
           ],
@@ -11371,10 +11216,10 @@
             {
               "calls": [
                 {
-                  "line": 148,
-                  "name": "checkSeatUrl",
+                  "line": 145,
+                  "name": "checkSeatUrls",
                   "target": {
-                    "file": "packages/launcher/src/serve.ts"
+                    "file": "packages/launcher/src/core.ts"
                   }
                 }
               ],
@@ -11386,8 +11231,30 @@
             {
               "calls": [
                 {
-                  "line": 215,
+                  "line": 169,
+                  "name": "parseCliArgs",
+                  "target": {
+                    "file": "packages/launcher/src/core.ts"
+                  }
+                }
+              ],
+              "exported": true,
+              "invokedAtTopLevel": false,
+              "isDefaultExport": false,
+              "name": "parseArgs"
+            },
+            {
+              "calls": [
+                {
+                  "line": 187,
                   "name": "versionIn",
+                  "target": {
+                    "file": "packages/launcher/src/core.ts"
+                  }
+                },
+                {
+                  "line": 188,
+                  "name": "sayTrouble",
                   "target": {
                     "file": "packages/launcher/src/core.ts"
                   }
@@ -11401,7 +11268,22 @@
             {
               "calls": [
                 {
-                  "line": 293,
+                  "line": 213,
+                  "name": "bundledTapesIn",
+                  "target": {
+                    "file": "packages/launcher/src/core.ts"
+                  }
+                }
+              ],
+              "exported": false,
+              "invokedAtTopLevel": false,
+              "isDefaultExport": false,
+              "name": "bundledTapes"
+            },
+            {
+              "calls": [
+                {
+                  "line": 225,
                   "name": "nodeMajor",
                   "target": {
                     "file": "packages/launcher/src/core.ts"
@@ -11416,8 +11298,15 @@
             {
               "calls": [
                 {
-                  "line": 343,
-                  "name": "forwardSignals",
+                  "line": 265,
+                  "name": "bugsIn",
+                  "target": {
+                    "file": "packages/launcher/src/core.ts"
+                  }
+                },
+                {
+                  "line": 257,
+                  "name": "runMcpServer",
                   "target": {
                     "file": "packages/launcher/src/core.ts"
                   }
@@ -11431,18 +11320,17 @@
             {
               "calls": [
                 {
-                  "line": 371,
-                  "name": "checkMcp",
+                  "line": 278,
+                  "name": "bugsIn",
                   "target": {
-                    "file": "packages/launcher/src/check.ts"
+                    "file": "packages/launcher/src/core.ts"
                   }
                 },
                 {
-                  "line": 371,
-                  "name": "VIBE_TOOL_NAMES",
-                  "passed": true,
+                  "line": 272,
+                  "name": "runMcpCheck",
                   "target": {
-                    "file": "packages/cabinet-server/src/tool-names.ts"
+                    "file": "packages/launcher/src/core.ts"
                   }
                 }
               ],
@@ -11454,23 +11342,7 @@
             {
               "calls": [
                 {
-                  "line": 148,
-                  "name": "checkSeatUrl",
-                  "target": {
-                    "file": "packages/launcher/src/serve.ts"
-                  },
-                  "via": "checkSeats"
-                },
-                {
-                  "branch": "bad",
-                  "line": 388,
-                  "name": "seatHaltLines",
-                  "target": {
-                    "file": "packages/launcher/src/serve.ts"
-                  }
-                },
-                {
-                  "line": 215,
+                  "line": 187,
                   "name": "versionIn",
                   "target": {
                     "file": "packages/launcher/src/core.ts"
@@ -11478,29 +11350,39 @@
                   "via": "version"
                 },
                 {
-                  "line": 399,
-                  "name": "createCabinetServer",
+                  "line": 188,
+                  "name": "sayTrouble",
                   "target": {
-                    "file": "packages/launcher/src/serve.ts"
+                    "file": "packages/launcher/src/core.ts"
+                  },
+                  "via": "version"
+                }
+              ],
+              "exported": true,
+              "invokedAtTopLevel": false,
+              "isDefaultExport": false,
+              "name": "serveOpts"
+            },
+            {
+              "calls": [
+                {
+                  "line": 145,
+                  "name": "checkSeatUrls",
+                  "target": {
+                    "file": "packages/launcher/src/core.ts"
+                  },
+                  "via": "checkSeats"
+                },
+                {
+                  "line": 310,
+                  "name": "bugsIn",
+                  "target": {
+                    "file": "packages/launcher/src/core.ts"
                   }
                 },
                 {
-                  "line": 428,
-                  "name": "listenFrom",
-                  "target": {
-                    "file": "packages/launcher/src/serve.ts"
-                  }
-                },
-                {
-                  "line": 430,
-                  "name": "listenLines",
-                  "target": {
-                    "file": "packages/launcher/src/serve.ts"
-                  }
-                },
-                {
-                  "line": 444,
-                  "name": "openBrowser",
+                  "line": 303,
+                  "name": "startPlayServer",
                   "target": {
                     "file": "packages/launcher/src/core.ts"
                   }
@@ -11514,7 +11396,7 @@
             {
               "calls": [
                 {
-                  "line": 293,
+                  "line": 225,
                   "name": "nodeMajor",
                   "target": {
                     "file": "packages/launcher/src/core.ts"
@@ -11522,7 +11404,7 @@
                   "via": "nodeFloorHalt"
                 },
                 {
-                  "line": 458,
+                  "line": 324,
                   "name": "NODE_FLOOR",
                   "passed": true,
                   "target": {
@@ -11530,8 +11412,24 @@
                   }
                 },
                 {
+                  "branch": "old",
+                  "line": 326,
+                  "name": "sayAll",
+                  "target": {
+                    "file": "packages/launcher/src/core.ts"
+                  }
+                },
+                {
+                  "line": 169,
+                  "name": "parseCliArgs",
+                  "target": {
+                    "file": "packages/launcher/src/core.ts"
+                  },
+                  "via": "parseArgs"
+                },
+                {
                   "branch": "args.mode === 'version'",
-                  "line": 215,
+                  "line": 187,
                   "name": "versionIn",
                   "target": {
                     "file": "packages/launcher/src/core.ts"
@@ -11540,23 +11438,50 @@
                 },
                 {
                   "branch": "args.mode === 'version'",
-                  "line": 470,
+                  "line": 188,
+                  "name": "sayTrouble",
+                  "target": {
+                    "file": "packages/launcher/src/core.ts"
+                  },
+                  "via": "version"
+                },
+                {
+                  "branch": "args.mode === 'version'",
+                  "line": 336,
                   "name": "versionExit",
                   "target": {
                     "file": "packages/launcher/src/core.ts"
                   }
                 },
                 {
+                  "branch": "args.bad",
+                  "line": 343,
+                  "name": "sayAll",
+                  "target": {
+                    "file": "packages/launcher/src/core.ts"
+                  }
+                },
+                {
+                  "branch": "args.mode === 'mcp'",
+                  "line": 265,
+                  "name": "bugsIn",
+                  "target": {
+                    "file": "packages/launcher/src/core.ts"
+                  },
+                  "via": "runMcp"
+                },
+                {
                   "branch": "args.mode === 'mcp'",
                   "inner": [
                     {
-                      "line": 156,
+                      "line": 173,
                       "name": "on",
-                      "target": null
+                      "target": null,
+                      "via": "forwardSignals"
                     }
                   ],
-                  "line": 343,
-                  "name": "forwardSignals",
+                  "line": 257,
+                  "name": "runMcpServer",
                   "target": {
                     "file": "packages/launcher/src/core.ts"
                   },
@@ -11564,108 +11489,100 @@
                 },
                 {
                   "branch": "args.mode === 'check'",
-                  "line": 371,
-                  "name": "checkMcp",
+                  "line": 278,
+                  "name": "bugsIn",
                   "target": {
-                    "file": "packages/launcher/src/check.ts"
+                    "file": "packages/launcher/src/core.ts"
                   },
                   "via": "runCheck"
                 },
                 {
                   "branch": "args.mode === 'check'",
-                  "line": 371,
-                  "name": "VIBE_TOOL_NAMES",
-                  "passed": true,
+                  "inner": [
+                    {
+                      "line": 373,
+                      "name": "checkMcp",
+                      "target": {
+                        "file": "packages/launcher/src/check.ts"
+                      }
+                    }
+                  ],
+                  "line": 272,
+                  "name": "runMcpCheck",
                   "target": {
-                    "file": "packages/cabinet-server/src/tool-names.ts"
+                    "file": "packages/launcher/src/core.ts"
                   },
                   "via": "runCheck"
                 },
                 {
-                  "line": 148,
-                  "name": "checkSeatUrl",
+                  "inner": [
+                    {
+                      "line": 271,
+                      "name": "checkSeatUrl",
+                      "target": {
+                        "file": "packages/launcher/src/serve.ts"
+                      }
+                    }
+                  ],
+                  "line": 145,
+                  "name": "checkSeatUrls",
                   "target": {
-                    "file": "packages/launcher/src/serve.ts"
+                    "file": "packages/launcher/src/core.ts"
                   },
                   "via": "checkSeats"
                 },
                 {
-                  "branch": "bad",
-                  "line": 388,
-                  "name": "seatHaltLines",
+                  "line": 310,
+                  "name": "bugsIn",
                   "target": {
-                    "file": "packages/launcher/src/serve.ts"
+                    "file": "packages/launcher/src/core.ts"
                   },
                   "via": "runPlay"
                 },
                 {
                   "inner": [
                     {
-                      "line": 1278,
-                      "name": "onTrouble",
+                      "branch": "opts.badSeats",
+                      "line": 397,
+                      "name": "seatHaltLines",
+                      "target": {
+                        "file": "packages/launcher/src/serve.ts"
+                      }
+                    },
+                    {
+                      "line": 406,
+                      "name": "createServer",
                       "target": null
                     },
                     {
-                      "line": 337,
-                      "name": "setHeader",
-                      "target": null,
-                      "via": "sendJson"
+                      "line": 409,
+                      "name": "listenFrom",
+                      "target": {
+                        "file": "packages/launcher/src/serve.ts"
+                      }
                     },
                     {
-                      "line": 338,
-                      "name": "end",
-                      "target": null,
-                      "via": "sendJson"
-                    }
-                  ],
-                  "line": 399,
-                  "name": "createCabinetServer",
-                  "target": {
-                    "file": "packages/launcher/src/serve.ts"
-                  },
-                  "via": "runPlay"
-                },
-                {
-                  "inner": [
-                    {
-                      "line": 1370,
-                      "name": "once",
-                      "target": null,
-                      "via": "attempt"
+                      "line": 411,
+                      "name": "listenLines",
+                      "target": {
+                        "file": "packages/launcher/src/serve.ts"
+                      }
                     },
                     {
-                      "line": 1372,
-                      "name": "listen",
-                      "target": null,
-                      "via": "attempt"
-                    }
-                  ],
-                  "line": 428,
-                  "name": "listenFrom",
-                  "target": {
-                    "file": "packages/launcher/src/serve.ts"
-                  },
-                  "via": "runPlay"
-                },
-                {
-                  "line": 430,
-                  "name": "listenLines",
-                  "target": {
-                    "file": "packages/launcher/src/serve.ts"
-                  },
-                  "via": "runPlay"
-                },
-                {
-                  "inner": [
-                    {
-                      "line": 84,
+                      "line": 88,
                       "name": "charCodeAt",
                       "target": null,
                       "via": "hasUnsafeBrowserChar"
+                    },
+                    {
+                      "line": 326,
+                      "name": "on",
+                      "target": null,
+                      "via": "installShutdown"
                     }
                   ],
-                  "line": 444,
-                  "name": "openBrowser",
+                  "line": 303,
+                  "name": "startPlayServer",
                   "target": {
                     "file": "packages/launcher/src/core.ts"
                   },
@@ -11680,7 +11597,7 @@
           ]
         },
         {
-          "hash": "c62d1ec6bb5490adf1bc7de77dae512b7a6a2dcd3f3fe7b738aafd8dd3e84ccc",
+          "hash": "f80f49cd81a8490211b4904a541a28e1852c92bfb54ec42ec8ec8b191db4b26f",
           "importNames": [
             {
               "form": "import",
@@ -11704,12 +11621,14 @@
           "importOrder": [
             "packages/cabinet-server/src/tool-names.ts",
             "packages/launcher/src/levers.ts",
-            "packages/launcher-vibe-typer/src/cli.ts"
+            "packages/launcher-vibe-typer/src/cli.ts",
+            "packages/launcher/src/serve.ts"
           ],
           "importsFiles": [
             "packages/cabinet-server/src/tool-names.ts",
             "packages/launcher-vibe-typer/src/cli.ts",
-            "packages/launcher/src/levers.ts"
+            "packages/launcher/src/levers.ts",
+            "packages/launcher/src/serve.ts"
           ],
           "packages": [
             {
@@ -11815,7 +11734,7 @@
           "path": "CLAUDE.md"
         },
         {
-          "hash": "2dfccc0f0e63a434603345c6ecba14189236891368a7e271116e9ed98668819d",
+          "hash": "a44d376c46deccc5318cc566022287bd4db400526c8c66f306a084986c29a799",
           "path": "Dockerfile"
         },
         {
@@ -11939,11 +11858,11 @@
           "path": "pnpm-workspace.yaml"
         },
         {
-          "hash": "73ce43435fcec08e24605e0a06fcca1eda206121b91ff64389e1fa7926a55cf0",
+          "hash": "610c007c2a934c4e141fed3d094f0ded3a517e115aafc3778120747635c1b60c",
           "path": "tsconfig.base.json"
         },
         {
-          "hash": "517c5df69f07fd79183fe152a74f9a7c7ca2c22b65bc33538e3434432fee9914",
+          "hash": "f432d9a252b56eb2bd8137114e60cf14c5fc63fcf1d68e0caaf3d17d7d4115b0",
           "importNames": [
             {
               "form": "import",
@@ -11980,8 +11899,8 @@
     },
     {
       "dynamicReads": 0,
-      "dynamicSpawns": 16,
-      "dynamicSpawnsInTests": 15,
+      "dynamicSpawns": 24,
+      "dynamicSpawnsInTests": 23,
       "dynamicWrites": 2,
       "entryPoints": [],
       "externals": 0,
@@ -12099,24 +12018,39 @@
             {
               "in": "rung_for",
               "kind": "raise",
-              "line": 96
+              "line": 81
+            },
+            {
+              "in": "rung_for",
+              "kind": "raise",
+              "line": 84
+            },
+            {
+              "in": "rung_for",
+              "kind": "raise",
+              "line": 100
+            },
+            {
+              "in": "_report",
+              "kind": "raise",
+              "line": 155
             },
             {
               "in": "measure",
               "kind": "raise",
-              "line": 183
+              "line": 199
             },
             {
               "in": "measure",
               "kind": "raise",
-              "line": 198
+              "line": 214
             },
             {
               "kind": "raise",
-              "line": 258
+              "line": 274
             }
           ],
-          "hash": "6eb57b3341357c69b0bdab97cb6571e06cb5b89d7c5fac44c25680b14097265e",
+          "hash": "c93ebf058b9ecdb9f0f182c294a13300c8219fd16435cb98ec28bff65ebb9ffc",
           "path": "scripts/beds/encode.py"
         },
         {
@@ -12333,6 +12267,8 @@
             "requireHttpUrl",
             "requireInt",
             "requirePort",
+            "requireReadableDir",
+            "resolveOverlayDir",
             "runMain"
           ],
           "failurePaths": [
@@ -12354,33 +12290,54 @@
             {
               "in": "requireHttpUrl",
               "kind": "catch",
-              "line": 144
+              "line": 154
+            },
+            {
+              "in": "requireReadableDir",
+              "kind": "catch",
+              "line": 175
+            },
+            {
+              "in": "requireReadableDir",
+              "kind": "catch",
+              "line": 185
             },
             {
               "in": "readJsonFile",
               "kind": "catch",
-              "line": 165
+              "line": 208
             },
             {
               "in": "readJsonFile",
               "kind": "throw",
-              "line": 166
+              "line": 209
             },
             {
               "in": "readJsonFile",
               "kind": "catch",
-              "line": 170
+              "line": 213
             },
             {
               "in": "readJsonFile",
               "kind": "throw",
-              "line": 171
+              "line": 214
             }
           ],
-          "hash": "e9a03557971b458b93e0a1593176c83b8a3e45fa39aa10e9ec3da9b4deb9c57d",
+          "hash": "eea764a4c0795d34ef35bb4962f3818fe38e9e339d61552a94cb021bc22248e9",
           "path": "scripts/lib/cli.mjs"
         },
         {
+          "exports": [
+            "isCloudTag",
+            "sitModels",
+            "skipSentence"
+          ],
+          "hash": "00eab40be71746e9e75341692b6eb4b507faacb3ce6ea2a4f37a776d94a43129",
+          "path": "scripts/lib/models.mjs"
+        },
+        {
+          "entry": "tapeRoster",
+          "entryRule": 4,
           "exports": [
             "compactScreenHit",
             "inspectScreen",
@@ -12395,25 +12352,55 @@
             {
               "in": "listTapeNames",
               "kind": "catch",
-              "line": 68
+              "line": 67
+            },
+            {
+              "in": "listTapeNames",
+              "kind": "throw",
+              "line": 71
+            },
+            {
+              "in": "listTapeNames",
+              "kind": "throw",
+              "line": 76
+            },
+            {
+              "in": "listTapeNames",
+              "kind": "catch",
+              "line": 82
+            },
+            {
+              "in": "listTapeNames",
+              "kind": "throw",
+              "line": 83
+            },
+            {
+              "in": "loadDistModule",
+              "kind": "catch",
+              "line": 285
+            },
+            {
+              "in": "loadDistModule",
+              "kind": "throw",
+              "line": 290
             },
             {
               "in": "playTyper",
               "kind": "catch",
-              "line": 301
+              "line": 332
             },
             {
               "in": "playCompact",
               "kind": "catch",
-              "line": 356
+              "line": 384
             },
             {
               "in": "main",
               "kind": "catch",
-              "line": 456
+              "line": 478
             }
           ],
-          "hash": "8c8f41ef60c9b00ddff6727e45ac6a5df38157c983fe5e85bf1ca4de8a72b459",
+          "hash": "7da846cbe2e1cd66a02311f43e711719e21f8d4e3501fd667d5c41d3e70f084d",
           "importsFiles": [
             "scripts/lib/cli.mjs"
           ],
@@ -12467,7 +12454,57 @@
             {
               "calls": [
                 {
-                  "line": 251,
+                  "branch": "required",
+                  "line": 71,
+                  "name": "cliError",
+                  "target": {
+                    "file": "scripts/lib/cli.mjs"
+                  }
+                }
+              ],
+              "exported": false,
+              "invokedAtTopLevel": false,
+              "isDefaultExport": false,
+              "name": "listTapeNames"
+            },
+            {
+              "calls": [
+                {
+                  "branch": "required",
+                  "line": 71,
+                  "name": "cliError",
+                  "target": {
+                    "file": "scripts/lib/cli.mjs"
+                  },
+                  "via": "listTapeNames"
+                }
+              ],
+              "exported": true,
+              "invokedAtTopLevel": false,
+              "isDefaultExport": false,
+              "name": "tapeRoster"
+            },
+            {
+              "calls": [
+                {
+                  "branch": "required",
+                  "line": 71,
+                  "name": "cliError",
+                  "target": {
+                    "file": "scripts/lib/cli.mjs"
+                  },
+                  "via": "listTapeNames"
+                }
+              ],
+              "exported": false,
+              "invokedAtTopLevel": false,
+              "isDefaultExport": false,
+              "name": "requireFixture"
+            },
+            {
+              "calls": [
+                {
+                  "line": 267,
                   "name": "die",
                   "target": {
                     "file": "scripts/lib/cli.mjs"
@@ -12482,7 +12519,7 @@
             {
               "calls": [
                 {
-                  "line": 259,
+                  "line": 275,
                   "name": "die",
                   "target": {
                     "file": "scripts/lib/cli.mjs"
@@ -12497,11 +12534,71 @@
             {
               "calls": [
                 {
-                  "line": 265,
+                  "line": 280,
                   "name": "die",
                   "target": {
                     "file": "scripts/lib/cli.mjs"
                   }
+                },
+                {
+                  "line": 290,
+                  "name": "cliError",
+                  "target": {
+                    "file": "scripts/lib/cli.mjs"
+                  }
+                },
+                {
+                  "line": 292,
+                  "name": "die",
+                  "target": {
+                    "file": "scripts/lib/cli.mjs"
+                  }
+                }
+              ],
+              "exported": false,
+              "invokedAtTopLevel": false,
+              "isDefaultExport": false,
+              "name": "loadDistModule"
+            },
+            {
+              "calls": [
+                {
+                  "line": 299,
+                  "name": "die",
+                  "target": {
+                    "file": "scripts/lib/cli.mjs"
+                  }
+                },
+                {
+                  "line": 323,
+                  "name": "resolveOverlayDir",
+                  "target": {
+                    "file": "scripts/lib/cli.mjs"
+                  }
+                },
+                {
+                  "line": 280,
+                  "name": "die",
+                  "target": {
+                    "file": "scripts/lib/cli.mjs"
+                  },
+                  "via": "loadDistModule"
+                },
+                {
+                  "line": 290,
+                  "name": "cliError",
+                  "target": {
+                    "file": "scripts/lib/cli.mjs"
+                  },
+                  "via": "loadDistModule"
+                },
+                {
+                  "line": 292,
+                  "name": "die",
+                  "target": {
+                    "file": "scripts/lib/cli.mjs"
+                  },
+                  "via": "loadDistModule"
                 }
               ],
               "exported": false,
@@ -12512,11 +12609,27 @@
             {
               "calls": [
                 {
-                  "line": 324,
+                  "line": 355,
                   "name": "die",
                   "target": {
                     "file": "scripts/lib/cli.mjs"
                   }
+                },
+                {
+                  "line": 290,
+                  "name": "cliError",
+                  "target": {
+                    "file": "scripts/lib/cli.mjs"
+                  },
+                  "via": "loadDistModule"
+                },
+                {
+                  "line": 292,
+                  "name": "die",
+                  "target": {
+                    "file": "scripts/lib/cli.mjs"
+                  },
+                  "via": "loadDistModule"
                 }
               ],
               "exported": false,
@@ -12527,18 +12640,66 @@
             {
               "calls": [
                 {
-                  "line": 379,
+                  "line": 407,
                   "name": "parseArgv",
                   "target": {
                     "file": "scripts/lib/cli.mjs"
                   }
                 },
                 {
-                  "line": 385,
+                  "line": 413,
                   "name": "die",
                   "target": {
                     "file": "scripts/lib/cli.mjs"
                   }
+                },
+                {
+                  "line": 323,
+                  "name": "resolveOverlayDir",
+                  "target": {
+                    "file": "scripts/lib/cli.mjs"
+                  },
+                  "via": "playTyper"
+                },
+                {
+                  "line": 280,
+                  "name": "die",
+                  "target": {
+                    "file": "scripts/lib/cli.mjs"
+                  },
+                  "via": "loadDistModule"
+                },
+                {
+                  "line": 290,
+                  "name": "cliError",
+                  "target": {
+                    "file": "scripts/lib/cli.mjs"
+                  },
+                  "via": "loadDistModule"
+                },
+                {
+                  "line": 292,
+                  "name": "die",
+                  "target": {
+                    "file": "scripts/lib/cli.mjs"
+                  },
+                  "via": "loadDistModule"
+                },
+                {
+                  "line": 451,
+                  "name": "resolveOverlayDir",
+                  "target": {
+                    "file": "scripts/lib/cli.mjs"
+                  }
+                },
+                {
+                  "branch": "required",
+                  "line": 71,
+                  "name": "cliError",
+                  "target": {
+                    "file": "scripts/lib/cli.mjs"
+                  },
+                  "via": "listTapeNames"
                 }
               ],
               "exported": false,
@@ -12558,49 +12719,50 @@
             {
               "in": "playLive",
               "kind": "throw",
-              "line": 279
+              "line": 287
             },
             {
               "in": "askOne",
               "kind": "catch",
-              "line": 416
+              "line": 424
             },
             {
               "in": "turn",
               "kind": "catch",
-              "line": 574
+              "line": 582
             },
             {
               "in": "turn",
               "kind": "catch",
-              "line": 591
+              "line": 599
             }
           ],
-          "hash": "7535ebd4894cf5edade4ac6f03839f84a656fb394a7a433e17965cd467128ead",
+          "hash": "beba736c3a5010218b02c28cd35ab7da56d8b2745bb386f53f8168f564bbaa20",
           "importOrder": [
             "scripts/lib/cli.mjs",
-            "scripts/lib/bundle.mjs"
+            "scripts/lib/bundle.mjs",
+            "scripts/lib/models.mjs"
           ],
           "importsFiles": [
             "scripts/lib/bundle.mjs",
-            "scripts/lib/cli.mjs"
+            "scripts/lib/cli.mjs",
+            "scripts/lib/models.mjs"
           ],
           "path": "scripts/sit-vibe.mjs"
         },
         {
           "exports": [
+            "bossFireUntil",
             "cloudLine",
             "emptyRosterSentence",
             "endLabel",
             "gateFromSay",
-            "isCloudTag",
             "nextVerbLine",
             "overlayDir",
             "parseTapeFile",
             "readCabinet",
             "resolveTapeFile",
-            "sitModels",
-            "skipSentence",
+            "shouldRecordSpentFire",
             "tapeRoster",
             "timeoutToScriptLine"
           ],
@@ -12608,68 +12770,90 @@
             {
               "in": "listTapeNames",
               "kind": "catch",
-              "line": 53
+              "line": 60
+            },
+            {
+              "in": "listTapeNames",
+              "kind": "throw",
+              "line": 64
+            },
+            {
+              "in": "listTapeNames",
+              "kind": "throw",
+              "line": 69
+            },
+            {
+              "in": "listTapeNames",
+              "kind": "catch",
+              "line": 75
+            },
+            {
+              "in": "listTapeNames",
+              "kind": "throw",
+              "line": 76
             },
             {
               "in": "parseTapeFile",
               "kind": "catch",
-              "line": 96
+              "line": 120
             },
             {
               "in": "parseTapeFile",
               "kind": "throw",
-              "line": 97
+              "line": 121
             },
             {
               "in": "parseTapeFile",
               "kind": "catch",
-              "line": 101
+              "line": 125
             },
             {
               "in": "parseTapeFile",
               "kind": "throw",
-              "line": 102
+              "line": 126
             },
             {
               "in": "main",
               "kind": "catch",
-              "line": 242
+              "line": 272
             },
             {
               "in": "main",
               "kind": "catch",
-              "line": 273
+              "line": 303
             },
             {
               "in": "sitPrompt",
               "kind": "throw",
-              "line": 351
+              "line": 381
             },
             {
               "in": "ask",
               "kind": "catch",
-              "line": 427
+              "line": 458
             },
             {
               "in": "ask",
               "kind": "throw",
-              "line": 429
+              "line": 460
             },
             {
               "in": "sitMcp",
               "kind": "throw",
-              "line": 503
+              "line": 535
             }
           ],
-          "hash": "895ca828ab317c72c84396f09f3808d44195d1b204dc98e5cad847d1cc62cf0d",
+          "hash": "cf338e1799adc3ef894636e30a3bb5caac7809b0b2589bdd59368b4f795d3ea0",
           "importOrder": [
             "scripts/lib/cli.mjs",
             "scripts/lib/bundle.mjs",
+            "scripts/lib/models.mjs",
             "scripts/sit-vibe.mjs"
           ],
           "importsFiles": [
             "scripts/lib/bundle.mjs",
             "scripts/lib/cli.mjs",
+            "scripts/lib/models.mjs",
             "scripts/sit-vibe.mjs"
           ],
           "path": "scripts/sit.mjs"
@@ -12728,7 +12912,7 @@
           "path": "scripts/sweep.mjs"
         },
         {
-          "hash": "d5b87179aaeb7183c4b65154d4a5589f2a27882fee79bbe329b1cdf91b3c2106",
+          "hash": "69c6cf7cff5794185e62274ec3875a7819cf67ca53fdedec17ea440f4c1f8812",
           "importNames": [
             {
               "form": "import",
@@ -12769,7 +12953,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "6b92633593bc082fa7757c9d1d66984047e365675e0a3fd372a386b29fb3b471",
+          "hash": "b6d45ad2ae35d5abd8dc9e061b679e53b4804c6e6d60e9b5e16f31baf909042f",
           "importNames": [
             {
               "form": "import",
@@ -12801,6 +12985,9 @@
             "scripts/transcript.mjs",
             "scripts/voice.mjs"
           ],
+          "names": [
+            "scripts/sit-vibe.mjs"
+          ],
           "packages": [
             {
               "manifest": "package.json",
@@ -12823,50 +13010,50 @@
             {
               "in": "runVibeLevel",
               "kind": "throw",
-              "line": 159
+              "line": 167
             },
             {
               "in": "runVibeLevel",
               "kind": "catch",
-              "line": 171
+              "line": 179
             },
             {
               "in": "runVibeLevel",
               "kind": "throw",
-              "line": 172
+              "line": 180
             },
             {
               "in": "runVibeLevel",
               "kind": "throw",
-              "line": 200
+              "line": 208
             },
             {
               "in": "ghostEndless",
               "kind": "catch",
-              "line": 287
+              "line": 296
             },
             {
               "in": "ghostEndless",
               "kind": "throw",
-              "line": 288
+              "line": 297
             },
             {
               "in": "ghost",
               "kind": "catch",
-              "line": 352
+              "line": 361
             },
             {
               "in": "ghost",
               "kind": "throw",
-              "line": 353
+              "line": 362
             },
             {
               "in": "compact",
               "kind": "throw",
-              "line": 443
+              "line": 461
             }
           ],
-          "hash": "703d27bda01ce8da98b01c2993bbee0ed4f124f4aa572a535dbba940904612d2",
+          "hash": "5fc71d0ed875365453b2f3a50e2c25abd522bedde20a753a84357f27daacc20d",
           "importOrder": [
             "scripts/lib/cli.mjs",
             "scripts/lib/bundle.mjs",
@@ -12882,7 +13069,11 @@
         {
           "exports": [
             "lineFor",
+            "parseHealthPayload",
+            "parseSpeakPayload",
+            "parseStatsPayload",
             "venvPython",
+            "voiceAuthHeaders",
             "voiceFor"
           ],
           "failurePaths": [
@@ -12907,19 +13098,19 @@
               "line": 75
             },
             {
-              "in": "check",
-              "kind": "catch",
-              "line": 88
+              "in": "voiceAuthHeaders",
+              "kind": "throw",
+              "line": 85
+            },
+            {
+              "in": "parseHealthPayload",
+              "kind": "throw",
+              "line": 99
             },
             {
               "in": "check",
               "kind": "catch",
-              "line": 115
-            },
-            {
-              "in": "check",
-              "kind": "catch",
-              "line": 123
+              "line": 126
             },
             {
               "in": "check",
@@ -12929,10 +13120,25 @@
             {
               "in": "check",
               "kind": "catch",
-              "line": 168
+              "line": 159
+            },
+            {
+              "in": "check",
+              "kind": "catch",
+              "line": 169
+            },
+            {
+              "in": "check",
+              "kind": "catch",
+              "line": 197
+            },
+            {
+              "in": "check",
+              "kind": "catch",
+              "line": 229
             }
           ],
-          "hash": "3be08c94b9b2d73a0eb5e1092969ee391c46730a5a886c458801507a759e1c50",
+          "hash": "31a53b98fe9275911901b3b8fd4fcbe5bedc02a1ebdf18b2055d6a583c29f64a",
           "importsFiles": [
             "scripts/lib/cli.mjs"
           ],
@@ -12947,7 +13153,7 @@
       "origin": "authored",
       "outsidePlaces": [
         {
-          "reads": 3,
+          "reads": 5,
           "where": [
             "caller"
           ],
@@ -12963,7 +13169,7 @@
           "writes": 1
         },
         {
-          "reads": 3,
+          "reads": 5,
           "where": [
             "caller",
             "cwd:fixtures/"
@@ -13001,7 +13207,7 @@
           "writes": 1
         }
       ],
-      "outsideReads": 15,
+      "outsideReads": 19,
       "outsideWrites": 4,
       "role": "code",
       "testRunners": [
@@ -13018,14 +13224,9 @@
           "path": "scripts/play.mjs",
           "specifier": null,
           "why": "dynamic"
-        },
-        {
-          "path": "scripts/play.mjs",
-          "specifier": null,
-          "why": "dynamic"
         }
       ],
-      "unresolvedSites": 5
+      "unresolvedSites": 2
     },
     {
       "dynamicReads": 0,
@@ -13036,7 +13237,7 @@
       "externals": 0,
       "files": [
         {
-          "hash": "18f41d34c81982c9c32d747975de47190939e574456b535d99ef20e4d304ec23",
+          "hash": "6a8624aa112fb1b28cd17751a2c3aaf051b57625b16c74b904e408c32480c5e5",
           "importNames": [
             {
               "form": "import",
@@ -13096,7 +13297,7 @@
           "path": "site/package-lock.json"
         },
         {
-          "hash": "28536c04263ea2aff3bffa3ebb74946a5840601875249b0669ed947c26a7e63d",
+          "hash": "7558510fcd259279cf78cafbc7c97b6aa696ee524333622470b4fccb849ee4c5",
           "path": "site/package.json"
         },
         {
@@ -13105,7 +13306,7 @@
         },
         {
           "constantOnly": true,
-          "hash": "ee756dfba4122d2acc94a39b2555d9f200fff56a87a8c0b10f9cd01df26a8b62",
+          "hash": "9bce46e72dd49a6e09a20dbc5386164cb5fdfed32c628dff22a447fd298e9d7e",
           "importNames": [
             {
               "form": "import",
@@ -13113,6 +13314,9 @@
               "names": [
                 {
                   "name": "docsLoader"
+                },
+                {
+                  "name": "i18nLoader"
                 }
               ],
               "purl": "pkg:npm/%40astrojs/starlight",
@@ -13125,6 +13329,9 @@
               "names": [
                 {
                   "name": "docsSchema"
+                },
+                {
+                  "name": "i18nSchema"
                 }
               ],
               "purl": "pkg:npm/%40astrojs/starlight",
@@ -13139,6 +13346,10 @@
             }
           ],
           "path": "site/src/content.config.ts"
+        },
+        {
+          "hash": "c4e5043208036e0bab88cb820f6167f66cfbb0d38099978bd0e99780121745a9",
+          "path": "site/src/content/docs/404.md"
         },
         {
           "hash": "228d682718b5cbe652fef3ffc0ffebd488e4e8cccf01d5d66562cb38534f5cff",
@@ -13181,7 +13392,11 @@
           "path": "site/src/content/docs/handbook/vibe-typer.md"
         },
         {
-          "hash": "29e3f6ea09440520a3cb10d5d49120fac7701d94c8c6f5e6066465340344d056",
+          "hash": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+          "path": "site/src/content/i18n/en.json"
+        },
+        {
+          "hash": "826f9aae5a3fc12e4acb19a623d90d14e6da37246964afc0c63953dbce1031a4",
           "importNames": [
             {
               "form": "import",
@@ -13285,8 +13500,7 @@
           "path": "site/src/pages/index.astro"
         },
         {
-          "constantOnly": true,
-          "hash": "383d68e691cc8ab5b77a615271ba2a156436dc0f33643fec2bae1eabcdf84662",
+          "hash": "c3b6e186a241d431c41f421ffb45961cc4c52d697553761a92a09bdb5f0ad2d2",
           "importNames": [
             {
               "form": "import",
@@ -13442,107 +13656,107 @@
             {
               "in": "walkForbidden",
               "kind": "throw",
-              "line": 103
+              "line": 97
+            },
+            {
+              "in": "walkForbidden",
+              "kind": "throw",
+              "line": 106
             },
             {
               "in": "req",
               "kind": "throw",
-              "line": 114
+              "line": 117
             },
             {
               "in": "asString",
               "kind": "throw",
-              "line": 120
+              "line": 123
             },
             {
               "in": "asString",
               "kind": "throw",
-              "line": 122
+              "line": 125
             },
             {
               "in": "asStringOrNull",
               "kind": "throw",
-              "line": 131
+              "line": 134
             },
             {
               "in": "asHeaderString",
               "kind": "throw",
-              "line": 144
+              "line": 151
             },
             {
               "in": "asHeaderString",
               "kind": "throw",
-              "line": 149
+              "line": 154
             },
             {
               "in": "asHeaderString",
               "kind": "throw",
-              "line": 156
+              "line": 160
             },
             {
               "in": "asBoolean",
               "kind": "throw",
-              "line": 166
+              "line": 170
             },
             {
               "in": "asFiniteNumber",
               "kind": "throw",
-              "line": 172
+              "line": 176
             },
             {
               "in": "asFact",
               "kind": "throw",
-              "line": 179
+              "line": 183
             },
             {
               "in": "loadContainer",
               "kind": "throw",
-              "line": 186
+              "line": 190
             },
             {
               "in": "loadSeat",
               "kind": "throw",
-              "line": 196
+              "line": 200
             },
             {
               "in": "assertAtomId",
               "kind": "throw",
-              "line": 207
+              "line": 211
             },
             {
               "in": "loadAtom",
               "kind": "throw",
-              "line": 212
+              "line": 216
             },
             {
               "in": "loadRow",
               "kind": "throw",
-              "line": 224
+              "line": 228
             },
             {
               "in": "loadFact",
               "kind": "throw",
-              "line": 240
+              "line": 244
             },
             {
               "in": "assertBoundedArray",
               "kind": "throw",
-              "line": 251
+              "line": 255
             },
             {
               "in": "assertBoundedArray",
               "kind": "throw",
-              "line": 253
+              "line": 257
             },
             {
               "in": "assertTapeGraph",
               "kind": "throw",
-              "line": 272
-            },
-            {
-              "in": "assertTapeGraph",
-              "kind": "throw",
-              "line": 273
+              "line": 276
             },
             {
               "in": "assertTapeGraph",
@@ -13552,35 +13766,40 @@
             {
               "in": "assertTapeGraph",
               "kind": "throw",
-              "line": 283
+              "line": 281
             },
             {
               "in": "assertTapeGraph",
               "kind": "throw",
-              "line": 286
+              "line": 287
             },
             {
               "in": "assertTapeGraph",
               "kind": "throw",
-              "line": 292
+              "line": 290
+            },
+            {
+              "in": "assertTapeGraph",
+              "kind": "throw",
+              "line": 296
             },
             {
               "in": "loadTape",
               "kind": "throw",
-              "line": 299
+              "line": 303
             },
             {
               "in": "loadTape",
               "kind": "throw",
-              "line": 302
+              "line": 306
             },
             {
               "in": "loadTape",
               "kind": "throw",
-              "line": 307
+              "line": 311
             }
           ],
-          "hash": "3ea3418d84d5b8c3264be9a35328eeb223467db415b3cbd785b68ec05fbc1f6f",
+          "hash": "f10d34ca4b312bfcf61c749c884913d32fe79a4258c6efb85d04d48ee78d8a98",
           "importsFiles": [
             "packages/tape-core/src/types.ts"
           ],
@@ -13705,7 +13924,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "75811ff7334dd05156b494029fe2adea62047d3925fcfa21a722a0ca1da29d9e",
+          "hash": "5aa4fac20781a8d42f3716a2ec1990f9482ebb4dbf4d1924711a58b4d73493e6",
           "importNames": [
             {
               "form": "import",
@@ -14081,6 +14300,7 @@
         },
         {
           "exports": [
+            "callModelWith",
             "chunk",
             "chunkEven",
             "citedLines",
@@ -14089,6 +14309,7 @@
             "crossBracketTwins",
             "familyClash",
             "groupCandidates",
+            "isPermanentCallError",
             "keepFirstPassing",
             "lineKey",
             "makeGate",
@@ -14134,40 +14355,55 @@
             {
               "in": "parseArgv",
               "kind": "throw",
-              "line": 369
+              "line": 372
             },
             {
               "in": "parseArgv",
               "kind": "throw",
-              "line": 373
+              "line": 376
             },
             {
               "in": "parseArgv",
               "kind": "throw",
-              "line": 380
+              "line": 383
             },
             {
               "in": "parseArgv",
               "kind": "throw",
-              "line": 389
+              "line": 392
             },
             {
               "in": "numberFlag",
               "kind": "throw",
-              "line": 407
+              "line": 410
             },
             {
               "in": "consumeLine",
               "kind": "catch",
-              "line": 428
+              "line": 431
             },
             {
               "in": "consumeLine",
               "kind": "throw",
-              "line": 431
+              "line": 434
+            },
+            {
+              "in": "callModelWith",
+              "kind": "catch",
+              "line": 496
+            },
+            {
+              "in": "callModelWith",
+              "kind": "throw",
+              "line": 507
+            },
+            {
+              "in": "callModelWith",
+              "kind": "throw",
+              "line": 509
             }
           ],
-          "hash": "fee5e1038ee3a7d864959cb3329683e106d35c723b93e179fbc84e26924c402b",
+          "hash": "a1662eb2fe822edab5dcd5bb21fd02b1ba3e25e861185d22f0cffa4d882b589b",
           "path": "packages/vibe-typer/scripts/author-lib.mjs"
         },
         {
@@ -14175,230 +14411,245 @@
             {
               "in": "loadPackage",
               "kind": "catch",
-              "line": 378
-            },
-            {
-              "in": "loadPackage",
-              "kind": "throw",
               "line": 379
             },
             {
               "in": "loadPackage",
+              "kind": "throw",
+              "line": 380
+            },
+            {
+              "in": "loadPackage",
               "kind": "catch",
-              "line": 385
+              "line": 386
             },
             {
               "in": "readJson",
               "kind": "throw",
-              "line": 397
+              "line": 398
             },
             {
               "in": "readJson",
               "kind": "catch",
-              "line": 400
-            },
-            {
-              "in": "readJson",
-              "kind": "throw",
               "line": 401
+            },
+            {
+              "in": "readJson",
+              "kind": "throw",
+              "line": 402
             },
             {
               "in": "levelProduct",
               "kind": "throw",
-              "line": 430
+              "line": 431
             },
             {
               "in": "parseSpec",
               "kind": "throw",
-              "line": 444
+              "line": 445
             },
             {
               "in": "parseSpec",
               "kind": "throw",
-              "line": 448
+              "line": 449
             },
             {
               "in": "parseSpec",
               "kind": "throw",
-              "line": 450
+              "line": 451
             },
             {
               "in": "callOllama",
               "kind": "catch",
-              "line": 481
-            },
-            {
-              "in": "callOllama",
-              "kind": "throw",
               "line": 482
             },
             {
               "in": "callOllama",
+              "kind": "throw",
+              "line": 483
+            },
+            {
+              "in": "callOllama",
               "kind": "catch",
-              "line": 492
+              "line": 497
             },
             {
               "in": "callOllama",
               "kind": "throw",
-              "line": 503
+              "line": 508
             },
             {
               "in": "callOllama",
-              "kind": "throw",
-              "line": 509
-            },
-            {
-              "in": "callOpenRouter",
               "kind": "throw",
               "line": 515
             },
             {
               "in": "callOpenRouter",
-              "kind": "catch",
-              "line": 536
-            },
-            {
-              "in": "callOpenRouter",
               "kind": "throw",
-              "line": 537
-            },
-            {
-              "in": "callOpenRouter",
-              "kind": "throw",
-              "line": 541
+              "line": 521
             },
             {
               "in": "callOpenRouter",
               "kind": "catch",
-              "line": 549
+              "line": 542
             },
             {
               "in": "callOpenRouter",
               "kind": "throw",
-              "line": 550
+              "line": 543
             },
             {
               "in": "callOpenRouter",
               "kind": "throw",
-              "line": 553
+              "line": 551
             },
             {
               "in": "callOpenRouter",
-              "kind": "throw",
-              "line": 557
-            },
-            {
-              "in": "callModel",
               "kind": "catch",
-              "line": 593
+              "line": 560
             },
             {
-              "in": "callModel",
+              "in": "callOpenRouter",
               "kind": "throw",
-              "line": 605
+              "line": 561
+            },
+            {
+              "in": "callOpenRouter",
+              "kind": "throw",
+              "line": 564
+            },
+            {
+              "in": "callOpenRouter",
+              "kind": "throw",
+              "line": 568
             },
             {
               "in": "readVoice",
               "kind": "throw",
-              "line": 684
+              "line": 661
             },
             {
               "in": "readVoice",
               "kind": "throw",
-              "line": 687
+              "line": 664
             },
             {
               "in": "askSlot",
               "kind": "catch",
-              "line": 1126
+              "line": 1103
             },
             {
               "in": "askSlot",
               "kind": "catch",
-              "line": 1137
+              "line": 1114
             },
             {
               "in": "commandSample",
               "kind": "throw",
-              "line": 1183
+              "line": 1160
             },
             {
               "in": "commandSample",
               "kind": "throw",
-              "line": 1188
+              "line": 1165
             },
             {
               "in": "commandSample",
               "kind": "throw",
-              "line": 1198
+              "line": 1175
             },
             {
               "in": "commandRun",
               "kind": "throw",
-              "line": 1576
+              "line": 1553
             },
             {
               "in": "commandRun",
               "kind": "throw",
-              "line": 1580
+              "line": 1557
+            },
+            {
+              "in": "commandRun",
+              "kind": "catch",
+              "line": 1654
+            },
+            {
+              "in": "commandRun",
+              "kind": "throw",
+              "line": 1656
+            },
+            {
+              "in": "commandRun",
+              "kind": "catch",
+              "line": 1665
+            },
+            {
+              "in": "prettier",
+              "kind": "throw",
+              "line": 1801
+            },
+            {
+              "in": "prettier",
+              "kind": "throw",
+              "line": 1804
             },
             {
               "in": "slotSnippetReactions",
               "kind": "throw",
-              "line": 2559
+              "line": 2561
             },
             {
               "in": "slotSnippetReactions",
               "kind": "catch",
-              "line": 2581
+              "line": 2583
             },
             {
               "in": "slotSnippetReactions",
               "kind": "catch",
-              "line": 2599
+              "line": 2601
             },
             {
               "in": "writerIndex",
               "kind": "catch",
-              "line": 3024
+              "line": 3026
             },
             {
               "in": "commandEdit",
               "kind": "throw",
-              "line": 3113
+              "line": 3115
             },
             {
               "in": "commandEdit",
               "kind": "throw",
-              "line": 3130
+              "line": 3132
             },
             {
               "in": "commandEdit",
               "kind": "throw",
-              "line": 3148
+              "line": 3150
             },
             {
               "in": "commandEdit",
               "kind": "throw",
-              "line": 3169
+              "line": 3171
             },
             {
               "in": "commandEdit",
               "kind": "catch",
-              "line": 3196
+              "line": 3198
             },
             {
               "in": "commandEdit",
               "kind": "catch",
-              "line": 3253
+              "line": 3255
             },
             {
               "in": "main",
               "kind": "throw",
-              "line": 3629
+              "line": 3631
             }
           ],
-          "hash": "7c03c0af9c247e9f68c91f4dec377ddbfc8a4eea75443303794c6f22bf0e06db",
+          "hash": "ef80f92bedd5ab7c1fcbf8a4e0dc85704c98368caeb2b4c5f0b103ff5751c0a6",
           "importNames": [
             {
               "form": "import",
@@ -14485,7 +14736,7 @@
               "line": 141
             }
           ],
-          "hash": "fb0a6d84e0057a05797b8e5c283789eb6479f3a7ca3a11dc600ca0e417f1a0d9",
+          "hash": "7ec917a1a44d23c0434ddf1f57a053224b13e316e91df3b5aa804b07da370d25",
           "importNames": [
             {
               "form": "import",
@@ -14520,10 +14771,10 @@
             {
               "in": "gateCode",
               "kind": "throw",
-              "line": 458
+              "line": 463
             }
           ],
-          "hash": "947ea301597edc9558ebe616710177b90387cb4417b40233cc1d95d0a6458235",
+          "hash": "19302262182d988aef648a4cf2039fbba2bec6d38c41af8e7830fd07a2a7b0e1",
           "importsFiles": [
             "packages/vibe-typer/src/corpus.ts",
             "packages/vibe-typer/src/difficulty.ts",
@@ -14571,7 +14822,7 @@
               "line": 51
             }
           ],
-          "hash": "a8ecd7b424b02170b9eb32ce400d0c8ca50602896f1f3cf802f798a7fd21e026",
+          "hash": "10c04df4eca9873f82b0e89734d8a18ddb0c4c015775da4c48aeebb451e6019a",
           "importOrder": [
             "packages/vibe-typer/src/types.ts",
             "packages/vibe-typer/src/patterns.ts",
@@ -14708,7 +14959,7 @@
               "line": 441
             }
           ],
-          "hash": "c80bf2ebed4b111184d7dd3bd2100e05673fe26f75e38c957ac6779883931809",
+          "hash": "1be9fe1201e1c7b36d119fcb5cc9eada76c641207afc3ccbe18ea340b90f0b84",
           "importOrder": [
             "packages/vibe-typer/src/types.ts",
             "packages/vibe-typer/patterns/cabinet.json",
@@ -14927,45 +15178,55 @@
             {
               "in": "createRun",
               "kind": "throw",
-              "line": 690
+              "line": 695
             },
             {
               "in": "createRun",
               "kind": "throw",
-              "line": 701
+              "line": 702
             },
             {
               "in": "createRun",
               "kind": "throw",
-              "line": 713
+              "line": 715
             },
             {
               "in": "createRun",
               "kind": "throw",
-              "line": 719
+              "line": 727
             },
             {
               "in": "createRun",
               "kind": "throw",
-              "line": 766
+              "line": 733
             },
             {
               "in": "createRun",
               "kind": "throw",
-              "line": 768
+              "line": 780
+            },
+            {
+              "in": "createRun",
+              "kind": "throw",
+              "line": 782
             },
             {
               "in": "stepRun",
               "kind": "throw",
-              "line": 1331
+              "line": 1345
             },
             {
               "in": "stepRun",
               "kind": "throw",
-              "line": 1334
+              "line": 1348
+            },
+            {
+              "in": "stepRun",
+              "kind": "throw",
+              "line": 1350
             }
           ],
-          "hash": "5b558d299f78d2b08a3bb082739669035e620f604c7abbffd644445077cc8ad6",
+          "hash": "7eaaa682a4bb61ec3b6c79039b96090a8c42609f46b4872bad10d472ae9319ca",
           "importOrder": [
             "packages/vibe-typer/src/corpus.ts",
             "packages/vibe-typer/src/context.ts",
@@ -15002,7 +15263,7 @@
           "path": "packages/vibe-typer/src/types.ts"
         },
         {
-          "hash": "6d332a0a35291f7d02c99d11ddcf4176959ad313d76c70be92b12a0c7f8b9236",
+          "hash": "a561b99935d2ddced24cb4efb9f37862b65fa93e8b2d88ec455ff155b96b3ef4",
           "importNames": [
             {
               "form": "import",
@@ -15096,7 +15357,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "f8f18c8bd32c39f1bd0953fbadb1c67510009350e0fb4967e8f952918004c69a",
+          "hash": "7de30285fa0a73957758e79135cb79b442e2aa88c98dad3665acad9047f64908",
           "importNames": [
             {
               "form": "import",
@@ -15179,7 +15440,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "d039a1fe246ff0fd80724440c5c4e45a1ae898c17a9def490938b9ba500abf15",
+          "hash": "6ca68808845c780725575e0d4e82a87cef209375d51facb284d1a83241020a29",
           "importNames": [
             {
               "form": "import",
@@ -15277,7 +15538,7 @@
           "path": "packages/vibe-typer/test/helpers.ts"
         },
         {
-          "hash": "059ade0c2cbe73370499f4f8dbefe6012c8e64254a9742b3f260b782373781dd",
+          "hash": "0596d161966b93e20ed0aadd65eb1c2499f3a58650c789063ffa53dff023992b",
           "importNames": [
             {
               "form": "import",
@@ -15299,19 +15560,23 @@
             }
           ],
           "importOrder": [
+            "packages/vibe-typer/src/codegate.ts",
             "packages/vibe-typer/src/corpus.ts",
             "packages/vibe-typer/src/lines.ts",
             "packages/vibe-typer/src/patterns.ts",
             "packages/vibe-typer/src/level.ts",
+            "packages/vibe-typer/src/sim.ts",
             "packages/vibe-typer/src/seed.ts",
             "packages/vibe-typer/src/types.ts"
           ],
           "importsFiles": [
+            "packages/vibe-typer/src/codegate.ts",
             "packages/vibe-typer/src/corpus.ts",
             "packages/vibe-typer/src/level.ts",
             "packages/vibe-typer/src/lines.ts",
             "packages/vibe-typer/src/patterns.ts",
             "packages/vibe-typer/src/seed.ts",
+            "packages/vibe-typer/src/sim.ts",
             "packages/vibe-typer/src/types.ts"
           ],
           "packages": [
@@ -15438,7 +15703,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "948a0420686789c2c2a64976e5b97cc2cbdcf598b4a1859fd11bd4c01eaad073",
+          "hash": "36b7df0e3bb56bb07b33a3bde7adb6d16fb32e969a8b04a81693558b17f15b49",
           "importNames": [
             {
               "form": "import",
@@ -15633,7 +15898,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "9226255eaca03f982893e3677a8961c0a162df3ff70d75f306b039278c05e85f",
+          "hash": "2783ae9e7360f3ee7957b56f4e4e078163d9d1178a98e7a6c9aac74c5ad2ed9f",
           "importNames": [
             {
               "form": "import",
@@ -15740,7 +16005,7 @@
       "origin": "mixed",
       "outsidePlaces": [
         {
-          "reads": 47,
+          "reads": 48,
           "where": [
             "caller"
           ],
@@ -15754,7 +16019,7 @@
           "writes": 2
         }
       ],
-      "outsideReads": 47,
+      "outsideReads": 48,
       "outsideWrites": 2,
       "role": "code",
       "testRunners": [
@@ -15795,7 +16060,7 @@
           "exports": [
             "take_id"
           ],
-          "hash": "b643f1d84661313d3addcec4da5678ae4104734a729e9c73df36cc3f94fd971a",
+          "hash": "c0c84f1e1254bab556bfa53555e8ae5bd321d48e10320e341c2a447c3fe7f816",
           "importsFiles": [
             "voice/worker.py"
           ],
@@ -15856,67 +16121,82 @@
               "line": 320
             },
             {
+              "in": "_send_bytes",
+              "kind": "except",
+              "line": 372
+            },
+            {
               "in": "do_GET",
               "kind": "except",
-              "line": 440
+              "line": 454
             },
             {
               "in": "do_POST",
               "kind": "except",
-              "line": 462
+              "line": 473
             },
             {
               "in": "do_POST",
               "kind": "except",
-              "line": 469
+              "line": 479
             },
             {
               "in": "do_POST",
               "kind": "except",
-              "line": 507
+              "line": 481
+            },
+            {
+              "in": "do_POST",
+              "kind": "except",
+              "line": 485
+            },
+            {
+              "in": "do_POST",
+              "kind": "except",
+              "line": 523
             },
             {
               "in": "process_request",
               "kind": "except",
-              "line": 547
+              "line": 563
             },
             {
               "in": "process_request",
-              "kind": "raise",
-              "line": 549
-            },
-            {
-              "in": "_parse_env_int",
-              "kind": "except",
-              "line": 564
-            },
-            {
-              "in": "_parse_env_int",
               "kind": "raise",
               "line": 565
             },
             {
               "in": "_parse_env_int",
+              "kind": "except",
+              "line": 580
+            },
+            {
+              "in": "_parse_env_int",
               "kind": "raise",
-              "line": 568
+              "line": 581
+            },
+            {
+              "in": "_parse_env_int",
+              "kind": "raise",
+              "line": 584
             },
             {
               "in": "main",
               "kind": "except",
-              "line": 632
+              "line": 648
             },
             {
               "in": "main",
               "kind": "except",
-              "line": 659
+              "line": 675
             },
             {
               "in": "main",
               "kind": "except",
-              "line": 672
+              "line": 688
             }
           ],
-          "hash": "14a8b490441b257bc1ed5f5814c1ac26e3519b4a8a3934adccdb1c9c1c18a497",
+          "hash": "903b49ba78c089cf8b29bd428d72f329633115b70c8af305afbe4e7a94593b12",
           "path": "voice/worker.py"
         }
       ],
@@ -15947,7 +16227,7 @@
   ],
   "doors": [
     {
-      "checksCount": 33,
+      "checksCount": 46,
       "commands": [
         {
           "dir": "",
@@ -16053,11 +16333,8 @@
           "dir": "",
           "job": "catalog",
           "programs": [
-            "awk",
             "echo",
             "git",
-            "grep",
-            "printf",
             "python3"
           ],
           "step": "Catalog contract"
@@ -16074,7 +16351,8 @@
             "echo",
             "grep",
             "printf",
-            "python3"
+            "python3",
+            "sleep"
           ],
           "step": "Hub digest pin"
         },
@@ -16214,7 +16492,7 @@
         {
           "boundary": "cabinet-server",
           "depth": 0,
-          "files": 43
+          "files": 44
         },
         {
           "boundary": "cabinets",
@@ -16234,7 +16512,7 @@
         {
           "boundary": "ghost-on-the-menu",
           "depth": 0,
-          "files": 41
+          "files": 42
         },
         {
           "boundary": "launcher",
@@ -16254,17 +16532,17 @@
         {
           "boundary": "scripts",
           "depth": 0,
-          "files": 11
+          "files": 12
         },
         {
           "boundary": "tape-core",
           "depth": 0,
-          "files": 11
+          "files": 12
         },
         {
           "boundary": "vibe-typer",
           "depth": 0,
-          "files": 52
+          "files": 53
         },
         {
           "boundary": "voice",
@@ -16346,14 +16624,6 @@
         },
         {
           "directory": true,
-          "job": "catalog",
-          "packed": true,
-          "path": "packages/",
-          "runKind": "checks",
-          "via": "docker build Dockerfile"
-        },
-        {
-          "directory": true,
           "job": "check",
           "matched": true,
           "path": "packages/",
@@ -16364,6 +16634,21 @@
           "job": "catalog",
           "packed": true,
           "path": "packages/cabinet-server/package.json",
+          "runKind": "checks",
+          "via": "docker build Dockerfile"
+        },
+        {
+          "job": "catalog",
+          "packed": true,
+          "path": "packages/cabinet-server/personas.json",
+          "runKind": "checks",
+          "via": "docker build Dockerfile"
+        },
+        {
+          "directory": true,
+          "job": "catalog",
+          "packed": true,
+          "path": "packages/cabinet-server/src/",
           "runKind": "checks",
           "via": "docker build Dockerfile"
         },
@@ -16411,6 +16696,27 @@
         {
           "job": "catalog",
           "packed": true,
+          "path": "packages/cabinet-server/tools.json",
+          "runKind": "checks",
+          "via": "docker build Dockerfile"
+        },
+        {
+          "job": "catalog",
+          "packed": true,
+          "path": "packages/cabinet-server/tools.vibe.json",
+          "runKind": "checks",
+          "via": "docker build Dockerfile"
+        },
+        {
+          "job": "catalog",
+          "packed": true,
+          "path": "packages/cabinet-server/tsconfig.json",
+          "runKind": "checks",
+          "via": "docker build Dockerfile"
+        },
+        {
+          "job": "catalog",
+          "packed": true,
           "path": "packages/compact/package.json",
           "runKind": "checks",
           "via": "docker build Dockerfile"
@@ -16436,6 +16742,22 @@
           "via": "docker build Dockerfile"
         },
         {
+          "directory": true,
+          "job": "catalog",
+          "packed": true,
+          "path": "packages/ghost-on-the-menu/patterns/",
+          "runKind": "checks",
+          "via": "docker build Dockerfile"
+        },
+        {
+          "directory": true,
+          "job": "catalog",
+          "packed": true,
+          "path": "packages/ghost-on-the-menu/src/",
+          "runKind": "checks",
+          "via": "docker build Dockerfile"
+        },
+        {
           "job": "check",
           "path": "packages/ghost-on-the-menu/src/play.ts",
           "runKind": "checks"
@@ -16447,6 +16769,13 @@
           "path": "packages/ghost-on-the-menu/test/",
           "runKind": "executes",
           "via": "tsc packages/ghost-on-the-menu/tsconfig.json"
+        },
+        {
+          "job": "catalog",
+          "packed": true,
+          "path": "packages/ghost-on-the-menu/tsconfig.json",
+          "runKind": "checks",
+          "via": "docker build Dockerfile"
         },
         {
           "job": "catalog",
@@ -16487,6 +16816,14 @@
         },
         {
           "directory": true,
+          "job": "catalog",
+          "packed": true,
+          "path": "packages/tape-core/src/",
+          "runKind": "checks",
+          "via": "docker build Dockerfile"
+        },
+        {
+          "directory": true,
           "job": "check",
           "matched": true,
           "path": "packages/tape-core/test/",
@@ -16496,7 +16833,30 @@
         {
           "job": "catalog",
           "packed": true,
+          "path": "packages/tape-core/tsconfig.json",
+          "runKind": "checks",
+          "via": "docker build Dockerfile"
+        },
+        {
+          "job": "catalog",
+          "packed": true,
           "path": "packages/vibe-typer/package.json",
+          "runKind": "checks",
+          "via": "docker build Dockerfile"
+        },
+        {
+          "directory": true,
+          "job": "catalog",
+          "packed": true,
+          "path": "packages/vibe-typer/patterns/",
+          "runKind": "checks",
+          "via": "docker build Dockerfile"
+        },
+        {
+          "directory": true,
+          "job": "catalog",
+          "packed": true,
+          "path": "packages/vibe-typer/src/",
           "runKind": "checks",
           "via": "docker build Dockerfile"
         },
@@ -16620,6 +16980,13 @@
         {
           "job": "catalog",
           "packed": true,
+          "path": "packages/vibe-typer/tsconfig.json",
+          "runKind": "checks",
+          "via": "docker build Dockerfile"
+        },
+        {
+          "job": "catalog",
+          "packed": true,
           "path": "pnpm-lock.yaml",
           "runKind": "checks",
           "via": "docker build Dockerfile"
@@ -16722,7 +17089,7 @@
           "runKind": "checks"
         }
       ],
-      "runsCount": 61,
+      "runsCount": 74,
       "secrets": [],
       "sends": {
         "changesRepositories": true,
@@ -16927,6 +17294,7 @@
             "read",
             "sort",
             "tr",
+            "trap",
             "wc"
           ],
           "step": "Require /play/ in the dist"
@@ -16938,7 +17306,7 @@
             "echo",
             "find",
             "head",
-            "ls",
+            "sort",
             "tr",
             "wc"
           ],
@@ -17079,7 +17447,7 @@
         {
           "boundary": "scripts",
           "depth": 0,
-          "files": 11
+          "files": 12
         },
         {
           "boundary": "site",
@@ -17797,9 +18165,11 @@
           "dir": "",
           "job": "publish",
           "programs": [
-            "1",
+            "2",
+            "cat",
             "cd",
             "echo",
+            "grep",
             "node",
             "npm"
           ],
@@ -17943,7 +18313,7 @@
         {
           "boundary": "scripts",
           "depth": 0,
-          "files": 11
+          "files": 12
         },
         {
           "boundary": "tape-core",
@@ -18418,7 +18788,7 @@
           "boundary": "launcher",
           "depth": 1,
           "enters": {
-            "file": "packages/launcher/src/check.ts",
+            "file": "packages/launcher/src/core.ts",
             "from": "packages/launcher-vibe-typer/src/cli.ts"
           },
           "files": 5
@@ -18587,8 +18957,8 @@
   ],
   "engine": "1.27.0",
   "generatedFrom": {
-    "commit": "f36c031eb7f0fe4e7c44b6d9c6310e823a62a095",
-    "tracked": 794
+    "commit": "033f5c07c6bb9c31e9c5fa6030e18d832d384074",
+    "tracked": 797
   },
   "landings": [
     {
@@ -18681,6 +19051,18 @@
         }
       ],
       "target": "apps/cabinets/index.html",
+      "writers": []
+    },
+    {
+      "readers": [
+        {
+          "by": "apps/cabinets/test/main-routes.test.ts",
+          "call": "readFileSync",
+          "confidence": "ast",
+          "fromTests": true
+        }
+      ],
+      "target": "apps/cabinets/package.json",
       "writers": []
     },
     {
@@ -19168,6 +19550,18 @@
           "fromTests": true
         }
       ],
+      "target": "catalog/server.vibe.yaml",
+      "writers": []
+    },
+    {
+      "readers": [
+        {
+          "by": "packages/cabinet-server/test/surfaces.test.ts",
+          "call": "literal",
+          "confidence": "ast",
+          "fromTests": true
+        }
+      ],
       "target": "catalog/server.yaml",
       "writers": []
     },
@@ -19185,6 +19579,12 @@
         {
           "by": "packages/cabinet-server/test/contract.test.ts",
           "call": "readFileSync",
+          "confidence": "ast",
+          "fromTests": true
+        },
+        {
+          "by": "packages/cabinet-server/test/server.test.ts",
+          "call": "literal",
           "confidence": "ast",
           "fromTests": true
         }
@@ -20302,6 +20702,11 @@
           "confidence": "ast"
         },
         {
+          "by": "packages/ghost-on-the-menu/src/play.ts",
+          "call": "statSync",
+          "confidence": "ast"
+        },
+        {
           "by": "packages/ghost-on-the-menu/test/band.test.ts",
           "call": "readdirSync",
           "confidence": "ast",
@@ -20385,6 +20790,12 @@
           "call": "literal",
           "confidence": "ast",
           "fromTests": true
+        },
+        {
+          "by": "scripts/test/runners.test.mjs",
+          "call": "literal",
+          "confidence": "ast",
+          "fromTests": true
         }
       ],
       "target": "fixtures/tapes",
@@ -20459,6 +20870,11 @@
       "readers": [
         {
           "by": "apps/cabinets/vite.config.ts",
+          "call": "existsSync",
+          "confidence": "ast"
+        },
+        {
+          "by": "scripts/play.mjs",
           "call": "existsSync",
           "confidence": "ast"
         }
@@ -20602,6 +21018,11 @@
           "by": "packages/compact/scripts/sweep-band.mjs",
           "call": "existsSync",
           "confidence": "ast"
+        },
+        {
+          "by": "scripts/play.mjs",
+          "call": "existsSync",
+          "confidence": "ast"
         }
       ],
       "target": "packages/compact",
@@ -20628,6 +21049,17 @@
         }
       ],
       "target": "packages/compact/src/play.ts",
+      "writers": []
+    },
+    {
+      "readers": [
+        {
+          "by": "scripts/play.mjs",
+          "call": "existsSync",
+          "confidence": "ast"
+        }
+      ],
+      "target": "packages/ghost-on-the-menu",
       "writers": []
     },
     {
@@ -20744,34 +21176,7 @@
     {
       "readers": [
         {
-          "by": "packages/launcher-vibe-typer/src/cli.ts",
-          "call": "existsSync",
-          "confidence": "ast"
-        }
-      ],
-      "target": "packages/launcher-vibe-typer/src/cabinet-stdio.js",
-      "writers": []
-    },
-    {
-      "readers": [
-        {
-          "by": "packages/launcher-vibe-typer/src/cli.ts",
-          "call": "existsSync",
-          "confidence": "ast"
-        }
-      ],
-      "target": "packages/launcher-vibe-typer/src/play",
-      "writers": []
-    },
-    {
-      "readers": [
-        {
-          "by": "packages/launcher-vibe-typer/src/cli.ts",
-          "call": "existsSync",
-          "confidence": "ast"
-        },
-        {
-          "by": "packages/launcher-vibe-typer/src/cli.ts",
+          "by": "packages/launcher/src/core.ts",
           "call": "readdirSync",
           "confidence": "ast"
         }
@@ -20841,34 +21246,19 @@
     {
       "readers": [
         {
-          "by": "packages/launcher/src/cli.ts",
-          "call": "existsSync",
-          "confidence": "ast"
+          "by": "packages/launcher/test/cli.test.ts",
+          "call": "literal",
+          "confidence": "ast",
+          "fromTests": true
         }
       ],
-      "target": "packages/launcher/src/cabinet-stdio.js",
+      "target": "packages/launcher/src/cli.ts",
       "writers": []
     },
     {
       "readers": [
         {
-          "by": "packages/launcher/src/cli.ts",
-          "call": "existsSync",
-          "confidence": "ast"
-        }
-      ],
-      "target": "packages/launcher/src/play",
-      "writers": []
-    },
-    {
-      "readers": [
-        {
-          "by": "packages/launcher/src/cli.ts",
-          "call": "existsSync",
-          "confidence": "ast"
-        },
-        {
-          "by": "packages/launcher/src/cli.ts",
+          "by": "packages/launcher/src/core.ts",
           "call": "readdirSync",
           "confidence": "ast"
         }
@@ -20883,6 +21273,11 @@
           "call": "existsSync",
           "confidence": "ast",
           "fromTests": true
+        },
+        {
+          "by": "scripts/play.mjs",
+          "call": "existsSync",
+          "confidence": "ast"
         }
       ],
       "target": "packages/vibe-typer",
@@ -21495,6 +21890,18 @@
     {
       "readers": [
         {
+          "by": "scripts/test/runners.test.mjs",
+          "call": "readFileSync",
+          "confidence": "ast",
+          "fromTests": true
+        }
+      ],
+      "target": "scripts/sit-vibe.mjs",
+      "writers": []
+    },
+    {
+      "readers": [
+        {
           "by": "packages/ghost-on-the-menu/test/cli.test.ts",
           "call": "readFileSync",
           "confidence": "ast",
@@ -21543,6 +21950,17 @@
         }
       ],
       "target": "scripts/voice.mjs",
+      "writers": []
+    },
+    {
+      "readers": [
+        {
+          "by": "site/src/site-config.ts",
+          "call": "import",
+          "confidence": "ast"
+        }
+      ],
+      "target": "site/package.json",
       "writers": []
     },
     {
