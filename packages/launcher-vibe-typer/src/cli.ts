@@ -25,6 +25,7 @@ import { fileURLToPath } from 'node:url';
 // words.
 import { VIBE_TOOL_NAMES } from '../../cabinet-server/src/tool-names';
 import {
+  badArgLines as coreBadArgLines,
   bugsIn,
   bundledTapesIn,
   checkSeatUrls,
@@ -35,8 +36,10 @@ import {
   installShutdown,
   isDirectRun,
   mcpIgnored,
+  missingLines as coreMissingLines,
   movedPortLine,
   NODE_FLOOR,
+  nodeFloorHalt as coreNodeFloorHalt,
   nodeMajor,
   NO_VERSION,
   openBrowser,
@@ -94,7 +97,7 @@ const USAGE = `vibe-typer — a typing arcade game where you are the coding agen
 
   npx @mcptoolshop/vibe-typer            play it in your browser
   npx @mcptoolshop/vibe-typer --mcp      run it as an MCP server
-  npx @mcptoolshop/vibe-typer --check     list tools and exit
+  npx @mcptoolshop/vibe-typer --check    list tools and exit
 
 Options
   --mcp              speak MCP on stdio instead of opening the game
@@ -128,14 +131,11 @@ The server listens on ${HOST} only. The daemon and the voice worker are
 reached through a fixed allowlist: the model list, chat and generate, worker
 health and stats, speak and its cached takes. Nothing else is proxied.`;
 
-/**
- * What one mistyped argument is told. The whole usage used to go to stderr
- * under the diagnostic, so on a twenty-four-line terminal the one line that
- * says what went wrong had scrolled off before the prompt came back. The
- * shooter's launcher carries the same shape and they change together.
- */
+const PKG_NAME = '@mcptoolshop/vibe-typer';
+
+/** What one mistyped argument is told. */
 export function badArgLines(bad: string): string[] {
-  return [bad, '', 'next: npx @mcptoolshop/vibe-typer --help'];
+  return coreBadArgLines(bad, PKG_NAME);
 }
 
 export { sayTrouble };
@@ -191,19 +191,9 @@ export function version(): string {
 
 export { bugsIn };
 
-/**
- * What to say when a piece of the package is not in the package. The
- * shooter's launcher carries the same shape and they change together.
- */
+/** What to say when a piece of the package is not in the package. */
 export function missingLines(what: string, expected: string, bugs: string | null): string[] {
-  return [
-    what,
-    `- expected: ${expected}`,
-    '',
-    'next: npx --yes @mcptoolshop/vibe-typer@latest, or clear the npx',
-    '      cache (npx clear-npx-cache)',
-    ...(bugs ? [`      if it happens again: ${bugs}`] : []),
-  ];
+  return coreMissingLines(what, expected, bugs, PKG_NAME);
 }
 
 export { movedPortLine };
@@ -215,22 +205,9 @@ function bundledTapes(): number | null {
 
 export { mcpIgnored };
 
-/**
- * The halt for a Node older than the floor, or null when the one running is
- * new enough. The shooter's launcher carries the same guard and they change
- * together. Pure, so the table of cases is a test rather than a subprocess on
- * an interpreter this machine does not have.
- */
+/** The halt for a Node older than the floor, or null when the one running is new enough. */
 export function nodeFloorHalt(said: string, floor: number): string[] | null {
-  const major = nodeMajor(said);
-  if (major === null || major >= floor) return null;
-  return [
-    'this cabinet needs a newer Node than the one running it',
-    `- expected: Node ${floor} or newer, and this is Node ${said}`,
-    '',
-    `next: install Node ${floor} or newer (https://nodejs.org), then run`,
-    '      npx @mcptoolshop/vibe-typer again',
-  ];
+  return coreNodeFloorHalt(said, floor, PKG_NAME);
 }
 
 /**
@@ -268,10 +245,12 @@ function runMcp(argv: readonly string[]): void {
 }
 
 /** Verify the MCP server lists the expected tools and exit. */
-async function runCheck(): Promise<void> {
+async function runCheck(argv: readonly string[]): Promise<void> {
   await runMcpCheck({
     mcpServer: MCP_SERVER,
     tools: VIBE_TOOL_NAMES,
+    argv,
+    nextHint: 'npx --yes @mcptoolshop/vibe-typer@latest',
     missing: missingLines(
       'cabinet server missing from this package',
       'dist/cabinet-stdio.js',
@@ -352,7 +331,7 @@ export async function main(argv: readonly string[]): Promise<void> {
     return;
   }
   if (args.mode === 'check') {
-    await runCheck();
+    await runCheck(argv);
     return;
   }
   await runPlay(args);

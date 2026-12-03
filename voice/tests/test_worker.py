@@ -477,6 +477,91 @@ class WorkerCase(unittest.TestCase):
                 h.wfile = BrokenWfile()
                 h._send_bytes(200, 'application/json', b'{}')
 
+    def test_speak_400_responses_include_actionable_hints(self):
+        cases = [
+            (self.speak_body(rate=9.0), 'rate or loudness out of range', '0.5-2.0'),
+            (self.speak_body(max_gap_s=9.0), 'max_gap_s out of range', '0.1 and 3.0'),
+            (self.speak_body(text=''), 'text must be one short line', '1-200'),
+            (self.speak_body(preset='unknown_voice'), 'no such voice', 'GET /stats'),
+            (self.speak_body(kind='k' * (worker.MAX_KIND + 1)), 'kind or preset too long', '32'),
+            (self.speak_body(text=123), 'bad request', 'strings'),
+        ]
+        for body, want_err, want_hint in cases:
+            with self.subTest(want_err=want_err):
+                code, out, _ = self.call('/speak', token=TOKEN, body=body)
+                self.assertEqual(code, 400)
+                parsed = json.loads(out)
+                self.assertEqual(parsed['error'], want_err)
+                self.assertIn(want_hint, parsed.get('hint', ''))
+
+    def test_main_distinguishes_startup_errors_and_bind_oserror(self):
+        orig_voice = worker.Voice
+        orig_server = worker.Server
+        try:
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                rc = worker.main(['--host', '0.0.0.0', '--model', self.tmp.name])
+            self.assertEqual(rc, 2)
+            self.assertIn('--token', err.getvalue())
+            self.assertIn('VOICE_TOKEN', err.getvalue())
+
+            def fail_mod(*_a, **_kw):
+                raise ModuleNotFoundError("No module named 'kokoro_onnx'", name='kokoro_onnx')
+
+            worker.Voice = fail_mod
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                rc = worker.main(['--model', self.tmp.name])
+            self.assertEqual(rc, 2)
+            self.assertIn('kokoro_onnx', err.getvalue())
+
+            def fail_weights(*_a, **_kw):
+                raise RuntimeError('no Kokoro weights under /secret/path: expected kokoro-v1.0.onnx')
+
+            worker.Voice = fail_weights
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                rc = worker.main(['--model', self.tmp.name])
+            self.assertEqual(rc, 2)
+            self.assertIn('missing Kokoro weights', err.getvalue())
+            self.assertNotIn('/secret/path', err.getvalue())
+
+            def fail_asr(*_a, **_kw):
+                raise RuntimeError('no ASR device')
+
+            worker.Voice = fail_asr
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                rc = worker.main(['--model', self.tmp.name])
+            self.assertEqual(rc, 2)
+            self.assertIn('no ASR device', err.getvalue())
+
+            def fail_os(*_a, **_kw):
+                raise PermissionError('permission denied')
+
+            worker.Voice = fail_os
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                rc = worker.main(['--model', self.tmp.name])
+            self.assertEqual(rc, 2)
+            self.assertIn('cannot access model or cache directory', err.getvalue())
+
+            worker.Voice = lambda *_a, **_kw: self.voice
+
+            def fail_bind(*_a, **_kw):
+                raise OSError(98, 'Address already in use')
+
+            worker.Server = fail_bind
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                rc = worker.main(['--model', self.tmp.name])
+            self.assertEqual(rc, 2)
+            self.assertIn('could not bind 127.0.0.1:7788', err.getvalue())
+            self.assertNotIn('Traceback', err.getvalue())
+        finally:
+            worker.Voice = orig_voice
+            worker.Server = orig_server
+
 
 class CastHintCase(unittest.TestCase):
     def test_the_hint_names_every_boss_the_cabinet_ships(self):

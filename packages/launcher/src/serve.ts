@@ -585,12 +585,13 @@ export function notFoundLine(urlPath: string, port: number): string {
 }
 
 /** Serve one file out of the shell, or say where the game is. */
-async function serveFile(
+export async function serveFile(
   req: IncomingMessage,
   res: ServerResponse,
   playDir: string,
   urlPath: string,
   port: number,
+  openStream: typeof createReadStream = createReadStream,
 ): Promise<void> {
   const miss = () => sendText(res, 404, notFoundLine(urlPath, port));
   const file = resolveUnder(playDir, urlPath);
@@ -627,9 +628,9 @@ async function serveFile(
     res.end();
     return;
   }
-  createReadStream(target)
+  openStream(target)
     .on('error', () => {
-      if (!res.headersSent) sendJson(res, 404, { error: 'not found' });
+      if (!res.headersSent) miss();
       else res.end();
     })
     .pipe(res);

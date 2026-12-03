@@ -28,6 +28,7 @@ import {
   retiredLine,
   seatHaltLines,
   seatWatch,
+  serveFile,
   troubleLine,
 } from '../src/serve';
 
@@ -1677,5 +1678,43 @@ describe('CSRF, chunked 413, status probes, file guards, and endless ceiling', (
       await new Promise<void>((r) => slowBodySrv.close(() => r()));
       await rm(moduleDir, { recursive: true, force: true });
     }
+  });
+
+  it('responds with text/plain notFoundLine when createReadStream emits error before headersSent', async () => {
+    const { EventEmitter } = await import('node:events');
+    const headers = new Map<string, string>();
+    let endedWith = '';
+    const fakeRes = {
+      statusCode: 200,
+      headersSent: false,
+      setHeader(k: string, v: string) {
+        headers.set(k.toLowerCase(), v);
+      },
+      end(chunk?: string) {
+        endedWith = String(chunk ?? '');
+      },
+    };
+    const fakeReq = { method: 'GET' };
+    const failingOpen = () => {
+      const ee = new EventEmitter() as InstanceType<typeof EventEmitter> & {
+        pipe: (dest: unknown) => void;
+      };
+      ee.pipe = () => {
+        queueMicrotask(() => ee.emit('error', Object.assign(new Error('EACCES'), { code: 'EACCES' })));
+      };
+      return ee as unknown as ReturnType<typeof import('node:fs').createReadStream>;
+    };
+    await serveFile(
+      fakeReq as Parameters<typeof serveFile>[0],
+      fakeRes as unknown as Parameters<typeof serveFile>[1],
+      play,
+      '/index.html',
+      7777,
+      failingOpen as Parameters<typeof serveFile>[5],
+    );
+    await new Promise((r) => setTimeout(r, 10));
+    expect(fakeRes.statusCode).toBe(404);
+    expect(headers.get('content-type')).toBe('text/plain; charset=utf-8');
+    expect(endedWith).toBe(`${notFoundLine('/index.html', 7777)}\n`);
   });
 });

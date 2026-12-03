@@ -60,11 +60,17 @@ export function nodeMajor(said: string): number | null {
 /** The floor read from the package this file is bundled in. */
 export const NODE_FLOOR = floorIn(path.dirname(fileURLToPath(import.meta.url))) ?? 22;
 
+export const DEFAULT_PKG = '@mcptoolshop/ghost-on-the-menu';
+
 /**
  * The halt for a Node older than the floor, or null when the one running is
  * new enough.
  */
-export function nodeFloorHalt(said: string, floor: number): string[] | null {
+export function nodeFloorHalt(
+  said: string,
+  floor: number,
+  pkg = DEFAULT_PKG,
+): string[] | null {
   const major = nodeMajor(said);
   if (major === null || major >= floor) return null;
   return [
@@ -72,7 +78,29 @@ export function nodeFloorHalt(said: string, floor: number): string[] | null {
     `- expected: Node ${floor} or newer, and this is Node ${said}`,
     '',
     `next: install Node ${floor} or newer (https://nodejs.org), then run`,
-    '      npx @mcptoolshop/ghost-on-the-menu again',
+    `      npx ${pkg} again`,
+  ];
+}
+
+/** What one mistyped argument is told. */
+export function badArgLines(bad: string, pkg = DEFAULT_PKG): string[] {
+  return [bad, '', `next: npx ${pkg} --help`];
+}
+
+/** What to say when a piece of the package is not in the package. */
+export function missingLines(
+  what: string,
+  expected: string,
+  bugs: string | null,
+  pkg = DEFAULT_PKG,
+): string[] {
+  return [
+    what,
+    `- expected: ${expected}`,
+    '',
+    `next: npx --yes ${pkg}@latest, or clear the npx`,
+    '      cache (npx clear-npx-cache)',
+    ...(bugs ? [`      if it happens again: ${bugs}`] : []),
   ];
 }
 
@@ -243,12 +271,15 @@ export function parseCliArgs(argv: readonly string[], defaultPort: number): CliA
       return { ...out, mode: 'version' };
     } else if (arg === '--no-open') {
       out.open = false;
-    } else if (arg === '--port') {
-      const raw = argv[i + 1];
-      i += 1;
+    } else if (arg === '--port' || arg?.startsWith('--port=')) {
+      const raw = arg === '--port' ? argv[++i] : arg.slice('--port='.length);
       const port = /^\d+$/.test(raw ?? '') ? Number(raw) : NaN;
       if (!Number.isInteger(port) || port < 1 || port > 65_535) {
-        return { ...out, mode: 'help', bad: `--port wants 1-65535, got ${raw ?? '(nothing)'}` };
+        return {
+          ...out,
+          mode: 'help',
+          bad: `--port wants 1-65535, got ${raw === undefined || raw === '' ? '(nothing)' : raw}`,
+        };
       }
       out.port = port;
     } else if (arg !== undefined) {
@@ -299,12 +330,15 @@ export function movedPortLine(asked: number, got: number): string | null {
   return asked === got ? null : `port ${asked} was busy, so this one is on ${got}`;
 }
 
-/** Play-mode flags `--mcp` ignores, reported to stderr. */
-export function mcpIgnored(argv: readonly string[]): string[] {
+/** Play-mode flags `--mcp` or `--check` ignore, reported to stderr. */
+export function mcpIgnored(argv: readonly string[], mode: 'mcp' | 'check' = 'mcp'): string[] {
+  const flag = `--${mode}`;
   const lines: string[] = [];
-  if (argv.includes('--port')) lines.push('--port has no meaning with --mcp; nothing is listening');
+  if (argv.includes('--port') || argv.some((a) => a.startsWith('--port='))) {
+    lines.push(`--port has no meaning with ${flag}; nothing is listening`);
+  }
   if (argv.includes('--no-open')) {
-    lines.push('--no-open has no meaning with --mcp; no browser is opened');
+    lines.push(`--no-open has no meaning with ${flag}; no browser is opened`);
   }
   return lines;
 }
@@ -364,7 +398,10 @@ export async function runMcpCheck(opts: {
   mcpServer: string;
   tools: readonly string[];
   missing: readonly string[];
+  argv?: readonly string[];
+  nextHint?: string;
 }): Promise<void> {
+  if (opts.argv) sayAll(mcpIgnored(opts.argv, 'check'));
   if (!existsSync(opts.mcpServer)) {
     sayAll(opts.missing);
     process.exitCode = 1;
@@ -377,6 +414,9 @@ export async function runMcpCheck(opts: {
   } else {
     process.stderr.write(`check failed: ${result.error ?? 'unexpected tools'}\n`);
     process.stderr.write(`found: ${result.found.join(',') || '(none)'}\n`);
+    process.stderr.write(
+      `\nnext: ${opts.nextHint ?? 'verify the package install or rebuild dist/cabinet-stdio.js'}\n`,
+    );
     process.exitCode = 1;
   }
 }

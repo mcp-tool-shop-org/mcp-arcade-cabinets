@@ -31,7 +31,13 @@ import {
   versionExit,
   versionIn,
 } from '../src/cli';
-import { browserCommand, installShutdown, isDirectRun, safeBrowserUrl } from '../src/core';
+import {
+  browserCommand,
+  installShutdown,
+  isDirectRun,
+  runMcpCheck,
+  safeBrowserUrl,
+} from '../src/core';
 import { CABINET_VARS } from '../src/levers';
 import { ceilingLine, CLAUDE_CALL_CEILING, DARK } from '../src/serve';
 
@@ -721,6 +727,14 @@ describe('the help both cabinets print', () => {
       expect(line.slice(0, 21), line).toBe(' '.repeat(21));
       expect(line[21], line).not.toBe(' ');
     }
+    // Synopsis `npx` lines align their descriptions at the exact same column too.
+    const syn = lines.filter((l) => l.startsWith('  npx '));
+    expect(syn).toHaveLength(3);
+    const descCols = syn.map((l) => {
+      const m = /^ {2}npx \S+(?: --\S+)?\s+/.exec(l);
+      return m ? m[0].length : -1;
+    });
+    expect(new Set(descCols).size).toBe(1);
   });
 
   // The README prints the same rows, and printed different ones: `the usage`
@@ -936,5 +950,53 @@ describe('the --check mode and safe browser opening', () => {
     expect(closedIdle).toBe(1);
     expect(closeCalls).toBe(1);
     expect(exits).toEqual([0]);
+  });
+
+  it('supports --port=<n>, --check ignored flags + next hint, and parameterized nodeFloorHalt', async () => {
+    expect(parseArgs(['--port=8080'])).toEqual({ mode: 'play', port: 8080, open: true });
+    expect(parseArgs(['--port='])).toEqual({
+      mode: 'help',
+      port: 7777,
+      open: true,
+      bad: '--port wants 1-65535, got (nothing)',
+    });
+    expect(parseArgs(['--port=bad']).bad).toBe('--port wants 1-65535, got bad');
+    expect(mcpIgnored(['--check', '--port=9000', '--no-open'], 'check')).toEqual([
+      '--port has no meaning with --check; nothing is listening',
+      '--no-open has no meaning with --check; no browser is opened',
+    ]);
+    expect(nodeFloorHalt('20.0.0', 22, '@mcptoolshop/custom')?.join('\n')).toContain(
+      'npx @mcptoolshop/custom again',
+    );
+
+    const { mkdtemp, rm, writeFile } = await import('node:fs/promises');
+    const os = await import('node:os');
+    const tmp = await mkdtemp(path.join(os.tmpdir(), 'run-check-fail-'));
+    const srv = path.join(tmp, 'bad-mcp.mjs');
+    await writeFile(srv, 'process.exit(1);\n', 'utf8');
+    const before = process.exitCode;
+    let said = '';
+    const err = process.stderr.write.bind(process.stderr);
+    process.stderr.write = ((chunk: string) => {
+      said += String(chunk);
+      return true;
+    }) as typeof process.stderr.write;
+    try {
+      await runMcpCheck({
+        mcpServer: srv,
+        tools: ['fire'],
+        missing: ['missing'],
+        argv: ['--check', '--port=9000'],
+        nextHint: 'npx --yes @mcptoolshop/ghost-on-the-menu@latest',
+      });
+    } finally {
+      process.stderr.write = err;
+      await rm(tmp, { recursive: true, force: true });
+    }
+    expect(process.exitCode).toBe(1);
+    process.exitCode = before;
+    expect(said).toContain('--port has no meaning with --check');
+    expect(said).toContain('check failed:');
+    expect(said).toContain('next: npx --yes @mcptoolshop/ghost-on-the-menu@latest');
   });
 });

@@ -503,6 +503,14 @@ describe('the help both cabinets print', () => {
       expect(line.slice(0, 21), line).toBe(' '.repeat(21));
       expect(line[21], line).not.toBe(' ');
     }
+    // Synopsis `npx` lines align their descriptions at the exact same column too.
+    const syn = lines.filter((l) => l.startsWith('  npx '));
+    expect(syn).toHaveLength(3);
+    const descCols = syn.map((l) => {
+      const m = /^ {2}npx \S+(?: --\S+)?\s+/.exec(l);
+      return m ? m[0].length : -1;
+    });
+    expect(new Set(descCols).size).toBe(1);
   });
 
   // The README prints the same rows, and printed different ones: `the usage`
@@ -664,5 +672,6 @@ describe('what --check does when the cabinet server is missing', () => {
     const conflict = parseArgs(['--check', '--mcp']);
     expect(conflict.mode).toBe('help');
     expect(conflict.bad).toContain('--mcp and --check');
+    expect(parseArgs(['--port=8081'])).toEqual({ mode: 'play', port: 8081, open: true });
   });
 });

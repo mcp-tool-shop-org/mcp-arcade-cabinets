@@ -376,7 +376,7 @@ class Handler(BaseHTTPRequestHandler):
         data = json.dumps(body).encode('utf-8')
         self._send_bytes(code, 'application/json', data)
 
-    def _refuse(self, code: int, error: str):
+    def _refuse(self, code: int, error: str, hint: str | None = None):
         """A 401 or a 400, counted and said once so it is not invisible.
 
         /health stays liveness only and carries none of this; /stats keeps
@@ -390,7 +390,10 @@ class Handler(BaseHTTPRequestHandler):
             with STATE_LOCK:
                 STATS['bad_request'] += 1
             _note('bad_request', 'voice: a job was refused as malformed; nothing was spoken\n')
-        return self._json(code, {'error': error})
+        body: dict[str, str] = {'error': error}
+        if hint is not None:
+            body['hint'] = hint
+        return self._json(code, body)
 
     def _allowed(self) -> bool:
         """With VOICE_TOKEN set, /speak and /audio need the bearer; /health never does.
@@ -467,13 +470,25 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(503, {'error': 'voice worker not ready'})
         raw_len = self.headers.get('content-length')
         if raw_len is None:
-            return self._refuse(400, 'bad content-length')
+            return self._refuse(
+                400,
+                'bad content-length',
+                f'content-length header must be an integer 0..{MAX_SPEAK_BODY}',
+            )
         try:
             n = int(raw_len)
         except (TypeError, ValueError):
-            return self._refuse(400, 'bad content-length')
+            return self._refuse(
+                400,
+                'bad content-length',
+                f'content-length header must be an integer 0..{MAX_SPEAK_BODY}',
+            )
         if n < 0 or n > MAX_SPEAK_BODY:
-            return self._refuse(400, 'bad content-length')
+            return self._refuse(
+                400,
+                'bad content-length',
+                f'content-length header must be an integer 0..{MAX_SPEAK_BODY}',
+            )
         try:
             raw_body = self.rfile.read(n)
         except TimeoutError:
@@ -483,9 +498,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             body = json.loads(raw_body)
         except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
-            return self._refuse(400, 'bad json')
+            return self._refuse(400, 'bad json', 'body must be a JSON object')
         if not isinstance(body, dict):
-            return self._refuse(400, 'bad json')
+            return self._refuse(400, 'bad json', 'body must be a JSON object')
         raw_text = body.get('text', '')
         raw_preset = body.get('preset', 'am_michael')
         raw_kind = body.get('kind', 'boss')
@@ -499,7 +514,11 @@ class Handler(BaseHTTPRequestHandler):
             or any(isinstance(v, bool) or not isinstance(v, (int, float))
                    for v in (raw_rate, raw_loudness, raw_max_gap))
         ):
-            return self._refuse(400, 'bad request')
+            return self._refuse(
+                400,
+                'bad request',
+                'text, preset, and kind must be strings; rate, loudness, and max_gap_s must be finite numbers',
+            )
         text = raw_text.strip()
         preset = raw_preset
         kind = raw_kind
@@ -507,17 +526,33 @@ class Handler(BaseHTTPRequestHandler):
         loudness = float(raw_loudness)
         max_gap = float(raw_max_gap)
         if not (math.isfinite(rate) and math.isfinite(loudness) and math.isfinite(max_gap)):
-            return self._refuse(400, 'bad request')
+            return self._refuse(
+                400,
+                'bad request',
+                'rate, loudness, and max_gap_s must be finite numbers',
+            )
         if len(kind) > MAX_KIND or len(preset) > MAX_PRESET:
-            return self._refuse(400, 'kind or preset too long')
+            return self._refuse(
+                400,
+                'kind or preset too long',
+                f'kind <= {MAX_KIND} chars and preset <= {MAX_PRESET} chars',
+            )
         if not (0.1 <= max_gap <= 3.0):
-            return self._refuse(400, 'max_gap_s out of range')
+            return self._refuse(400, 'max_gap_s out of range', 'max_gap_s must be between 0.1 and 3.0')
         if not text or len(text) > 200:
-            return self._refuse(400, 'text must be one short line')
+            return self._refuse(
+                400,
+                'text must be one short line',
+                'text must be 1-200 non-whitespace characters',
+            )
         if preset not in VOICE.voices:
-            return self._refuse(400, 'no such voice')
+            return self._refuse(400, 'no such voice', 'see GET /stats for available voices')
         if not (0.5 <= rate <= 2.0) or not (-24.0 <= loudness <= 12.0):
-            return self._refuse(400, 'rate or loudness out of range')
+            return self._refuse(
+                400,
+                'rate or loudness out of range',
+                'rate must be 0.5-2.0 and loudness must be -24.0..12.0',
+            )
         try:
             receipt = VOICE.speak(text, preset, rate, loudness, kind, max_gap)
         except Exception as err:  # noqa: BLE001
@@ -661,7 +696,7 @@ def main(argv: list[str] | None = None) -> int:
     global VOICE, TOKEN
     TOKEN = args.token.strip() if args.token and args.token.strip() else None
     if args.host not in ('127.0.0.1', 'localhost', '::1') and TOKEN is None:
-        sys.stderr.write('voice: binding beyond loopback needs VOICE_TOKEN set\n')
+        sys.stderr.write('voice: binding beyond loopback needs --token or VOICE_TOKEN set\n')
         return 2
     t0 = time.time()
     # Guarded like the two exits above it. A KOKORO_DIR that exists but holds
@@ -672,9 +707,33 @@ def main(argv: list[str] | None = None) -> int:
     # do, on the operator's very first run.
     try:
         VOICE = Voice(Path(args.model), args.asr, args.device, Path(args.cache), cache_takes)
+    except ModuleNotFoundError as err:
+        missing = err.name or 'a speech dependency'
+        sys.stderr.write(f'voice: missing Python package {missing}; install voice worker dependencies\n')
+        return 2
+    except RuntimeError as err:
+        msg = str(err)
+        if 'Kokoro weights' in msg or 'kokoro-v1.0.onnx' in msg:
+            sys.stderr.write(
+                'voice: missing Kokoro weights (expected kokoro-v1.0.onnx and voices-v1.0.bin under KOKORO_DIR / --model)\n'
+            )
+        elif 'no ASR device' in msg:
+            sys.stderr.write(
+                'voice: no ASR device available; check --asr and --device (cpu or cuda)\n'
+            )
+        else:
+            sys.stderr.write(
+                'voice: failed to initialize speech stack; check KOKORO_DIR, --asr, and --device\n'
+            )
+        return 2
+    except OSError:
+        sys.stderr.write(
+            'voice: cannot access model or cache directory; check permissions and --cache / --model\n'
+        )
+        return 2
     except Exception:
         sys.stderr.write(
-            'voice: the speech stack did not load; check KOKORO_DIR, --asr and --device\n'
+            'voice: the speech stack did not load; check KOKORO_DIR, --asr, and --device\n'
         )
         return 2
     sys.stderr.write(
@@ -682,7 +741,13 @@ def main(argv: list[str] | None = None) -> int:
         f'ready in {time.time() - t0:.1f}s, http://{args.host}:{port}'
         f'{" (bearer token required)" if TOKEN else ""}, cache {VOICE.cache_takes} takes\n'
     )
-    server = Server((args.host, port), Handler)
+    try:
+        server = Server((args.host, port), Handler)
+    except OSError as err:
+        sys.stderr.write(
+            f'voice: could not bind {args.host}:{port} ({err.strerror or type(err).__name__})\n'
+        )
+        return 2
     try:
         server.serve_forever()
     except KeyboardInterrupt:

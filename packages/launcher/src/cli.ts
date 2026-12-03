@@ -21,6 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { TOOL_NAMES } from '../../cabinet-server/src/tool-names';
 
 import {
+  badArgLines,
   bugsIn,
   bundledTapesIn,
   checkSeatUrls,
@@ -31,6 +32,7 @@ import {
   installShutdown,
   isDirectRun,
   mcpIgnored,
+  missingLines,
   movedPortLine,
   NODE_FLOOR,
   nodeFloorHalt,
@@ -97,7 +99,7 @@ const USAGE = `ghost-on-the-menu — an arcade shooter where you are the agent
 
   npx @mcptoolshop/ghost-on-the-menu            play it in your browser
   npx @mcptoolshop/ghost-on-the-menu --mcp      run it as an MCP server
-  npx @mcptoolshop/ghost-on-the-menu --check     list tools and exit
+  npx @mcptoolshop/ghost-on-the-menu --check    list tools and exit
 
 Options
   --mcp              speak MCP on stdio instead of opening the game
@@ -134,16 +136,7 @@ The server listens on ${HOST} only. Ollama and the voice worker are reached
 through a fixed allowlist: model list, chat and generate, worker health and
 stats, speak and its cached takes. Nothing else is proxied.`;
 
-/**
- * What one mistyped argument is told. The whole usage used to go to stderr
- * under the diagnostic — thirty-four lines, of which the one that says what
- * went wrong has scrolled off a twenty-four-line terminal before the prompt
- * comes back. The document is what `--help` is for; this is the halt shape
- * every other failure in the package takes.
- */
-export function badArgLines(bad: string): string[] {
-  return [bad, '', 'next: npx @mcptoolshop/ghost-on-the-menu --help'];
-}
+export { badArgLines };
 
 /** Read the arguments. Pure, so the table of cases is a test. */
 export function parseArgs(argv: readonly string[]): Args {
@@ -226,23 +219,7 @@ function bundledTapes(): number | null {
   return bundledTapesIn(TAPES_DIR);
 }
 
-export { bugsIn };
-
-/**
- * What to say when a piece of the package is not in the package.
- */
-export function missingLines(what: string, expected: string, bugs: string | null): string[] {
-  return [
-    what,
-    `- expected: ${expected}`,
-    '',
-    'next: npx --yes @mcptoolshop/ghost-on-the-menu@latest, or clear the npx',
-    '      cache (npx clear-npx-cache)',
-    ...(bugs ? [`      if it happens again: ${bugs}`] : []),
-  ];
-}
-
-export { movedPortLine };
+export { bugsIn, missingLines, movedPortLine };
 
 /** The published version, for `--version` and the MCP handshake. */
 export function version(): string {
@@ -304,10 +281,12 @@ function runMcp(argv: readonly string[]): void {
 }
 
 /** Verify the MCP server lists the expected tools and exit. */
-async function runCheck(): Promise<void> {
+async function runCheck(argv: readonly string[]): Promise<void> {
   await runMcpCheck({
     mcpServer: MCP_SERVER,
     tools: TOOL_NAMES,
+    argv,
+    nextHint: 'npx --yes @mcptoolshop/ghost-on-the-menu@latest',
     missing: missingLines(
       'cabinet server missing from this package',
       'dist/cabinet-stdio.js',
@@ -388,7 +367,7 @@ export async function main(argv: readonly string[]): Promise<void> {
     return;
   }
   if (args.mode === 'check') {
-    await runCheck();
+    await runCheck(argv);
     return;
   }
   await runPlay(args);
