@@ -547,7 +547,7 @@ export function gateCode(candidate: unknown, ctx: CodeGateCtx): CodeGateResult {
   // into an app for lost socks: the defect the corpus closed, on the path
   // nobody proofreads. A seat writes for the level in hand, so the answer
   // here is to refuse rather than to bind.
-  if (askIsBound(askText)) return refuse('bad-ask', 'story noun');
+  if (askIsBound(askText, seat.product)) return refuse('bad-ask', 'story noun');
   // `lineFault` refuses a non-ASCII line too, since sub-slice B part two;
   // these run first only so the reason is the specific one rather than
   // whichever word rule the line also happens to break.

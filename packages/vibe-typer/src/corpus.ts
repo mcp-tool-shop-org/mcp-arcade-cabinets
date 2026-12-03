@@ -84,11 +84,23 @@ export const STORY_NOUNS: readonly string[] = [
   'newsletter',
 ];
 
-const STORY_NOUN = new RegExp(`\\b(${STORY_NOUNS.join('|')})(?:s|es)?\\b`, 'i');
+const STORY_NOUN = new RegExp(`\\b(${STORY_NOUNS.join('|')})(?:s|es)?\\b`, 'gi');
 
-/** True when an ask leans on a story level's premise and must name its level. */
-export function askIsBound(ask: string): boolean {
-  return STORY_NOUN.test(ask);
+/**
+ * True when an ask leans on a story level's premise without matching `product`.
+ * Static corpus loading passes no `product`, so every story noun requires `for`;
+ * a live seated request whose own `product` already names that noun (e.g.
+ * `a diary for houseplants` asking about `plants`) is true to its own premise.
+ */
+export function askIsBound(ask: string, product?: string): boolean {
+  const prod = product?.toLowerCase() ?? '';
+  for (const m of ask.matchAll(STORY_NOUN)) {
+    const stem = (m[1] ?? '').toLowerCase();
+    if (stem !== '' && (prod === '' || !prod.includes(stem))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function loadStack(raw: unknown, stack: Stack, seenIds: Set<string> = new Set()): Snippet[] {

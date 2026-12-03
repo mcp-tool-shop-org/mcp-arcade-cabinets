@@ -319,7 +319,7 @@ describe('caption paint', () => {
       const ctx1 = recordingCtx();
       renderRound(ctx0, bare);
       renderRound(ctx1, withDrop);
-      return ctx1.calls.slice(ctx0.calls.length).map(stripColor);
+      return ctx1.calls.filter((c) => !ctx0.calls.includes(c)).map(stripColor);
     };
     const signatures = (['lamp', 'spread', 'rapid', 'pierce'] as const).map((k) =>
       marks(k).join('|'),

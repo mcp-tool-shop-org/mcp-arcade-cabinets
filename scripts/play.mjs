@@ -49,20 +49,20 @@ const SCREEN_FORBIDDEN =
 
 function requireBot(name) {
   if (name === undefined) return;
-  if (!BOTS.includes(name)) die(`unknown bot ${name}; use idle, sweeper or reader\n${USAGE}`);
+  if (!BOTS.includes(name)) die(`unknown bot ${name}; use idle, sweeper or reader`);
 }
 
 function requireTier(raw) {
   if (raw === undefined) return undefined;
   const n = Number(raw);
-  if (!Number.isInteger(n) || n < 0 || n > 3) die(`tier must be 0..3 (got ${raw})\n${USAGE}`);
+  if (!Number.isInteger(n) || n < 0 || n > 3) die(`tier must be 0..3 (got ${raw})`);
   return n;
 }
 
 function requireClimb(raw) {
   if (raw === undefined) return undefined;
   const n = Number(raw);
-  if (!Number.isInteger(n) || n < 0 || n > 1) die(`climb must be 0 or 1 (got ${raw})\n${USAGE}`);
+  if (!Number.isInteger(n) || n < 0 || n > 1) die(`climb must be 0 or 1 (got ${raw})`);
   return n;
 }
 
