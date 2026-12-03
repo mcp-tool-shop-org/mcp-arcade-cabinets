@@ -188,6 +188,7 @@ export type { CreateRunOpts } from './sim';
 // beside the code itself.
 export {
   corpusDigestOf,
+  explainRunCode,
   mintRunCode,
   parseRunCode,
   RUN_CODE_VERSION,
@@ -195,7 +196,7 @@ export {
   weakFromDigest,
   WEAK_CLEAN,
 } from './runcode';
-export type { RunCode } from './runcode';
+export type { RunCode, RunCodeFailureReason, RunCodeResult } from './runcode';
 
 export { hashString, mixSeed, seededRandom, shuffleOrder, weightedPick } from './seed';
 

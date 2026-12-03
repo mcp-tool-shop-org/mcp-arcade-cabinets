@@ -36,12 +36,18 @@ import type { Band, Stack, Tier } from './types';
 
 /**
  * The code's own version. `mintRunCode` always writes v2 (17 chars, carrying
- * `levelIndex`). `parseRunCode` still accepts 16-char v1 codes for backward
- * compatibility, leaving `levelIndex` undefined so `createRun` skips the
- * listed-level match check; any other version parses as null rather than as
- * a run.
+ * `levelIndex`). `explainRunCode` (and `parseRunCode`) still accepts 16-char
+ * v1 codes for backward compatibility, leaving `levelIndex` undefined so
+ * `createRun` skips the listed-level match check; any other version parses as
+ * `unsupported-version` in `explainRunCode` and `null` in `parseRunCode`.
  */
 export const RUN_CODE_VERSION = 2;
+
+export type RunCodeFailureReason =
+  'empty' | 'length' | 'bad-char' | 'checksum' | 'unsupported-version' | 'bad-stack';
+
+export type RunCodeResult =
+  { ok: true; code: RunCode } | { ok: false; reason: RunCodeFailureReason; detail: string };
 
 /**
  * Crockford's base32: no I, no L, no O, no U, so nothing in a code can be
@@ -228,31 +234,65 @@ export function mintRunCode(input: RunCode): string {
 }
 
 /**
- * What a player typed, as a run — or null, which is the menu box's answer
- * and not a halt. Case, spacing, the hyphens and the four characters the
- * alphabet leaves out are all forgiven; a wrong character is not, because
- * the check at the end of the code is what tells a typo from a run.
+ * Explain and decode what a player typed as a run code.
+ *
+ * Returns a structured result (`{ ok: true, code }` or `{ ok: false, reason,
+ * detail }`) whose `detail` uses plain American English with no digits so UI
+ * surfaces on the game field can show why a code was refused. Case, spaces,
+ * hyphens, and the four omitted lookalike letters (`I`, `L`, `O`, `U`) are
+ * forgiven; wrong characters, wrong length, checksum mismatches, unsupported
+ * versions, and unknown stacks report distinct failure reasons.
  */
-export function parseRunCode(text: string): RunCode | null {
-  if (typeof text !== 'string') return null;
+export function explainRunCode(text: string): RunCodeResult {
+  if (typeof text !== 'string') {
+    return { ok: false, reason: 'empty', detail: 'no run code was entered' };
+  }
   const raw = text
     .toUpperCase()
     .replace(/[\s-]+/g, '')
     .split('')
     .map((ch) => LOOKALIKE[ch] ?? ch)
     .join('');
-  if (raw.length !== CODE_CHARS && raw.length !== CODE_CHARS_V1) return null;
-  const isV1 = raw.length === CODE_CHARS_V1;
+  if (raw.length === 0) {
+    return { ok: false, reason: 'empty', detail: 'no run code was entered' };
+  }
   let bits = 0n;
   for (const ch of raw) {
     const at = ALPHABET.indexOf(ch);
-    if (at < 0) return null;
+    if (at < 0) {
+      return {
+        ok: false,
+        reason: 'bad-char',
+        detail: 'that code carries a character that does not belong in a run code',
+      };
+    }
     bits = (bits << 5n) | BigInt(at);
   }
+  if (raw.length < CODE_CHARS_V1) {
+    return {
+      ok: false,
+      reason: 'length',
+      detail: 'that run code is too short; expected seventeen characters',
+    };
+  }
+  if (raw.length > CODE_CHARS) {
+    return {
+      ok: false,
+      reason: 'length',
+      detail: 'that run code is too long; expected seventeen characters',
+    };
+  }
+  const isV1 = raw.length === CODE_CHARS_V1;
   const b = isV1 ? BITS_V1 : BITS_V2;
   const check = Number(bits & BigInt(mask(b.check)));
   const body = bits >> BigInt(b.check);
-  if (checksum(body) !== check) return null;
+  if (checksum(body) !== check) {
+    return {
+      ok: false,
+      reason: 'checksum',
+      detail: 'the check character does not match; check for a typo',
+    };
+  }
   let rest = body;
   const take = (width: number): number => {
     const value = Number(rest & BigInt(mask(width)));
@@ -271,11 +311,34 @@ export function parseRunCode(text: string): RunCode | null {
   const tier = take(b.tier);
   const endless = take(b.endless) === 1;
   const version = take(b.version);
-  if (version !== (isV1 ? 1 : RUN_CODE_VERSION)) return null;
-  if (stack > STACKS.length) return null;
-  const out: RunCode = { seed: seed >>> 0, tier: tier as Tier, endless, weak, corpus };
-  if (stack > 0) out.stack = STACKS[stack - 1]!;
-  if (startBand > 0) out.startBand = startBand as Band;
-  if (!isV1 && levelIndex !== undefined && !endless) out.levelIndex = levelIndex;
-  return out;
+  if (version !== (isV1 ? 1 : RUN_CODE_VERSION)) {
+    return {
+      ok: false,
+      reason: 'unsupported-version',
+      detail: 'this cabinet cannot read a run code from another version',
+    };
+  }
+  if (stack > STACKS.length) {
+    return {
+      ok: false,
+      reason: 'bad-stack',
+      detail: 'the run code names a language stack this cabinet does not know',
+    };
+  }
+  const code: RunCode = { seed: seed >>> 0, tier: tier as Tier, endless, weak, corpus };
+  if (stack > 0) code.stack = STACKS[stack - 1]!;
+  if (startBand > 0) code.startBand = startBand as Band;
+  if (!isV1 && levelIndex !== undefined && !endless) code.levelIndex = levelIndex;
+  return { ok: true, code };
+}
+
+/**
+ * What a player typed, as a run — or null, which is the menu box's answer
+ * and not a halt. Case, spacing, the hyphens and the four characters the
+ * alphabet leaves out are all forgiven; a wrong character is not, because
+ * the check at the end of the code is what tells a typo from a run.
+ */
+export function parseRunCode(text: string): RunCode | null {
+  const res = explainRunCode(text);
+  return res.ok ? res.code : null;
 }
