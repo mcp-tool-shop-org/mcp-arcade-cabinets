@@ -4,15 +4,15 @@
 **Picked:** 2026-09-27  
 **Rule:** no new game grammar, no new packages unless factoring removes one.
 
-## The five
+## The five (all shipped)
 
-| Id         | Proposal                                            | Why this slice                                                                                                                           | Effort |
-| ---------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| F-4759c927 | Hash routes and back button                         | A reload loses the player's place; browser navigation is expected behavior, not new grammar.                                             | small  |
-| F-1ddadc07 | Page icon, theme color, card and manifest           | PWA basics: homescreen icon, dark/light theme color, social card. Highest perceived-polish per line.                                     | small  |
-| F-cff99996 | Headless check mode for both launchers              | CI can verify `--mcp` health and tool lists without a browser; removes manual smoke-test burden.                                         | medium |
-| F-14547f9e | Status route so the page can say why a seat is dark | Player-facing debuggability: "Ollama not running" beats a dark seat.                                                                     | small  |
-| F-4e691438 | Launcher CLIs factored into one core                | Ghost and Vibe launchers duplicate ~80% of seat/proxy/stdio logic. One core package cuts bug surface and makes the next cabinet cheaper. | medium |
+| Id         | Proposal                                            | Status on `main`                                                                                                                           | Effort |
+| ---------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------ |
+| F-4759c927 | Hash routes and back button                         | Shipped (`apps/cabinets/src/main.ts` — `#ghost`, `#vibe`, `#compact` hash routing and `hashchange` teardown).                              | small  |
+| F-1ddadc07 | Page icon, theme color, card and manifest           | Shipped (`apps/cabinets/index.html`, `public/favicon.svg`, `public/card.svg`, `public/manifest.json`).                                     | small  |
+| F-cff99996 | Headless check mode for both launchers              | Shipped (`packages/launcher/src/core.ts` `runMcpCheck`; `--check` on both `@mcptoolshop/ghost-on-the-menu` and `@mcptoolshop/vibe-typer`). | medium |
+| F-14547f9e | Status route so the page can say why a seat is dark | Shipped (`packages/launcher/src/allow.ts` `STATUS_PATH` + `serve.ts` `/status` health probe consumed by `apps/cabinets`).                  | small  |
+| F-4e691438 | Launcher CLIs factored into one core                | Shipped (`packages/launcher/src/core.ts` shared across `packages/launcher/src/cli.ts` and `packages/launcher-vibe-typer/src/cli.ts`).      | medium |
 
 ## Dependency major bump pass (scheduled)
 

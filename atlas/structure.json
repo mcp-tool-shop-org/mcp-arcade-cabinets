@@ -3038,7 +3038,7 @@
       "externals": 0,
       "files": [
         {
-          "hash": "9ec548fd0a996199d3741c1505af1e423a399d40850c832865713380ece1d7f4",
+          "hash": "95ea52538454ebb3dae3d6e7a1990d6eb280bebb129366a06789e4b87d81d720",
           "path": "apps/cabinets/index.html"
         },
         {
@@ -3046,7 +3046,7 @@
           "path": "apps/cabinets/package.json"
         },
         {
-          "hash": "6d0890d8d217ed0c7de4d281196c62065f6a0a87c08065f80cc23951e619dc10",
+          "hash": "af12764f7add8f4dad69f24ef18f3cea164a23ef9803fb95e1e7a6d07a60e177",
           "path": "apps/cabinets/public/card.svg"
         },
         {
@@ -3214,7 +3214,7 @@
           "path": "apps/cabinets/public/keys/topre/key_08.wav"
         },
         {
-          "hash": "36205d70d5500310b67512572ca94c59619b43541ea395e14128fc74068b0db0",
+          "hash": "d953c1dbc2f993f519494b6a1c4f25790f4aebb9318b7f0212e3e6bc8cc66993",
           "path": "apps/cabinets/public/manifest.json"
         },
         {
@@ -3947,20 +3947,20 @@
             {
               "in": "safeMatchMedia",
               "kind": "catch",
-              "line": 541
+              "line": 544
             },
             {
               "in": "pressBit",
               "kind": "catch",
-              "line": 761
+              "line": 764
             },
             {
               "in": "populateEndCard",
               "kind": "catch",
-              "line": 1181
+              "line": 1197
             }
           ],
-          "hash": "71e57f13921b6bf5d47dcbec26a8da61f085d8afb3572ca37339c5f609cc5126",
+          "hash": "1d124427ebed915f4c33b5132567db19c4ead10f318638a0d4256a1dada3c57d",
           "importNames": [
             {
               "form": "import",
@@ -4208,7 +4208,7 @@
               "line": 1849
             }
           ],
-          "hash": "11f916b9d550430b667baea9b52108ff0e3ca273dcbe3064e14035228afc3ecf",
+          "hash": "fc75d18aace4300b869c107ec4c502eddd8a5aa80b1ab03267305458a6b34101",
           "importNames": [
             {
               "form": "import",
@@ -4466,7 +4466,7 @@
               "line": 575
             }
           ],
-          "hash": "7d0d2e63cb3dea6f33088eded26951e37716ade9c9e7aaafe5f3481ab260dcf0",
+          "hash": "82607730f63c26d5ca7bc751c43b9860bfb6c7dd8976a1fd50b0597f386243c0",
           "importNames": [
             {
               "form": "import",
@@ -4647,7 +4647,7 @@
               "line": 20
             }
           ],
-          "hash": "aa3552115d171a3d0fec8b8c6a7769dc8dfcee7e640e2234102598fe8f3a445e",
+          "hash": "a7f6efb651e6233bc54937cefc030da12b252210327fa65f6e59d85866f96330",
           "path": "apps/cabinets/src/pointer.ts"
         },
         {
@@ -4967,40 +4967,40 @@
             {
               "in": "wakeAudio",
               "kind": "catch",
-              "line": 1322
+              "line": 1323
             },
             {
               "in": "ensureAudio",
               "kind": "catch",
-              "line": 1353
+              "line": 1354
             },
             {
               "in": "ensureAudio",
               "kind": "catch",
-              "line": 1359
+              "line": 1360
             },
             {
               "in": "stopTake",
               "kind": "catch",
-              "line": 1427
+              "line": 1428
             },
             {
               "in": "askSeat",
               "kind": "catch",
-              "line": 2242
-            },
-            {
-              "in": "askSeat",
-              "kind": "throw",
               "line": 2243
             },
             {
               "in": "askSeat",
               "kind": "throw",
-              "line": 2246
+              "line": 2244
+            },
+            {
+              "in": "askSeat",
+              "kind": "throw",
+              "line": 2247
             }
           ],
-          "hash": "8500b1182e3171159853e938ef6c544d3bc0d5d79e9b50de1f0bd76da75aa9a6",
+          "hash": "cd47ba82637027693fa52f1d48a4ae671ed9cbd788057a3ce5ae629a2c0add7d",
           "importNames": [
             {
               "form": "import",
@@ -5446,7 +5446,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "0a8a23ffc1ec90fc91e73e01f2fc7b3b498b68375d95ee4f347a05ce4b934d4c",
+          "hash": "df9fabd6650036b137b84724da2301f11d91669b6161486dbc3a20ae4fccd1aa",
           "importNames": [
             {
               "form": "import",
@@ -5728,7 +5728,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "83e0b2e07da307732fcc4b20249c87cc93988f42bf17722978c9486a77996ab7",
+          "hash": "d01ace2c44ddad5a4cac5afbf06ebe74dba7b563c57b63fbc739ebf4c8cdff79",
           "importNames": [
             {
               "form": "import",
@@ -6072,7 +6072,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "5e3f5fe57e0f2c6986c1355584b591f074353bebb3a0beab65ae9b54469311e7",
+          "hash": "7a288a5a543a31a7e946094244950ad2a57da50dda012488405367b5d911a3bf",
           "importNames": [
             {
               "form": "import",
@@ -6381,7 +6381,11 @@
       "externals": 0,
       "files": [
         {
-          "hash": "13556c5ad37198bb968966f7257c504244f12576b26c4d31c40da460973f5edb",
+          "hash": "2a2b0287afcc7e1419171fecaec805b98d7d55f26849b73220cb0e1a216cc8b6",
+          "path": "packages/compact/README.md"
+        },
+        {
+          "hash": "fed02451dd39714930f38ac7c528af59b213ebc0fe36a41d503b4cac0d8d7430",
           "path": "packages/compact/package.json"
         },
         {
@@ -6412,10 +6416,10 @@
           "failurePaths": [
             {
               "kind": "catch",
-              "line": 171
+              "line": 172
             }
           ],
-          "hash": "33bbbbe310aaffee41849c16f2150738d44422f24a0d3b789f311d99343904bf",
+          "hash": "a9ca41d99352282337788d11723c1153eb529a9f0187564bdda6267185da147f",
           "importNames": [
             {
               "form": "import",
@@ -6450,7 +6454,7 @@
               "line": 945
             }
           ],
-          "hash": "073fd7e5d54f01e0c87067acc789885344d9068af0e7dd7a9b356aabfcb9d3c6",
+          "hash": "ed0f32e67c12ac4e64b92456c3bd34ea4e530866cdb5d0817f36b4a6c08b477d",
           "importsFiles": [
             "packages/compact/src/patterns.ts",
             "packages/compact/src/sim/compaction.ts",
@@ -6529,7 +6533,7 @@
             "play",
             "renderDiegeticScreen"
           ],
-          "hash": "7f8b13c520c8d2faece70de887622395ad02ed5501e1a3b84983e0d9f7a26c6c",
+          "hash": "c21e6d029ef089f6364bfc1b1994bfcd25ccb82d58d66ad7d923ae7ca659bec6",
           "importsFiles": [
             "packages/compact/src/bots.ts",
             "packages/compact/src/patterns.ts",
@@ -6701,7 +6705,7 @@
               "line": 280
             }
           ],
-          "hash": "9dcc991f3cb4fcc3ab29ac1ec76ffaa6f8b6f0eedbf4ae346aebf0c275f3389f",
+          "hash": "5a62e6861795b48db742a383ade89bfe43d22d4cdfb8a0e4d71060979f972aca",
           "importsFiles": [
             "packages/compact/src/patterns.ts",
             "packages/compact/src/sim/code.ts",
@@ -6888,7 +6892,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "f358f1a31935d292eb44fd7c728bb41f7f4869c5a004da99a6a87860d7755f85",
+          "hash": "599e7177b82b8ff4c41a78783a6606e7219c30d3c0c3146d9828ec6388c28eb6",
           "importNames": [
             {
               "form": "import",
@@ -7712,7 +7716,7 @@
           "path": "docs/compact.dispatch.md"
         },
         {
-          "hash": "460340a55b5f04ef16feeef66abbb4ca2ad83b521a513ddc899cdf2e1d7ac58b",
+          "hash": "c969c8a69c7273211e94af904196d95d29e640ccbb0b4f9986bcc5c799a37ef9",
           "path": "docs/deferred-next.md"
         },
         {
@@ -8140,7 +8144,7 @@
           "path": "packages/ghost-on-the-menu/NOTES.md"
         },
         {
-          "hash": "dae56d1484546c1de76a5349dab04d85f263980ad56f888481938cd1ac3d38fd",
+          "hash": "6acaf8268d13e518c85abf5ab7c04b59c678cbdef2fb74c16556a46e3600e54b",
           "path": "packages/ghost-on-the-menu/README.md"
         },
         {
@@ -9155,7 +9159,7 @@
             "makeTextCtx",
             "renderRound"
           ],
-          "hash": "7ed516dd89832d54ea16150d9786cd9ae0f2148267748206985a286e81dbc5c8",
+          "hash": "7ab701eeec815dfe086731614601602bcda84f550e67a16aa2e2ccd5a4f42e4d",
           "importsFiles": [
             "packages/ghost-on-the-menu/src/types.ts"
           ],
@@ -9867,7 +9871,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "5dbe8d0f0dbab361570e6e0e26c5d798237b6c842b87d73ad64a11770ee82e73",
+          "hash": "c587335a456fb0fea8e631892fe18c8d3c5c1352d22c3007d92f0f42300711b2",
           "importNames": [
             {
               "form": "import",
@@ -10107,7 +10111,7 @@
           "path": "packages/launcher/LICENSE"
         },
         {
-          "hash": "fb917c4e8b8d6a419dadbeea71d34cd9266711e11dba9ca9787ef741ab5108f1",
+          "hash": "3709459727ef92d318504728af222184a8824aadafeb68e917885c614e82e4cb",
           "path": "packages/launcher/README.md"
         },
         {
@@ -11308,11 +11312,11 @@
           "path": "packages/launcher-vibe-typer/LICENSE"
         },
         {
-          "hash": "d930cb4b4412a560f0d9bae9277195b3f5a25ec8cc6507dda6a0dd28c7abffc4",
+          "hash": "7192ce01a5cfa707d6be3cd7760a3e68f80bdafc8b033361cb8a9c6b531f11a9",
           "path": "packages/launcher-vibe-typer/README.md"
         },
         {
-          "hash": "179f402f463af7cdc5436959e4fb563fc3300a6682ca405c95b057541b30c838",
+          "hash": "cddf0c7eb0ac41964e4ca0b7c0ba171a543851486c3c283f73cadde0692e5756",
           "path": "packages/launcher-vibe-typer/package.json"
         },
         {
@@ -11940,11 +11944,11 @@
           "path": ".prettierrc"
         },
         {
-          "hash": "36af72ce6629319246377b96ff0c30819137c07bb1a66112b8933196935f0fa1",
+          "hash": "3e94beddda86021ace9861839c798d62ed97a0c418fc9a560c2a5fb6fd27e704",
           "path": "CHANGELOG.md"
         },
         {
-          "hash": "1459380a573684eb048226c525fe98a33c1d49bc7bf067f39b0f9e7cbfc15eff",
+          "hash": "b4ead6a395f61d8988a662fcd9e5999f40f4f53afb72f53ed567904d6b2370c1",
           "path": "CLAUDE.md"
         },
         {
@@ -11952,7 +11956,7 @@
           "path": "Dockerfile"
         },
         {
-          "hash": "fb93a1775cedee6d3a43ef0ef92d9d0ab8322b7cd72aac9d4e79f1662d88e229",
+          "hash": "18cd4594e28076984e28ede27cfcc9825fc3552b8c4cb51fe7cbaf48b04a752e",
           "path": "HANDOFF.md"
         },
         {
@@ -11980,7 +11984,7 @@
           "path": "README.ja.md"
         },
         {
-          "hash": "6f95fa5b7f35d3de2927055f47d1da0edb3deba080865c1ac1cddbfcc6c59276",
+          "hash": "9116d46d4ac91476d6e05521a30cfd8598a4e4533c81748c35601fd9ae73a390",
           "path": "README.md"
         },
         {
@@ -11996,7 +12000,7 @@
           "path": "SECURITY.md"
         },
         {
-          "hash": "7504d31de9ba865ce2d0b39a536572d526f0dddaace368920bee21185f4a1617",
+          "hash": "fb6fbef1ae7bf1a061632200c196a175f0bc81b9ab4602d33a98c5801d64ce37",
           "path": "SHIP_GATE.md"
         },
         {
@@ -13090,46 +13094,48 @@
         {
           "exports": [
             "endLabel",
+            "formatFixtureTable",
+            "formatSummaryTable",
             "parseTapeFile"
           ],
           "failurePaths": [
             {
               "in": "parseTapeFile",
               "kind": "catch",
-              "line": 27
+              "line": 67
             },
             {
               "in": "parseTapeFile",
               "kind": "throw",
-              "line": 28
+              "line": 68
             },
             {
               "in": "parseTapeFile",
               "kind": "catch",
-              "line": 32
+              "line": 72
             },
             {
               "in": "parseTapeFile",
               "kind": "throw",
-              "line": 33
+              "line": 73
             },
             {
               "in": "main",
               "kind": "catch",
-              "line": 80
+              "line": 120
             },
             {
               "in": "main",
               "kind": "catch",
-              "line": 93
+              "line": 133
             },
             {
               "in": "main",
               "kind": "catch",
-              "line": 100
+              "line": 140
             }
           ],
-          "hash": "e524e8d16fd1f3cc432302c2e122fe9f8d4b708645a93118d79b2fac9294cef9",
+          "hash": "b69ca9d8b39df332e072ade198559cd698d736fc223b42d2ada5d7ad2ef2fa88",
           "importOrder": [
             "scripts/lib/cli.mjs",
             "scripts/lib/bundle.mjs"
@@ -13182,7 +13188,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "48f3205281b7666131d5e4e4b93e967975bfc2795915388f9d6fa104da0c2ef2",
+          "hash": "df9bf9c9914dd0a672d2f8c486955ca86d963d42c45d7b7a32d253c85073fead",
           "importNames": [
             {
               "form": "import",
@@ -13211,6 +13217,7 @@
             "scripts/lib/bundle.mjs",
             "scripts/play.mjs",
             "scripts/sit.mjs",
+            "scripts/sweep.mjs",
             "scripts/transcript.mjs",
             "scripts/voice.mjs"
           ],
@@ -13468,7 +13475,7 @@
       "externals": 0,
       "files": [
         {
-          "hash": "6a8624aa112fb1b28cd17751a2c3aaf051b57625b16c74b904e408c32480c5e5",
+          "hash": "1f960d4d933be0b09c0f2cb4fbc59ded3e40a648aee5145cf7dad0dcbad8aa05",
           "importNames": [
             {
               "form": "import",
@@ -13532,8 +13539,12 @@
           "path": "site/package.json"
         },
         {
-          "hash": "db3c76ae1d22efa9f6c9a1cf3d8b1f45a5e94210d34e4b518006018e7d3d097d",
+          "hash": "23cf2a5cf7b3d014140b61be03e9485c6bf19dbec177885007d0b197d534bf33",
           "path": "site/public/favicon.svg"
+        },
+        {
+          "hash": "6ff9ff6ef227a19584c71ea18efe497b00179d8ebfbe77e6452124b98003d241",
+          "path": "site/public/og-card.svg"
         },
         {
           "constantOnly": true,
@@ -13583,11 +13594,11 @@
           "path": "site/src/content/docs/404.md"
         },
         {
-          "hash": "228d682718b5cbe652fef3ffc0ffebd488e4e8cccf01d5d66562cb38534f5cff",
+          "hash": "334278d7d2cc470342bcbe1d7d37072867378ff69f4141002cc70cce4159a6ce",
           "path": "site/src/content/docs/handbook/architecture.md"
         },
         {
-          "hash": "ac9c9e03b95e924253f91ebaadd06e6aeee95361fa895d0f21139b900aa3071d",
+          "hash": "99171365fbbe849bc9614f0941cc76e1421c19c7909c187d7990b12a1cecdcfa",
           "path": "site/src/content/docs/handbook/cabinet-server.md"
         },
         {
@@ -13599,7 +13610,7 @@
           "path": "site/src/content/docs/handbook/getting-started.md"
         },
         {
-          "hash": "7a337215009d2708416d279ef7fc80ff2b422e5da722fabfbd22daa870c90879",
+          "hash": "3969c5d2c28bde6085a247e4fa45e49b0d08960fad440b918dc05291d368f3f5",
           "path": "site/src/content/docs/handbook/index.md"
         },
         {
@@ -13611,15 +13622,15 @@
           "path": "site/src/content/docs/handbook/reading-a-round.md"
         },
         {
-          "hash": "03f043758892029ea511d43e167f11fb3dc5d7168d7a2e3da49997840cbd4074",
+          "hash": "6d88469edf6f9a3cd9adcde7d52b6f2479d4fe1fdfd7f6fcb67de003f0a72602",
           "path": "site/src/content/docs/handbook/reference.md"
         },
         {
-          "hash": "4ebce87ead320b0a3751d10186f7f1fca83319981e32d683df5af9b6aa963829",
+          "hash": "f8fddf516325f1ea39f2be4639ffde4240e8298c04bcd27c51ca1f5f07588ea7",
           "path": "site/src/content/docs/handbook/security.md"
         },
         {
-          "hash": "f092683caa1917c82b9fb0bde815cafb97519f7aea4c959ef4b5a8c470bdd36c",
+          "hash": "95808e7dcdf08ab485d3139fb66625305a9d8fa4a3c196b3925cc3aaffa9fdb0",
           "path": "site/src/content/docs/handbook/vibe-typer.md"
         },
         {
@@ -13731,7 +13742,7 @@
           "path": "site/src/pages/index.astro"
         },
         {
-          "hash": "00ce68ff7bf8fad119caac58d77623cb74cded41657db785983da266761a124d",
+          "hash": "c9d114b07a8024c8d0cf043e2aac6434d77d5f64f1637084af08df02a4d6c741",
           "importNames": [
             {
               "form": "import",
@@ -14262,7 +14273,7 @@
       "externals": 0,
       "files": [
         {
-          "hash": "2f3109b99cd66170d9396123f7ca7742d96fb4d5696ac0881cef1359a2207044",
+          "hash": "8fc7e8aac2b1c5e6a6b2a7507527ae4ea56f66335ceb7f691857bcb1f8b3c1d1",
           "path": "packages/vibe-typer/README.md"
         },
         {
@@ -15002,10 +15013,10 @@
             {
               "in": "gateCode",
               "kind": "throw",
-              "line": 463
+              "line": 465
             }
           ],
-          "hash": "75b70dd8a75f2e5b1d62c899802fd072fca0e33199c9968468453d60a25af7f0",
+          "hash": "2c33f7361aa6b77c4304c2648588e9bb9c751f256638e201de8b8178cf46aa4b",
           "importsFiles": [
             "packages/vibe-typer/src/corpus.ts",
             "packages/vibe-typer/src/difficulty.ts",
@@ -15053,7 +15064,7 @@
               "line": 51
             }
           ],
-          "hash": "5705b4928a623dd1cfa24c5055a07be31a010ccf2b999c7a61d1d4e80f964105",
+          "hash": "c34aca744fa674c6b2da896c34e959430901b9f34081fcdfefc00d2e17e6a005",
           "importOrder": [
             "packages/vibe-typer/src/types.ts",
             "packages/vibe-typer/src/patterns.ts",
@@ -15260,7 +15271,7 @@
               "line": 385
             }
           ],
-          "hash": "f082f3c1d2809c0dd38b686ac4422a7731043e98b862cf0e5a2f96b9f38552f0",
+          "hash": "b43c6dd94dba32e9bcfd68ed8d25339354fe97809f22ae4a661d9540c9daca3e",
           "importNames": [
             {
               "form": "import",
@@ -15588,7 +15599,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "c5518017290d22132020da38663348b4225e3611527ad4b204abc64c52b3b60d",
+          "hash": "f1c42976ce62d3bb980b969a9296a5f2bd54dc959aa06234c5e78a00f08c116a",
           "importNames": [
             {
               "form": "import",
@@ -15671,7 +15682,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "ae9374ed59aa0389ca8851a643b784bc9bee16100451c0d02e8e5007b0836a73",
+          "hash": "5da0c992b028b4a5f37d98efba1a9616b93b8c7ba2a0c7def0019ce0d1145cb0",
           "importNames": [
             {
               "form": "import",
@@ -15992,7 +16003,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "43e321939c2c0bb0e90c96bcd716f8c4f6c5212fd7ff344e91381590b5a2b6e4",
+          "hash": "f66ef043761ecf720807cd6be34e2a5f2108d9b61ba0754ecfdf74939569d286",
           "importNames": [
             {
               "form": "import",
@@ -16282,7 +16293,11 @@
       "externals": 0,
       "files": [
         {
-          "hash": "d7b1c4de892ca40535fd74bc90e62eba30b32c55e3a03a135a792388d2295d5d",
+          "hash": "644fa4bbb5b004dba6c42b27d69833ef87ce48540a51b2b53c3188f7627a8cdf",
+          "path": "voice/README.md"
+        },
+        {
+          "hash": "196ba3973943c97bebe2f3c042e526bf8d344cef90d6cd3ccd48a6b0c658c8be",
           "path": "voice/compose.host.yaml"
         },
         {
@@ -19214,8 +19229,8 @@
   ],
   "engine": "1.27.0",
   "generatedFrom": {
-    "commit": "226916342cf60a00a67842f3bf401d9257891086",
-    "tracked": 798
+    "commit": "ae35d0ccea7ac0e57694f3747298848ea09928c0",
+    "tracked": 801
   },
   "landings": [
     {
