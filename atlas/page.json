@@ -98,82 +98,26 @@
   ],
   "changes": {
     "fileCounts": {
-      "added": 3,
+      "added": 0,
       "assigned": 0,
-      "changed": 106,
+      "changed": 1,
       "moved": 0,
-      "parts": 13,
+      "parts": 1,
       "removed": 0,
       "unassigned": 0
     },
     "items": [
       {
-        "kind": "door",
-        "sentence": "CI now also checks packages/cabinet-server/personas.json, packages/cabinet-server/src/, packages/cabinet-server/tools.json and 10 more.",
-        "subjects": [
-          ".github/workflows/ci.yml",
-          "packages/cabinet-server/personas.json",
-          "packages/cabinet-server/src/",
-          "packages/cabinet-server/tools.json",
-          "packages/cabinet-server/tools.vibe.json",
-          "packages/cabinet-server/tsconfig.json",
-          "packages/ghost-on-the-menu/patterns/",
-          "packages/ghost-on-the-menu/src/",
-          "packages/ghost-on-the-menu/tsconfig.json",
-          "packages/tape-core/src/",
-          "packages/tape-core/tsconfig.json",
-          "packages/vibe-typer/patterns/",
-          "packages/vibe-typer/src/",
-          "packages/vibe-typer/tsconfig.json"
-        ]
-      },
-      {
-        "kind": "landing",
-        "sentence": "apps/cabinets/package.json is now read by apps/cabinets/test/main-routes.test.ts.",
-        "subjects": [
-          "apps/cabinets/package.json",
-          "apps/cabinets/test/main-routes.test.ts"
-        ]
-      },
-      {
-        "kind": "landing",
-        "sentence": "catalog/server.vibe.yaml is now read by packages/cabinet-server/test/surfaces.test.ts.",
-        "subjects": [
-          "catalog/server.vibe.yaml",
-          "packages/cabinet-server/test/surfaces.test.ts"
-        ]
-      },
-      {
-        "kind": "landing",
-        "sentence": "catalog/tools.json is now also read by packages/cabinet-server/test/server.test.ts.",
-        "subjects": [
-          "catalog/tools.json",
-          "packages/cabinet-server/test/server.test.ts"
-        ]
-      },
-      {
-        "kind": "landing",
-        "sentence": "And 10 more new writers and readers of places.",
-        "subjects": []
-      },
-      {
-        "kind": "sequence",
-        "sentence": "In packages/cabinet-server/src/server.ts, `startStdio` gained a step, `parseCatalogListing`, before `assertCatalogTools`.",
-        "subjects": [
-          "packages/cabinet-server/src/server.ts"
-        ]
-      },
-      {
         "kind": "counts",
-        "sentence": "3 files added and 106 changed content, across 13 parts.",
+        "sentence": "Nothing structural changed since 2026-12-03; 1 file changed content.",
         "subjects": []
       }
     ],
     "since": {
-      "commit": "f36c031eb7f0fe4e7c44b6d9c6310e823a62a095",
-      "generatedAt": "2026-12-03T19:36:23.913Z"
+      "commit": "033f5c07c6bb9c31e9c5fa6030e18d832d384074",
+      "generatedAt": "2026-12-03T20:05:48.338Z"
     },
-    "unchanged": false
+    "unchanged": true
   },
   "changesTogether": [
     {
@@ -242,7 +186,7 @@
     "Window: 180 days; a pair counts from 10 shared commits, since 47 source files reach 10 revisions; the floor falls to 3 when fewer than 20 do."
   ],
   "changesTogetherWithTests": 9,
-  "commit": "033f5c07c6bb9c31e9c5fa6030e18d832d384074",
+  "commit": "46ab44465d807f0ff5a3ab1be4b0172efd4b8950",
   "defaultBranch": "main",
   "derived": "16 parts, mostly TypeScript (184 files), JavaScript (25), Python (6), CSS (2), Astro (1) and HTML (1). Work enters through 6 doors; the busiest is CI, which reaches 12 parts. It publishes @mcptoolshop/ghost-on-the-menu (packages/launcher) and @mcptoolshop/vibe-typer (packages/launcher-vibe-typer) to npm. It deploys a site to GitHub Pages. People run ghost-on-the-menu and vibe-typer.",
   "doors": [
@@ -991,7 +935,7 @@
       ]
     }
   ],
-  "generatedAt": "2026-12-03T20:05:48.338Z",
+  "generatedAt": "2026-12-03T20:07:49.514Z",
   "limits": [
     "8 imports could not be resolved: `packages/compact/scripts/sweep-band.mjs` imports a path built at run time; `packages/launcher/scripts/build.mjs` imports a path built at run time; `packages/launcher/src/serve.ts` imports a path built at run time, twice; and 4 more.",
     "8 writes and 12 reads use paths built at run time and are not named here.",

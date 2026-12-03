@@ -1,20 +1,14 @@
 # mcp-arcade-cabinets: how it works
 
-Mapped at 2026-12-03 from commit 033f5c0 by Atlas 1.27.0.
+Mapped at 2026-12-03 from commit 46ab444 by Atlas 1.27.0.
 
 ## What this is
 
 16 parts, mostly TypeScript (184 files), JavaScript (25), Python (6), CSS (2), Astro (1) and HTML (1). Work enters through 6 doors; the busiest is CI, which reaches 12 parts. It publishes @mcptoolshop/ghost-on-the-menu (packages/launcher) and @mcptoolshop/vibe-typer (packages/launcher-vibe-typer) to npm. It deploys a site to GitHub Pages. People run ghost-on-the-menu and vibe-typer.
 
-## What changed since 2026-12-03 (f36c031)
+## What changed since 2026-12-03 (033f5c0)
 
-- CI now also checks packages/cabinet-server/personas.json, packages/cabinet-server/src/, packages/cabinet-server/tools.json and 10 more.
-- apps/cabinets/package.json is now read by apps/cabinets/test/main-routes.test.ts.
-- catalog/server.vibe.yaml is now read by packages/cabinet-server/test/surfaces.test.ts.
-- catalog/tools.json is now also read by packages/cabinet-server/test/server.test.ts.
-- And 10 more new writers and readers of places.
-- In packages/cabinet-server/src/server.ts, `startStdio` gained a step, `parseCatalogListing`, before `assertCatalogTools`.
-- 3 files added and 106 changed content, across 13 parts.
+Nothing structural changed since 2026-12-03; 1 file changed content.
 
 ## What comes in
 

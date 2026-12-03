@@ -9073,7 +9073,7 @@
             "makeTextCtx",
             "renderRound"
           ],
-          "hash": "52ff63aeb912eeb1b43c47ca4902ec09161f1f13a9caa35a7c64776a6fb2d23d",
+          "hash": "717153b36ba190d5b00530bbe18dc87859fbd5fa0be9577b9c36254c5014ab60",
           "importsFiles": [
             "packages/ghost-on-the-menu/src/types.ts"
           ],
@@ -18957,7 +18957,7 @@
   ],
   "engine": "1.27.0",
   "generatedFrom": {
-    "commit": "033f5c07c6bb9c31e9c5fa6030e18d832d384074",
+    "commit": "46ab44465d807f0ff5a3ab1be4b0172efd4b8950",
     "tracked": 797
   },
   "landings": [

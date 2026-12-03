@@ -138,7 +138,7 @@
       "confidence": "full",
       "highWater": 1,
       "name": "ghost-on-the-menu",
-      "qualifyingSourceCommits": 90,
+      "qualifyingSourceCommits": 91,
       "rebaseline": null
     },
     {
@@ -1388,8 +1388,8 @@
         "path": "apps/cabinets/vite.config.ts"
       },
       {
-        "commits": 10,
-        "lines": 483,
+        "commits": 11,
+        "lines": 537,
         "path": "atlas/README.md"
       },
       {
@@ -1398,18 +1398,18 @@
         "path": "atlas/boundaries.yaml"
       },
       {
-        "commits": 10,
-        "lines": 2412,
+        "commits": 11,
+        "lines": 2584,
         "path": "atlas/page.json"
       },
       {
-        "commits": 10,
-        "lines": 12730,
+        "commits": 11,
+        "lines": 13384,
         "path": "atlas/statistics.json"
       },
       {
-        "commits": 10,
-        "lines": 31352,
+        "commits": 11,
+        "lines": 34594,
         "path": "atlas/structure.json"
       },
       {
@@ -3328,8 +3328,8 @@
         "path": "packages/ghost-on-the-menu/src/prepass.ts"
       },
       {
-        "commits": 26,
-        "lines": 1058,
+        "commits": 27,
+        "lines": 1060,
         "path": "packages/ghost-on-the-menu/src/render.ts"
       },
       {
@@ -4463,9 +4463,9 @@
     "level": "full",
     "reason": "at least 30 qualifying commits, and at least 20 source files reach 10 revisions"
   },
-  "generatedAt": "2026-12-03T20:05:48.338Z",
+  "generatedAt": "2026-12-03T20:07:49.514Z",
   "generatedFrom": {
-    "commit": "033f5c07c6bb9c31e9c5fa6030e18d832d384074"
+    "commit": "46ab44465d807f0ff5a3ab1be4b0172efd4b8950"
   },
   "packageImports": {
     "filesWithLeftOutImports": 0,
@@ -4906,9 +4906,9 @@
     {
       "a": "packages/ghost-on-the-menu/src/render.ts",
       "b": "packages/ghost-on-the-menu/test/render.test.ts",
-      "either": 27,
+      "either": 28,
       "shared": 16,
-      "strength": 0.592593
+      "strength": 0.571429
     },
     {
       "a": "packages/ghost-on-the-menu/src/sim.ts",
@@ -4963,16 +4963,16 @@
     "floor": "strong",
     "floorHeld": false,
     "floorTrigger": null,
-    "headDate": "2026-12-03T15:05:36-05:00",
+    "headDate": "2026-12-03T15:07:39-05:00",
     "inScopeFiles": 802,
     "pinnedStart": null,
     "priorFloor": "strong",
-    "qualifyingCommits": 385,
+    "qualifyingCommits": 387,
     "qualifyingMinimum": 30,
     "revisions": 5,
     "shared": 10,
     "sharedFloorUsed": 10,
-    "since": "2026-06-06T20:05:36.000Z",
+    "since": "2026-06-06T20:07:39.000Z",
     "sourceExtensions": [
       ".js",
       ".mjs",
