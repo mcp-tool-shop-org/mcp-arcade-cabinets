@@ -597,4 +597,59 @@ describe('askOllama over a daemon', () => {
     await askOllama(view, { url: '/b', model });
     expect(think[0]).toBe(false);
   });
+
+  it('rejects non-HTTP(S) URLs, protocol-relative URLs, and embedded credentials (F-7f1f30b4)', async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+    for (const bad of [
+      'ftp://127.0.0.1:11434/api/generate',
+      'file:///etc/passwd',
+      '//evil.example/api/generate',
+      'http://user:pass@127.0.0.1:11434/api/generate',
+      'http://169.254.169.254/latest/meta-data/',
+      'not-a-url',
+    ]) {
+      resetLowThink();
+      await expect(askOllama(view, { url: bad, model: 'kimi-test:cloud' })).rejects.toThrow(
+        /url refused/,
+      );
+    }
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('cancels unconsumed response streams on 410 and oversized Content-Length (F-9d7c9010)', async () => {
+    expect(() =>
+      voicePrompt(
+        'menu',
+        Array.from({ length: 27 }, () => 'a'),
+      ),
+    ).toThrow(/26/);
+    let canceled = 0;
+    const makeStream = () =>
+      new ReadableStream<Uint8Array>({
+        cancel() {
+          canceled += 1;
+        },
+      });
+    vi.stubGlobal('fetch', () =>
+      Promise.resolve({
+        ok: false,
+        status: 410,
+        body: makeStream(),
+      } as unknown as Response),
+    );
+    await expect(askOllama(view, { url: '/x', model: 'old:cloud' })).rejects.toThrow(/retired/);
+    expect(canceled).toBe(1);
+
+    resetLowThink();
+    vi.stubGlobal('fetch', () =>
+      Promise.resolve({
+        ok: true,
+        headers: new Headers({ 'content-length': String(1024 * 1024) }),
+        body: makeStream(),
+      } as unknown as Response),
+    );
+    await expect(askOllama(view, { url: '/x', model: 'm' })).rejects.toThrow(/bad payload/);
+    expect(canceled).toBe(2);
+  });
 });

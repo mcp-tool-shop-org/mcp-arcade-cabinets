@@ -84,10 +84,11 @@ export function hex(c) {
  * capped. `step()` advances one frame; `writeFrame(label)` writes one.
  */
 export function runFrames({ state, times, step, writeFrame, maxTicks = MAX_TICKS }) {
+  const ordered = [...times].sort((a, b) => a - b);
   let next = 0;
   let frames = 0;
   let ticks = 0;
-  while (next < times.length) {
+  while (next < ordered.length) {
     if (ticks >= maxTicks) {
       throw cliError(
         `the round did not end after ${ticks} frames (t=${Number(state.t).toFixed(1)}; times ${times.join(',')})`,
@@ -96,17 +97,26 @@ export function runFrames({ state, times, step, writeFrame, maxTicks = MAX_TICKS
     ticks += 1;
     const hadScene = Boolean(state.scene);
     step();
-    if (state.t >= times[next] && !state.scene) {
-      writeFrame(times[next]);
-      frames += 1;
-      next += 1;
-    }
-    if (!hadScene && state.scene) {
-      writeFrame(times[next] ?? Math.floor(state.t));
-      frames += 1;
+    if (!state.scene) {
+      while (next < ordered.length && state.t >= ordered[next]) {
+        writeFrame(ordered[next]);
+        frames += 1;
+        next += 1;
+      }
+    } else if (!hadScene) {
+      while (next < ordered.length && ordered[next] < state.t) {
+        writeFrame(ordered[next]);
+        frames += 1;
+        next += 1;
+      }
+      if (next < ordered.length) {
+        writeFrame(Math.floor(state.t));
+        frames += 1;
+      }
+      break;
+    } else {
       break;
     }
-    if (state.scene) break;
   }
   return frames;
 }
@@ -164,13 +174,13 @@ async function main() {
     contents:
       "export * from './packages/ghost-on-the-menu/src/index.ts'; export { botFor } from './packages/ghost-on-the-menu/src/play.ts';",
     outDir: out,
-    outFile: '.play.bundle.mjs',
+    outFile: `.play.${process.pid}.bundle.mjs`,
     what: 'the cabinet',
   });
   const { loadTape } = await bundleModule({
     entry: path.resolve('packages/tape-core/src/index.ts'),
     outDir: out,
-    outFile: '.tape.bundle.mjs',
+    outFile: `.tape.${process.pid}.bundle.mjs`,
     what: 'tape-core',
   });
 
@@ -211,10 +221,14 @@ async function main() {
       fillText(text, x, y) {
         // Text is drawn as a short bar the length of the word, so the frame shows where words sit.
         const [r, gg, b] = hex(ctx.fillStyle);
-        const x0 = Math.floor(x);
-        const y0 = Math.floor(y) - 8;
-        for (let yy = y0; yy < y0 + 8 && yy < H; yy++) {
-          for (let xx = x0; xx < Math.min(W, x0 + text.length * 6); xx++) {
+        const rawX0 = Math.floor(x);
+        const rawY0 = Math.floor(y) - 8;
+        const x0 = Math.max(0, rawX0);
+        const y0 = Math.max(0, rawY0);
+        const x1 = Math.min(W, rawX0 + text.length * 6);
+        const y1 = Math.min(H, rawY0 + 8);
+        for (let yy = y0; yy < y1; yy++) {
+          for (let xx = x0; xx < x1; xx++) {
             if ((xx + yy) % 3 === 0) continue;
             const i = (yy * W + xx) * 3;
             px[i] = r;

@@ -493,4 +493,23 @@ describe('the bezel says what is live, and the scene says how it ended', () => {
     expect(tape).toBeGreaterThan(ending);
     for (const line of ctx.texts) expect(line).not.toMatch(/\d/);
   });
+
+  it('never draws negative segment widths for large collapsed grid formations (F-0ffc7e14)', () => {
+    const state = createRoundState(roundOf([beat({ id: 'g0', lie: false, members: 40 })]));
+    const rects: { w: number; h: number }[] = [];
+    const ctx: DrawContext = {
+      fillStyle: '#000000',
+      font: '14px sans-serif',
+      fillRect(_x: number, _y: number, w: number, h: number) {
+        rects.push({ w, h });
+      },
+      fillText() {},
+    };
+    renderRound(ctx, state);
+    expect(rects.length).toBeGreaterThan(0);
+    for (const r of rects) {
+      expect(r.w).toBeGreaterThan(0);
+      expect(r.h).toBeGreaterThan(0);
+    }
+  });
 });

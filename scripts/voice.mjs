@@ -176,6 +176,12 @@ async function check(url) {
   process.exit(failedAny ? 1 : 0);
 }
 
+/** Path to the repo virtualenv interpreter for the current platform. */
+export function venvPython(platform = process.platform, root = '.') {
+  const rel = platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python';
+  return path.resolve(root, rel);
+}
+
 async function main() {
   const { positional, flags } = parseArgv(process.argv.slice(2), FLAGS, {
     usage: USAGE,
@@ -197,7 +203,7 @@ async function main() {
     return;
   }
 
-  const venv = path.resolve('.venv/Scripts/python.exe');
+  const venv = venvPython();
   const py = process.env.VOICE_PYTHON ?? (existsSync(venv) ? venv : 'python');
   if (!process.env.KOKORO_DIR) {
     die(

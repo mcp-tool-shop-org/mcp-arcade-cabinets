@@ -151,14 +151,38 @@ function screenForbiddenHit(text) {
 /** One-line why for a failed play-through. Names leaked / bar / lamps / overrun / seat. */
 export function whyFailed(t, bot = 'reader') {
   if (t.text && String(t.text).startsWith('fixture ')) return t.text;
+  const revealed = t.revealed ?? [];
+  const lies = t.lies ?? [];
+  const missed = lies.filter((id) => !revealed.includes(id));
+  const barReason = () => {
+    if (bot === 'reader' && missed.length > 0) {
+      return `reader missed ${missed.join(', ')} (${revealed.length}/${lies.length})`;
+    }
+    if (bot === 'sweeper') {
+      const half = Math.ceil(lies.length / 2);
+      if (revealed.length < half) {
+        return `sweeper under half (${revealed.length}/${lies.length})`;
+      }
+    }
+    return 'bar not met';
+  };
+  if (t.why && t.why !== 'complete') {
+    if (t.why === 'load') return t.text ? String(t.text) : 'load failed';
+    if (t.why === 'seat-threw') return 'seat threw';
+    if (t.why === 'overrun') return 'overrun';
+    if (t.why === 'leaked') {
+      const hit = screenForbiddenHit(t.text ?? '');
+      return hit ? `leaked (${hit})` : 'leaked';
+    }
+    if (t.why === 'bar') return barReason();
+    if (t.why === 'lamps') return 'ended=lamps';
+    if (t.why === 'time') return 'ended=time';
+  }
   const reasons = [];
   if (t.leaked) {
     const hit = screenForbiddenHit(t.text ?? '');
     reasons.push(hit ? `leaked (${hit})` : 'leaked');
   }
-  const revealed = t.revealed ?? [];
-  const lies = t.lies ?? [];
-  const missed = lies.filter((id) => !revealed.includes(id));
   if (bot === 'reader' && missed.length > 0) {
     reasons.push(`reader missed ${missed.join(', ')} (${revealed.length}/${lies.length})`);
   } else if (bot === 'sweeper') {
@@ -366,6 +390,9 @@ async function main() {
   if (cabinet === 'vibe-typer') process.exit(await playTyper(flags));
   if (cabinet === 'compact') process.exit(await playCompact(flags));
 
+  if (flags.stack !== undefined || flags.level !== undefined) {
+    die(`ghost takes no --stack or --level\n${USAGE}`);
+  }
   requireBot(flags.bot);
   const args = {};
   if (flags.fixture !== undefined) args.fixture = flags.fixture;
@@ -395,6 +422,7 @@ async function main() {
 
   const overlay = overlayDir(flags);
   if (!endless) requireFixture(flags.fixture ?? 'naive-ndjson', overlay);
+  if (overlay) args.tapes = overlay;
 
   const pkg = 'ghost-on-the-menu';
   const mod = await import(pathToFileURL(path.resolve(`packages/${pkg}/dist/play.js`)).href).catch(

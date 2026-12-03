@@ -136,6 +136,27 @@ export function requirePort(raw, flag = '--port') {
   return n;
 }
 
+/** An http:/https: base URL with a host, no embedded credentials, and no link-local metadata IP. */
+export function requireHttpUrl(raw, flag) {
+  let u;
+  try {
+    u = new URL(raw);
+  } catch {
+    die(`${flag} must be an http:// or https:// URL (got ${raw})`);
+  }
+  if ((u.protocol !== 'http:' && u.protocol !== 'https:') || !u.hostname) {
+    die(`${flag} must be an http:// or https:// URL with a host (got ${raw})`);
+  }
+  if (u.username !== '' || u.password !== '') {
+    die(`${flag} must not carry credentials`);
+  }
+  const host = u.hostname.toLowerCase();
+  if (host.startsWith('169.254.') || host === 'metadata.google.internal') {
+    die(`${flag} host is not allowed (${u.hostname})`);
+  }
+  return raw.replace(/\/$/, '');
+}
+
 /** Read a JSON file, naming what it was on both failures. Never a stack. */
 export function readJsonFile(file, what = file) {
   let text;

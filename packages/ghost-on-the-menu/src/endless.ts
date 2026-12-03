@@ -57,6 +57,10 @@ const DT = 1 / 30;
 const CODE_WORDS = 5;
 /** Seeds a code can name; the rest of a clock reading is dropped at draw time. */
 export const SEED_SPACE = 2 ** 24;
+
+function normalizeSeed(seed: number): number {
+  return Number.isFinite(seed) ? Math.abs(Math.floor(seed)) % SEED_SPACE : 0;
+}
 /** How many calls a run may take before the runner stops asking. Never a bar. */
 export const CALLS_MAX = 400;
 
@@ -514,7 +518,7 @@ export function endlessPlan(
     if (strip(entry.name) === '') throw new Error(ENDLESS_NAMELESS_TAPE);
   }
   const set = opts.patterns ?? DEFAULT_PATTERNS;
-  const seed = opts.seed % SEED_SPACE;
+  const seed = normalizeSeed(opts.seed);
   const order = rosterOrder(roster, seed);
   const seen: Seen = { cells: new Map(), names: new Map(), roles: new Map() };
   const out: EndlessPlanCall[] = [];
@@ -784,7 +788,7 @@ export function runEndless(roster: readonly EndlessTape[], opts: EndlessRunOpts)
   // at seat, and the menu's picker starts there too (E3).
   if (difficulty === 0) throw new Error(ENDLESS_NO_TIER_ZERO);
   const pool = set.endless.lamps.pool[String(difficulty) as '1' | '2' | '3'];
-  const seed = opts.seed % SEED_SPACE;
+  const seed = normalizeSeed(opts.seed);
   const want = Math.min(CALLS_MAX, Math.max(1, opts.calls ?? CALLS_MAX));
   const plan = endlessPlan(roster, { ...opts, seed, calls: want });
   const byName = new Map(roster.map((r) => [r.name, r]));
@@ -884,7 +888,7 @@ export function encodeEndless(
   set: PatternSet = DEFAULT_PATTERNS,
 ): string {
   const names = rosterNames(roster);
-  const seed = Math.abs(Math.floor(run.seed)) % SEED_SPACE;
+  const seed = normalizeSeed(run.seed);
   const value = (seed * DIFFICULTIES + run.difficulty) * CHECK_SPACE + rosterCheck(names);
   return wordsFromValue(value, CODE_WORDS, set).join(' ');
 }

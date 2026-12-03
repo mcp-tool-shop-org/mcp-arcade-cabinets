@@ -156,6 +156,8 @@ class Refused(Exception):
 def onset_envelope(mono: np.ndarray, sr: int) -> tuple[np.ndarray, float]:
     """Half-wave-rectified spectral flux, one value per STFT hop."""
     _, t, z = stft(mono, fs=sr, nperseg=1024, noverlap=768)
+    if len(t) < 2:
+        raise Refused("clip is too short for two STFT frames")
     mag = np.abs(z)
     flux = np.diff(mag, axis=1)
     flux[flux < 0] = 0.0
@@ -164,7 +166,11 @@ def onset_envelope(mono: np.ndarray, sr: int) -> tuple[np.ndarray, float]:
 
 
 def autocorr(env: np.ndarray) -> np.ndarray:
+    if len(env) == 0:
+        raise Refused("onset envelope is empty")
     ac = np.correlate(env, env, "full")[len(env) - 1:]
+    if len(ac) == 0:
+        raise Refused("autocorrelation is empty")
     return ac / max(ac[0], 1e-12)
 
 
@@ -265,6 +271,10 @@ def tile(src: np.ndarray, start: int, length: int) -> np.ndarray:
 
 def splice(pieces: list[np.ndarray], fade: int) -> np.ndarray:
     """Join with an equal-power crossfade of `fade` samples at every seam."""
+    if not pieces:
+        raise Refused("no pieces to splice")
+    if fade <= 0:
+        return np.concatenate(pieces)
     t = (np.arange(fade) + 0.5) / fade
     up, down = np.sin(t * np.pi / 2)[:, None], np.cos(t * np.pi / 2)[:, None]
     out = pieces[0]

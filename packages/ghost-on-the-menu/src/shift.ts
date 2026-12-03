@@ -285,7 +285,7 @@ export function decodeShift(
   // still decodes — into a plausible WRONG draw, because the roster check is
   // four bits and so holds fifteen times in sixteen. A pasted code that
   // cannot mean anything on this roster says so instead.
-  if (!rosterFits(roster, set)) return { ok: false, why: 'another menu' };
+  if (roster.length === 0 || !rosterFits(roster, set)) return { ok: false, why: 'another menu' };
   const read = valueFromWords(codeWords(code), CODE_WORDS, set);
   if (read === null) return { ok: false, why: 'not a code' };
   let value = read;

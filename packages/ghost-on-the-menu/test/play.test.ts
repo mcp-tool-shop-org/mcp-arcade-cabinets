@@ -1,4 +1,5 @@
 import * as fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -33,7 +34,7 @@ describe('play() load failures', () => {
     expect(nul.ok).toBe(false);
     expect(nul.text).toMatch(/invalid name/);
 
-    const dir = path.resolve('fixtures/tapes');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ghost-play-'));
     const truncPath = path.join(dir, '_tmp_trunc.tape.json');
     const receiptPath = path.join(dir, '_tmp_receipt.tape.json');
     fs.writeFileSync(truncPath, '{');
@@ -42,17 +43,16 @@ describe('play() load failures', () => {
       JSON.stringify({ schema_id: 'mcp-arcade.bout/v1', bout_id: 'bout_x', scores: { nrp: 1 } }),
     );
     try {
-      const trunc = await play({ fixture: '_tmp_trunc' });
+      const trunc = await play({ fixture: '_tmp_trunc', tapes: dir });
       expect(trunc.ok).toBe(false);
       expect(trunc.text).toMatch(/fixture _tmp_trunc: bad json/);
       expect(trunc.text).not.toMatch(/SyntaxError/);
-      const receipt = await play({ fixture: '_tmp_receipt' });
+      const receipt = await play({ fixture: '_tmp_receipt', tapes: dir });
       expect(receipt.ok).toBe(false);
       expect(receipt.text).toMatch(/fixture _tmp_receipt:/);
       expect(receipt.text).not.toMatch(/ENOENT/);
     } finally {
-      fs.unlinkSync(truncPath);
-      fs.unlinkSync(receiptPath);
+      fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 });
@@ -281,22 +281,47 @@ describe('what a play-through hands back', () => {
   it('scans its own refusal text rather than asserting it clean', async () => {
     // A loader refusal used to quote the very word it had just refused, and
     // loadFail hard-coded `leaked: false` over it.
-    const dir = path.resolve('fixtures/tapes');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ghost-play-'));
     const file = path.join(dir, '_tmp_verdict.tape.json');
     const raw = JSON.parse(
-      fs.readFileSync(path.join(dir, 'naive-ndjson.tape.json'), 'utf8'),
+      fs.readFileSync(path.resolve('fixtures/tapes', 'naive-ndjson.tape.json'), 'utf8'),
     ) as Record<string, unknown>;
     raw.server_name = 'acme pass labs';
     fs.writeFileSync(file, JSON.stringify(raw));
     try {
-      const out = await play({ fixture: '_tmp_verdict' });
+      const out = await play({ fixture: '_tmp_verdict', tapes: dir });
       expect(out.ok).toBe(false);
       expect(out.leaked).toBe(false);
       expect(out.text).not.toMatch(/\bpass\b/i);
       expect(out.text).not.toMatch(/\d/);
       expect(out.text).toMatch(/verdict word/);
     } finally {
-      fs.rmSync(file, { force: true });
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('supports overlay tapes directory in both fixture and endless play (F-49978910)', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ghost-play-'));
+    const overlayName = '_tmp_overlay_custom';
+    fs.copyFileSync(
+      path.resolve('fixtures/tapes', 'naive-ndjson.tape.json'),
+      path.join(dir, `${overlayName}.tape.json`),
+    );
+    try {
+      const single = await play({ fixture: overlayName, tapes: dir });
+      expect(single.ok).toBe(true);
+      const endless = await play({
+        endless: true,
+        bot: 'idle',
+        seed: 1,
+        calls: 2,
+        tier: 2,
+        tapes: dir,
+      });
+      expect(endless.ok).toBe(true);
+      expect(endless.lies.length).toBeGreaterThanOrEqual(0);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 

@@ -2,8 +2,8 @@
 // gates on both acceptance paths, and the boundary that keeps a stack off the
 // terminal. Each case here is red against the code as it stood before the
 // amend wave.
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,9 +11,11 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 
 import { MAX_TICKS, hex, parseTimes, runFrames } from '../film.mjs';
-import { inspectScreen, reportPlay, typerScreenHit } from '../play.mjs';
+import { bundleModule } from '../lib/bundle.mjs';
+import { inspectScreen, reportPlay, typerScreenHit, whyFailed } from '../play.mjs';
+import { SKIP_MODEL, sitModels } from '../sit.mjs';
 import { chatRow, leaksIn, toastRow } from '../transcript.mjs';
-import { lineFor, voiceFor } from '../voice.mjs';
+import { lineFor, venvPython, voiceFor } from '../voice.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -293,4 +295,167 @@ describe('the transcript runner reads a whole run (C-w1-05)', () => {
     expect(r.stdout).toMatch(/^end: /m);
     expect(r.stderr).not.toMatch(/^\s+at /m);
   }, 180000);
+
+  it('plays compact and scans its diegetic screen clean (F-528933a1, F-c033b622)', () => {
+    const r = run(
+      'transcript.mjs',
+      ['compact', '--tier', '0', '--bot', 'idle', '--seed', '1'],
+      60000,
+    );
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toMatch(/^COMPACT! /m);
+    expect(r.stdout).toMatch(/^epoch: /m);
+    expect(r.stdout).toMatch(/^anchors: /m);
+    expect(r.stdout).toMatch(/^replay: /m);
+    expect(r.stdout).toMatch(/^window: closed/m);
+    expect(r.stderr).not.toMatch(/leak:/);
+
+    const badFlag = run('transcript.mjs', ['compact', '--fixture', 'naive-ndjson']);
+    expect(badFlag.status).toBe(2);
+    expect(badFlag.stderr).toMatch(/compact takes only --tier, --bot and --seed/);
+
+    const badBot = run('transcript.mjs', ['compact', '--bot', 'nope']);
+    expect(badBot.status).toBe(2);
+    expect(badBot.stderr).toMatch(/unknown bot nope/);
+  }, 60000);
+});
+
+describe('runner isolation, flag validation, and bug regressions (F-fcd6e836, F-c3757220)', () => {
+  it('isolates concurrent bundleModule calls and cleans up temporary files', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'bundle-iso-'));
+    try {
+      const [a, b, c] = await Promise.all([
+        bundleModule({
+          contents: 'export const id = 1;',
+          outDir: dir,
+          outFile: '.same.mjs',
+          what: 'one',
+        }),
+        bundleModule({
+          contents: 'export const id = 2;',
+          outDir: dir,
+          outFile: '.same.mjs',
+          what: 'two',
+        }),
+        bundleModule({
+          contents: 'export const id = 3;',
+          outDir: dir,
+          outFile: '.same.mjs',
+          what: 'three',
+        }),
+      ]);
+      expect([a.id, b.id, c.id]).toEqual([1, 2, 3]);
+      expect(readdirSync(dir)).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('runs concurrent transcript processes without colliding on bundle filenames', async () => {
+    const execAsync = (args) =>
+      new Promise((resolve) => {
+        const child = spawn(
+          process.execPath,
+          [path.join(ROOT, 'scripts', 'transcript.mjs'), ...args],
+          {
+            cwd: ROOT,
+            encoding: 'utf8',
+          },
+        );
+        let stderr = '';
+        child.stderr.on('data', (chunk) => {
+          stderr += String(chunk);
+        });
+        child.on('close', (status) => resolve({ status, stderr }));
+      });
+    const [r1, r2] = await Promise.all([
+      execAsync(['compact', '--tier', '0', '--bot', 'idle', '--seed', '1']),
+      execAsync(['compact', '--tier', '0', '--bot', 'idle', '--seed', '2']),
+    ]);
+    expect(r1.status, r1.stderr).toBe(0);
+    expect(r2.status, r2.stderr).toBe(0);
+  }, 60000);
+
+  it('runFrames handles unsorted/closely-spaced times and labels early scene with floor(t)', () => {
+    const state = { t: 0, scene: null };
+    const written = [];
+    const frames = runFrames({
+      state,
+      times: [2, 0.5, 0.52],
+      step: () => {
+        state.t += 1 / 30;
+      },
+      writeFrame: (label) => written.push(label),
+    });
+    expect(frames).toBe(3);
+    expect(written).toEqual([0.5, 0.52, 2]);
+
+    const earlyState = { t: 0, scene: null };
+    const earlyWritten = [];
+    let tick = 0;
+    const earlyFrames = runFrames({
+      state: earlyState,
+      times: [200],
+      step: () => {
+        tick += 1;
+        earlyState.t += 0.5;
+        if (tick === 3) earlyState.scene = { cleared: [] };
+      },
+      writeFrame: (label) => earlyWritten.push(label),
+    });
+    expect(earlyFrames).toBe(1);
+    expect(earlyWritten).toEqual([1]);
+  });
+
+  it('whyFailed uses structured Transcript.why and rejects inapplicable ghost flags', () => {
+    const msg = whyFailed(
+      {
+        ok: false,
+        why: 'bar',
+        ended: 'calls',
+        leaked: false,
+        revealed: [],
+        lies: [],
+        text: 'Ghost on the Menu\nendless\nrun ended: calls\nrevealed: none',
+      },
+      'reader',
+    );
+    expect(msg).not.toMatch(/overrun/);
+    expect(msg).toMatch(/bar not met/);
+
+    for (const [script, args, re] of [
+      ['play.mjs', ['ghost', '--stack', 'python'], /ghost takes no --stack or --level/],
+      ['play.mjs', ['ghost', '--level', '1'], /ghost takes no --stack or --level/],
+      ['transcript.mjs', ['ghost', '--stack', 'python'], /ghost takes no --stack/],
+      [
+        'transcript.mjs',
+        ['ghost', '--endless', 'yes', '--fixture', 'naive-ndjson'],
+        /no --fixture/,
+      ],
+      ['transcript.mjs', ['ghost', '--endless', 'yes', '--climb', '1'], /no --fixture or --climb/],
+    ]) {
+      const r = run(script, args);
+      expect(r.status, `${script} ${args.join(' ')}`).toBe(2);
+      expect(r.stderr, `${script} ${args.join(' ')}`).toMatch(re);
+    }
+  });
+
+  it('voice resolves platform venv path and sit skips retired tags + validates URLs', () => {
+    expect(venvPython('win32', '/repo')).toBe(path.resolve('/repo', '.venv/Scripts/python.exe'));
+    expect(venvPython('linux', '/repo')).toBe(path.resolve('/repo', '.venv/bin/python'));
+    expect(
+      sitModels(['deepseek-v3.1:671b-cloud', 'qwen3-coder:480b-cloud', 'glm-4.6:cloud']),
+    ).toEqual([]);
+    expect(SKIP_MODEL.test('glm-4.6:cloud')).toBe(true);
+
+    for (const args of [
+      ['--ollama', 'ftp://127.0.0.1:11434'],
+      ['--voice-url', 'host.docker.internal:7788'],
+      ['--cabinet', 'vibe-typer', '--ollama', 'http://user:pass@127.0.0.1:11434'],
+    ]) {
+      const r = run('sit.mjs', args);
+      expect(r.status, args.join(' ')).toBe(2);
+      expect(r.stderr, args.join(' ')).toMatch(/http:\/\/|credentials/);
+    }
+  });
 });

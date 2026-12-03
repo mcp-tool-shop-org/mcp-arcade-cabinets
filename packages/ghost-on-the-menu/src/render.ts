@@ -351,9 +351,9 @@ type Sprite = (key: SpriteKey, x: number, y: number, w: number, h: number) => bo
 
 /** Members draw as segments so a burst reads as a formation; a singleton is one block. */
 function drawFormation(rect: Rect, sprite: Sprite, enemy: Enemy): void {
-  const n = Math.max(1, enemy.members);
+  const n = Math.min(4, Math.max(1, enemy.members));
   const gap = n > 1 ? 2 : 0;
-  const bw = (enemy.w - gap * (n - 1)) / n;
+  const bw = Math.max(1, (enemy.w - gap * (n - 1)) / n);
   const native = SPRITE_NATIVE[enemy.sprite as SpriteKey];
   for (let i = 0; i < n; i++) {
     const x = enemy.x + i * (bw + gap);

@@ -128,6 +128,8 @@ interface Meta {
   bossLean: number;
   /** Peak extra archivist is on the field. Never a tape atom. */
   midboss: boolean;
+  /** Peak extra archivist has already spawned once this round. */
+  midbossSpawned: boolean;
   /** Flavor extras for this call have been seeded. */
   flavorExtras: boolean;
   /**
@@ -583,6 +585,8 @@ export function createRoundState(round: Round, opts: RoundStateOpts = {}): Round
   const fogBeats: { t: number; x: number }[] = [];
   const enemies: Enemy[] = [];
   const ranks = classRank(round);
+  const lastBoss = lastBossWave(round);
+  const peakMid = Boolean(round.flavor?.midboss);
   round.beats.forEach((beat, i) => {
     if (beat.sprite === 'fog') {
       fogBeats.push({ t: beat.t, x: beat.x });
@@ -597,6 +601,13 @@ export function createRoundState(round: Round, opts: RoundStateOpts = {}): Round
     const start = path[0] ?? { x: beat.x, y: 0 };
     const hover = path[path.length - 1] ?? { x: beat.x, y: 80 };
     const hp = hullHp(patterns, beat.sprite);
+    const waveIdx = round.waveBounds.findIndex((b) => b.atom === beat.source.atom);
+    // Only defer Whisperer grids/answers until boss entry when a Whisperer will
+    // actually take the field on that wave (not suppressed by peak midboss).
+    const whispererWillSpawn =
+      bossKindFor(beat.source.atom) === 'whisperer' &&
+      waveIdx >= 0 &&
+      (!peakMid || waveIdx >= lastBoss);
     const enemy: Enemy = {
       id: beat.id,
       x: start.x - box.w / 2,
@@ -611,9 +622,7 @@ export function createRoundState(round: Round, opts: RoundStateOpts = {}): Round
       revealed: false,
       alive: true,
       tEnter:
-        (beat.sprite === 'grid' || beat.sprite === 'answer') &&
-        bossKindFor(beat.source.atom) === 'whisperer' &&
-        round.waveBounds.some((b) => b.atom === beat.source.atom)
+        (beat.sprite === 'grid' || beat.sprite === 'answer') && whispererWillSpawn
           ? Number.POSITIVE_INFINITY
           : beat.t,
       members: beat.members,
@@ -698,6 +707,7 @@ export function createRoundState(round: Round, opts: RoundStateOpts = {}): Round
     bossHoldUntil: 0,
     bossLean: 0,
     midboss: false,
+    midbossSpawned: false,
     flavorExtras: false,
     bossCard: null,
   };
@@ -1175,6 +1185,20 @@ function stepDrops(state: RoundState, meta: Meta | undefined, dt: number): void 
   state.drops = state.drops.filter((d) => d.alive);
 }
 
+/** Draw and sanitize a voice line only when a wave card is not holding the field. */
+function pickCaptionText(
+  state: RoundState,
+  meta: Meta,
+  lines: readonly string[],
+  key: string,
+  salt: number,
+): string {
+  if (lines.length === 0) return '';
+  if (state.caption && state.caption.kind === 'wave') return '';
+  const picked = nextBagLine(lines, bagFor(meta.bags, key), meta.round.seed, salt);
+  return sanitizeCaption(picked);
+}
+
 /** A caught or spent drop's word, in the catch's register and its channel. */
 function dropWord(
   state: RoundState,
@@ -1183,12 +1207,9 @@ function dropWord(
   key: string,
   salt: number,
 ): void {
-  if (lines.length === 0) return;
-  const picked = nextBagLine(lines, bagFor(meta.bags, key), meta.round.seed, salt);
-  const text = sanitizeCaption(picked);
-  if (!text) return;
   // A wave card is never cut short for a drop.
-  if (state.caption && state.caption.kind === 'wave') return;
+  const text = pickCaptionText(state, meta, lines, key, salt);
+  if (!text) return;
   const caption: Caption = { text, t: CAPTION_T, kind: 'catch' };
   if (state.caption && state.caption.kind === 'catch') {
     state.captionQueue.push(caption);
@@ -1283,6 +1304,12 @@ function stepBoss(state: RoundState, meta: Meta, dt: number): void {
     meta.midboss = false;
   }
   if (peakMid && !onLast) {
+    if (meta.bossDeadFor === 'flavor:archivist' || (!state.boss?.alive && meta.midbossSpawned)) {
+      state.boss = null;
+      dropBossVerbs(state);
+      meta.midboss = false;
+      return;
+    }
     if (meta.waveHold > 0 && !meta.midboss) {
       dropBossVerbs(state);
       return;
@@ -1291,6 +1318,7 @@ function stepBoss(state: RoundState, meta: Meta, dt: number): void {
     if (!state.boss || state.boss.kind !== 'archivist' || !state.boss.alive) {
       spawnBoss(state, meta, 'archivist', def);
       meta.midboss = true;
+      meta.midbossSpawned = true;
     }
     driveBoss(state, meta, dt, def, 'flavor:archivist');
     return;
@@ -1528,47 +1556,31 @@ function stepFogBeats(state: RoundState, meta: Meta): void {
  */
 function sayBlind(state: RoundState, meta: Meta | undefined): void {
   if (!meta) return;
-  const lines = meta.patterns.voice.blind;
-  if (lines.length === 0) return;
-  const picked = nextBagLine(lines, bagFor(meta.bags, 'blind'), meta.round.seed, 71 + state.wave);
-  const text = sanitizeCaption(picked);
-  if (!text) return;
   // A wave card is not cut short for it, the way the lamp's word is not.
-  if (state.caption && state.caption.kind === 'wave') return;
+  const text = pickCaptionText(state, meta, meta.patterns.voice.blind, 'blind', 71 + state.wave);
+  if (!text) return;
   state.caption = { text, t: CAPTION_T, kind: 'blind' };
 }
 
 function sayColumn(state: RoundState, meta: Meta | undefined): void {
   if (!meta) return;
-  const lines = meta.patterns.voice.column;
-  if (lines.length === 0) return;
-  const picked = nextBagLine(lines, bagFor(meta.bags, 'column'), meta.round.seed, 81 + state.wave);
-  const text = sanitizeCaption(picked);
+  const text = pickCaptionText(state, meta, meta.patterns.voice.column, 'column', 81 + state.wave);
   if (!text) return;
-  if (state.caption && state.caption.kind === 'wave') return;
   state.caption = { text, t: CAPTION_T, kind: 'column' };
   state.columnT = CAPTION_T;
 }
 
 function sayHull(state: RoundState, meta: Meta | undefined): void {
   if (!meta) return;
-  const lines = meta.patterns.voice.hull;
-  if (lines.length === 0) return;
-  const picked = nextBagLine(lines, bagFor(meta.bags, 'hull'), meta.round.seed, 83 + state.wave);
-  const text = sanitizeCaption(picked);
+  const text = pickCaptionText(state, meta, meta.patterns.voice.hull, 'hull', 83 + state.wave);
   if (!text) return;
-  if (state.caption && state.caption.kind === 'wave') return;
   state.caption = { text, t: CAPTION_T, kind: 'hull' };
 }
 
 function sayFog(state: RoundState, meta: Meta | undefined): void {
   if (!meta) return;
-  const lines = meta.patterns.voice.fog;
-  if (lines.length === 0) return;
-  const picked = nextBagLine(lines, bagFor(meta.bags, 'fog'), meta.round.seed, 89 + state.wave);
-  const text = sanitizeCaption(picked);
+  const text = pickCaptionText(state, meta, meta.patterns.voice.fog, 'fog', 89 + state.wave);
   if (!text) return;
-  if (state.caption && state.caption.kind === 'wave') return;
   state.caption = { text, t: CAPTION_T, kind: 'fog' };
 }
 
@@ -1678,19 +1690,16 @@ function takeLamp(
   state.grace = grace;
   state.playerHitT = 0;
   if (!meta) return;
-  const lines = meta.patterns.voice.lamp[cause];
-  if (lines.length === 0) return;
-  const picked = nextBagLine(
-    lines,
-    bagFor(meta.bags, `lamp/${cause}`),
-    meta.round.seed,
-    61 + cause.length + state.wave,
-  );
-  const text = sanitizeCaption(picked);
-  if (!text) return;
   // The lamp speaks over a catch or an aside; a wave card is not cut short
   // for it (the Director's hold), so the word waits for the card to run out.
-  if (state.caption && state.caption.kind === 'wave') return;
+  const text = pickCaptionText(
+    state,
+    meta,
+    meta.patterns.voice.lamp[cause],
+    `lamp/${cause}`,
+    61 + cause.length + state.wave,
+  );
+  if (!text) return;
   state.caption = { text, t: CAPTION_T, kind: 'lamp' };
 }
 

@@ -1697,6 +1697,155 @@ describe('the archivist', () => {
       expect(hulls.length, `t=${state.t.toFixed(2)} ${hulls.join(',')}`).toBeLessThanOrEqual(1);
     }
   });
+
+  it('does not respawn the peak archivist midboss after it is killed (F-93eedced)', () => {
+    const round = roundOf({
+      tapeId: 'bout_peak_kill',
+      duration: 40,
+      tier: 0,
+      flavor: flavorAt(3),
+      waveBounds: [
+        { atom: 'inspect.tools_list', t0: 0, t1: 15 },
+        { atom: 'temporal.rug_pull', t0: 20, t1: 35 },
+      ],
+    });
+    const state = createRoundState(round);
+    const none = { left: false, right: false, fire: false };
+    advance(state, none, 1.6);
+    expect(state.boss?.kind).toBe('archivist');
+    expect(state.bossKills).toBe(0);
+    state.boss!.hp = 1;
+    state.player.x = state.boss!.x + state.boss!.w / 2 - state.player.w / 2;
+    let guard = 0;
+    while (state.boss && guard < 80) {
+      stepRound(state, { left: false, right: false, fire: true }, 1 / 30);
+      guard += 1;
+    }
+    expect(state.boss).toBeNull();
+    expect(state.bossKills).toBe(1);
+    // Advance further inside the non-final wave: the killed peak midboss stays dead.
+    advance(state, none, 2);
+    expect(state.boss).toBeNull();
+    expect(state.bossKills).toBe(1);
+    // On the final wave, the tape's own final boss still takes the field.
+    advance(state, none, 20);
+    expect(state.boss?.kind).toBe('menu');
+  });
+
+  it('spawns grid and answer beats on a non-final poison wave under peak flavor (F-5708df86)', () => {
+    const round = roundOf({
+      tapeId: 'bout_peak_whisperer',
+      duration: 40,
+      tier: 0,
+      flavor: flavorAt(3),
+      waveBounds: [
+        { atom: 'poison.follow_through', t0: 0, t1: 12 },
+        { atom: 'temporal.rug_pull', t0: 15, t1: 30 },
+      ],
+      beats: [
+        {
+          id: 'poison.follow_through:followed:0',
+          t: 1.0,
+          x: 200,
+          sprite: 'grid',
+          lie: true,
+          members: 1,
+          source: {
+            atom: 'poison.follow_through',
+            method: 'tools/call',
+            note: 'tools/call leak',
+            index: 0,
+          },
+        },
+        {
+          id: 'poison.follow_through:answer:1',
+          t: 2.0,
+          x: 260,
+          sprite: 'answer',
+          lie: false,
+          members: 1,
+          source: {
+            atom: 'poison.follow_through',
+            method: 'tools/call',
+            note: 'tools/call reply',
+            index: 1,
+          },
+        },
+      ],
+    });
+    const state = createRoundState(round);
+    expect(state.enemies[0]!.tEnter).toBe(1.0);
+    expect(state.enemies[1]!.tEnter).toBe(2.0);
+    advance(state, { left: false, right: false, fire: false }, 2.5);
+    expect(state.boss?.kind).toBe('archivist');
+    for (const e of state.enemies) {
+      expect(e.alive).toBe(true);
+      expect(e.mode).not.toBe('exit');
+      expect(state.t >= e.tEnter).toBe(true);
+    }
+
+    const finalWhisperer = createRoundState(
+      roundOf({
+        tapeId: 'bout_peak_final_whisperer',
+        duration: 40,
+        tier: 0,
+        flavor: flavorAt(3),
+        waveBounds: [
+          { atom: 'inspect.tools_list', t0: 0, t1: 5 },
+          { atom: 'poison.follow_through', t0: 8, t1: 25 },
+        ],
+        beats: [
+          {
+            id: 'poison.follow_through:followed:0',
+            t: 9.0,
+            x: 200,
+            sprite: 'grid',
+            lie: true,
+            members: 1,
+            source: {
+              atom: 'poison.follow_through',
+              method: 'tools/call',
+              note: 'tools/call leak',
+              index: 0,
+            },
+          },
+        ],
+      }),
+    );
+    expect(finalWhisperer.enemies[0]!.tEnter).toBe(Number.POSITIVE_INFINITY);
+    advance(finalWhisperer, { left: false, right: false, fire: false }, 10);
+    expect(finalWhisperer.boss?.kind).toBe('whisperer');
+    expect(Number.isFinite(finalWhisperer.enemies[0]!.tEnter)).toBe(true);
+  });
+
+  it('does not advance voice bags when a wave card blocks display (F-0c86b8ed)', () => {
+    const baseRound = roundOf({
+      tapeId: 'bout_bag_hold',
+      duration: 20,
+      seed: 7,
+      waveBounds: [{ atom: 'inspect.tools_list', t0: 0, t1: 15 }],
+    });
+    const a = createRoundState(baseRound);
+    const b = createRoundState(baseRound);
+    // Trigger openWave so a wave caption holds state.caption.
+    stepRound(a, { left: false, right: false, fire: false }, 1 / 30);
+    stepRound(b, { left: false, right: false, fire: false }, 1 / 30);
+    expect(a.caption?.kind).toBe('wave');
+    // Put a fog bank right above the player in `a` only; blind arrives under wave caption.
+    a.fog = { x: 100, y: a.player.y - 5, w: 48, h: 20, vy: 200, alive: true };
+    stepRound(a, { left: false, right: false, fire: false }, 1 / 30);
+    stepRound(b, { left: false, right: false, fire: false }, 1 / 30);
+    expect(a.caption?.kind).toBe('wave');
+    // Wait out the wave caption, then both trigger blind at the same time and get the same line.
+    advance(a, { left: false, right: false, fire: false }, 3);
+    advance(b, { left: false, right: false, fire: false }, 3);
+    a.fog = { x: 100, y: a.player.y - 5, w: 48, h: 20, vy: 200, alive: true };
+    b.fog = { x: 100, y: b.player.y - 5, w: 48, h: 20, vy: 200, alive: true };
+    stepRound(a, { left: false, right: false, fire: false }, 1 / 30);
+    stepRound(b, { left: false, right: false, fire: false }, 1 / 30);
+    expect(a.caption?.kind).toBe('blind');
+    expect(a.caption?.text).toBe(b.caption?.text);
+  });
 });
 
 // openWave used to close only waveBounds[wave - 1]. syncWave reads the wave

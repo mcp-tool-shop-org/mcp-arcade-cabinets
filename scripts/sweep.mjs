@@ -4,7 +4,8 @@
 // revealed of lies present. The tier is forced by rewriting the tape header
 // the way the band test does; rows and facts are untouched. A development
 // tool for tuning the pattern data; the band test is the andon.
-import { readdirSync, readFileSync, mkdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 import { die, isMain, parseArgv, runMain } from './lib/cli.mjs';
@@ -47,18 +48,17 @@ async function main() {
     climb = n;
   }
 
-  const out = path.resolve('film');
-  mkdirSync(out, { recursive: true });
+  const out = os.tmpdir();
   const g = await bundleModule({
     contents: "export { playTape } from './packages/ghost-on-the-menu/src/play.ts';",
     outDir: out,
-    outFile: '.sweep.play.mjs',
+    outFile: `.sweep.${process.pid}.play.mjs`,
     what: 'the cabinet',
   });
   const { loadTape } = await bundleModule({
     contents: "export { loadTape } from './packages/tape-core/src/index.ts';",
     outDir: out,
-    outFile: '.sweep.tape.mjs',
+    outFile: `.sweep.${process.pid}.tape.mjs`,
     what: 'tape-core',
   });
 

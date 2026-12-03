@@ -848,4 +848,19 @@ describe('what a long run says about itself', () => {
     expect(ENDLESS_NO_TIER_ZERO).toContain(rungWord(0));
     expect(ENDLESS_NO_TIER_ZERO).toContain(rungWord(1));
   });
+
+  it('normalizes negative and fractional seeds identically across plan, run, and code (F-56cef360)', () => {
+    const planNeg = endlessPlan(ROSTER, { seed: -5.2, calls: 3 });
+    const planNorm = endlessPlan(ROSTER, { seed: 6, calls: 3 });
+    expect(planNeg).toEqual(planNorm);
+
+    const runNeg = runEndless(ROSTER, {
+      seed: -5.2,
+      tier: 2,
+      calls: 2,
+      bot: (r) => botFor('idle', r),
+    });
+    expect(runNeg.seed).toBe(6);
+    expect(decodeEndless(ROSTER, runNeg.code)).toEqual({ ok: true, seed: 6, difficulty: 2 });
+  });
 });

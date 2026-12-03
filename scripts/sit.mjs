@@ -14,11 +14,10 @@
 // prompt path, kept so the old numbers stay reproducible. Nothing here sees
 // a fact. A development tool: nothing here is a test, nothing is on screen.
 import path from 'node:path';
-import { existsSync, readFileSync, readdirSync, mkdirSync, writeFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
-import { build } from 'esbuild';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 
-import { isMain, runMain } from './lib/cli.mjs';
+import { cliError, die, isMain, parseArgv, requireHttpUrl, runMain } from './lib/cli.mjs';
+import { bundleModule } from './lib/bundle.mjs';
 
 const USAGE = `usage: pnpm sit [--model a:cloud,b:cloud] [--fixture name] [--tier 0|1|2|3] [--bot idle|sweeper|reader]
           [--seat mcp|prompt] [--constrain on|off] [--say on|off] [--voice auto|on|off]
@@ -41,46 +40,10 @@ const FLAGS = new Set([
   'tapes',
 ]);
 /** Same needles as ghost-on-the-menu listPilotModels. Never POST these. */
-export const SKIP_MODEL = /embed|nomic|translategemma|jam-ft|grader|aya-expanse|qwen3\.6:latest/i;
+export const SKIP_MODEL =
+  /embed|nomic|translategemma|jam-ft|grader|aya-expanse|qwen3\.6:latest|deepseek-v3\.1|qwen3-coder:480b|glm-4\.6/i;
 
-function die(msg, code = 2) {
-  console.error(msg);
-  process.exit(code);
-}
-
-function parseArgv(argv, known) {
-  const positional = [];
-  const flags = {};
-  for (let i = 0; i < argv.length; i += 1) {
-    const a = argv[i];
-    if (a === '--help' || a === '-h') {
-      flags.help = true;
-      continue;
-    }
-    if (a.startsWith('--')) {
-      let key;
-      let val;
-      const eq = a.indexOf('=');
-      if (eq !== -1) {
-        key = a.slice(2, eq);
-        val = a.slice(eq + 1);
-      } else {
-        key = a.slice(2);
-        const next = argv[i + 1];
-        if (next === undefined || String(next).startsWith('-')) {
-          die(`missing value for --${key}\n${USAGE}`);
-        }
-        val = next;
-        i += 1;
-      }
-      if (!known.has(key)) die(`unknown flag --${key}\n${USAGE}`);
-      flags[key] = val;
-    } else {
-      positional.push(a);
-    }
-  }
-  return { positional, flags };
-}
+const MAX_TICKS = 30 * 60 * 10;
 
 function listTapeNames(dir) {
   try {
@@ -214,7 +177,7 @@ async function main() {
     return;
   }
   if (cabinet !== 'ghost') die(`unknown cabinet ${cabinet}; use ghost or vibe-typer`);
-  const { positional, flags: args } = parseArgv(argvRest, FLAGS);
+  const { positional, flags: args } = parseArgv(argvRest, FLAGS, { usage: USAGE });
   if (args.help) {
     console.log(USAGE);
     process.exit(0);
@@ -251,6 +214,8 @@ async function main() {
   if (!Number.isFinite(speed) || speed <= 0) {
     die(`speed must be a positive number (got ${args.speed})`);
   }
+  const ollama = requireHttpUrl(args.ollama ?? 'http://127.0.0.1:11434', '--ollama');
+  const voiceUrl = requireHttpUrl(args['voice-url'] ?? 'http://127.0.0.1:7788', '--voice-url');
   const rawModels = String(args.model ?? 'gpt-oss:120b-cloud')
     .split(',')
     .map((m) => m.trim())
@@ -280,37 +245,26 @@ async function main() {
   }
   const botName = args.bot ?? 'sweeper';
   const tier = args.tier === undefined ? 1 : Number(args.tier);
-  const ollama = (args.ollama ?? 'http://127.0.0.1:11434').replace(/\/$/, '');
   const constrain = constrainRaw !== 'off';
   const sayOn = sayRaw !== 'off';
-  const voiceUrl = (args['voice-url'] ?? 'http://127.0.0.1:7788').replace(/\/$/, '');
 
   const out = path.resolve('film');
-  mkdirSync(out, { recursive: true });
-  async function bundle(contents, file) {
-    const r = await build({
-      stdin: { contents, resolveDir: process.cwd(), loader: 'ts' },
-      bundle: true,
-      platform: 'node',
-      format: 'esm',
-      write: false,
-      logLevel: 'warning',
-    });
-    const p = path.resolve(out, file);
-    writeFileSync(p, r.outputFiles[0].text);
-    return import(pathToFileURL(p).href);
-  }
+  const bundle = (contents, outFile, what) =>
+    bundleModule({ contents, outDir: out, outFile, what });
   const g = await bundle(
     "export * from './packages/ghost-on-the-menu/src/index.ts'; export { botFor } from './packages/ghost-on-the-menu/src/play.ts';",
     `.sit.${process.pid}.ghost.mjs`,
+    'the cabinet',
   );
   const cs = await bundle(
     "export * from './packages/cabinet-server/src/index.ts';",
     `.sit.${process.pid}.cabinet.mjs`,
+    'cabinet-server',
   );
   const { loadTape } = await bundle(
     "export { loadTape } from './packages/tape-core/src/index.ts';",
     `.sit.${process.pid}.tape.mjs`,
+    'tape-core',
   );
 
   let tape;
@@ -391,7 +345,12 @@ async function main() {
       `\nsit ${model} on ${fixture} tier ${round.tier} bot ${botName} seat prompt lamps ${lamps}`,
     );
     const wall0 = Date.now();
+    let ticks = 0;
     while (!state.scene) {
+      if (ticks >= MAX_TICKS) {
+        throw cliError(`the round did not end after ${ticks} frames (t=${state.t.toFixed(1)})`, 1);
+      }
+      ticks += 1;
       const input = bot(state);
       if (lamps === 'keep') state.lives = state.maxLives;
       g.stepRound(state, input, DT);
@@ -450,19 +409,30 @@ async function main() {
     const fireOpts = { url: `${ollama}/api/chat`, model, constrain };
     const beats = [];
     const nextVerb = { prefetchAdmitted: 0, thisBeatAsked: 0 };
-    let askWasPrefetch = false;
+    let activeAsk = null;
+    let readyAsk = null;
     const seat = cs.createSeat({
       ask: async (view) => {
-        askWasPrefetch = state.bossIntent !== null;
-        if (!askWasPrefetch) nextVerb.thisBeatAsked += 1;
+        const askMeta = { prefetch: state.bossIntent !== null };
+        activeAsk = askMeta;
+        readyAsk = null;
+        if (!askMeta.prefetch) nextVerb.thisBeatAsked += 1;
         const t0 = Date.now();
         const askedAt = state.t;
-        const a = await cs.askFire(view, fireOpts);
-        beats.push({ t: askedAt, ms: Date.now() - t0, view, answer: a });
-        return a;
+        try {
+          const a = await cs.askFire(view, fireOpts);
+          beats.push({ t: askedAt, ms: Date.now() - t0, view, answer: a });
+          if (activeAsk === askMeta) readyAsk = askMeta;
+          return a;
+        } catch (err) {
+          if (activeAsk === askMeta) readyAsk = askMeta;
+          throw err;
+        }
       },
       admit: (verb) => {
-        if (askWasPrefetch) nextVerb.prefetchAdmitted += 1;
+        const askMeta = readyAsk;
+        readyAsk = null;
+        if (askMeta?.prefetch) nextVerb.prefetchAdmitted += 1;
         cabinet.call('fire', { verb });
       },
       beatSeconds: patterns.fire.tiers[String(round.tier)].boss.period,
@@ -527,7 +497,12 @@ async function main() {
     );
     const wall0 = Date.now();
     const spent = [];
+    let ticks = 0;
     while (!state.scene) {
+      if (ticks >= MAX_TICKS) {
+        throw cliError(`the round did not end after ${ticks} frames (t=${state.t.toFixed(1)})`, 1);
+      }
+      ticks += 1;
       const input = bot(state);
       live.input.left = input.left;
       live.input.right = input.right;
