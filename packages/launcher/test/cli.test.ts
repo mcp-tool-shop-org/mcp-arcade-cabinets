@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -30,7 +31,7 @@ import {
   versionExit,
   versionIn,
 } from '../src/cli';
-import { browserCommand, safeBrowserUrl } from '../src/core';
+import { browserCommand, installShutdown, isDirectRun, safeBrowserUrl } from '../src/core';
 import { CABINET_VARS } from '../src/levers';
 import { ceilingLine, CLAUDE_CALL_CEILING, DARK } from '../src/serve';
 
@@ -466,13 +467,40 @@ describe('passing signals to the cabinet server', () => {
     expect(fake.off).toEqual(['SIGINT', 'SIGTERM']);
   });
 
-  it('does not kill a child that is already dead', () => {
+  it('allows SIGTERM escalation after SIGINT and ignores ESRCH/exited children', () => {
     const fake = fakeHost();
     const killed: string[] = [];
-    const child = { killed: true, kill: (s: NodeJS.Signals) => killed.push(s) };
+    const child = {
+      killed: false,
+      exitCode: null as number | null,
+      signalCode: null as NodeJS.Signals | null,
+      kill: (s: NodeJS.Signals) => {
+        child.killed = true;
+        killed.push(s);
+      },
+    };
     forwardSignals(child, fake.host);
+    fake.handlers.get('SIGINT')?.();
     fake.handlers.get('SIGTERM')?.();
-    expect(killed).toEqual([]);
+    expect(killed).toEqual(['SIGINT', 'SIGTERM']);
+
+    child.exitCode = 0;
+    fake.handlers.get('SIGTERM')?.();
+    expect(killed).toEqual(['SIGINT', 'SIGTERM']);
+
+    const esrchFake = fakeHost();
+    forwardSignals(
+      {
+        killed: false,
+        exitCode: null,
+        signalCode: null,
+        kill: () => {
+          throw Object.assign(new Error('ESRCH'), { code: 'ESRCH' });
+        },
+      },
+      esrchFake.host,
+    );
+    expect(() => esrchFake.handlers.get('SIGINT')?.()).not.toThrow();
   });
 
   it('leaves with the signal, not with zero and not with a flat one', () => {
@@ -867,5 +895,46 @@ describe('the --check mode and safe browser opening', () => {
       'xdg-open',
       ['http://127.0.0.1:7777/'],
     ]);
+  });
+
+  it('rejects conflicting --mcp and --check flags, detects direct runs, and shuts down once', () => {
+    const conflict = parseArgs(['--mcp', '--check']);
+    expect(conflict.mode).toBe('help');
+    expect(conflict.bad).toContain('--mcp and --check');
+
+    const cliFile = path.resolve(PKG, 'src', 'cli.ts');
+    expect(isDirectRun(pathToFileURL(cliFile).href, cliFile)).toBe(true);
+    expect(isDirectRun(pathToFileURL(cliFile).href, undefined)).toBe(false);
+    expect(isDirectRun(pathToFileURL(cliFile).href, path.resolve(PKG, 'src', 'other.ts'))).toBe(
+      false,
+    );
+
+    const handlers = new Map<string, () => void>();
+    const host = {
+      on(sig: NodeJS.Signals, h: () => void) {
+        handlers.set(sig, h);
+      },
+      off(sig: NodeJS.Signals, h: () => void) {
+        if (handlers.get(sig) === h) handlers.delete(sig);
+      },
+    };
+    let closedIdle = 0;
+    let closeCalls = 0;
+    const exits: number[] = [];
+    const fakeServer = {
+      closeIdleConnections() {
+        closedIdle += 1;
+      },
+      close(cb?: () => void) {
+        closeCalls += 1;
+        cb?.();
+      },
+    } as unknown as Parameters<typeof installShutdown>[0];
+    installShutdown(fakeServer, (code) => exits.push(code), host);
+    handlers.get('SIGINT')?.();
+    handlers.get('SIGTERM')?.();
+    expect(closedIdle).toBe(1);
+    expect(closeCalls).toBe(1);
+    expect(exits).toEqual([0]);
   });
 });

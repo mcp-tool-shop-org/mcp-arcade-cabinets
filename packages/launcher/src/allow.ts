@@ -3,11 +3,12 @@
 // `npx ghost-on-the-menu` puts a server on loopback, and the browser can
 // reach every path it serves. The daemon behind `/ollama` and the worker
 // behind `/voice` are not the browser's to command: only the paths the
-// shell actually uses pass, and everything else is a 404 before any socket
-// is opened. This is the same boundary the dev server draws in
+// shell actually uses pass, and anything else under those prefixes is refused
+// (403) before any socket is opened (or 503 when an upstream is unconfigured).
+// This is the same boundary the dev server draws in
 // `apps/cabinets/vite.config.ts` (`devAllowlists`) — ported here because
 // the published package has no Vite. Keep the two in step: a path added
-// there and not here is a path that works in dev and 404s for a player.
+// there and not here is a path that works in dev and is refused for a player.
 //
 // Pure on purpose. Every rule below is a test in `test/allow.test.ts`, and
 // a proxy rule that cannot be unit-tested is a proxy rule nobody re-reads.

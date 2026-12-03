@@ -89,4 +89,33 @@ describe('checkMcp', () => {
     expect(res.ok).toBe(false);
     expect(res.missing).toEqual(['fire']);
   });
+
+  it('ignores malformed non-JSON stdout lines alongside a valid tools/list response', async () => {
+    const server = await writeFakeServer(`
+      process.stdin.resume();
+      process.stdin.on('end', () => {
+        process.stdout.write('not-json-banner\\n{broken json\\n');
+        process.stdout.write(JSON.stringify({
+          jsonrpc: '2.0',
+          id: 2,
+          result: { tools: [{ name: 'fire' }] },
+        }) + '\\n');
+        process.stdout.write('trailing noise\\n');
+      });
+    `);
+    const res = await checkMcp(server, ['fire']);
+    expect(res).toEqual({ ok: true, found: ['fire'], missing: [], extra: [] });
+  });
+
+  it('times out cleanly when the MCP server hangs', async () => {
+    const server = await writeFakeServer(`setInterval(() => {}, 1000);`);
+    const res = await checkMcp(server, ['fire'], 50);
+    expect(res).toEqual({
+      ok: false,
+      found: [],
+      missing: ['fire'],
+      extra: [],
+      error: 'timed out',
+    });
+  });
 });

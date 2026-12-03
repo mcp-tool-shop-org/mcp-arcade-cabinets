@@ -421,6 +421,62 @@ class WorkerCase(unittest.TestCase):
             os.environ.clear()
             os.environ.update(old_env)
 
+    def test_returns_503_when_voice_is_none(self):
+        lid = self.voice.write_take('The plate is out.')
+        saved = worker.VOICE
+        worker.VOICE = None
+        try:
+            for path, body in (('/stats', None), (f'/audio/{lid}.wav', None),
+                               ('/speak', self.speak_body())):
+                with self.subTest(path=path):
+                    code, out, _ = self.call(path, token=TOKEN, body=body)
+                    self.assertEqual(code, 503)
+                    self.assertEqual(json.loads(out)['error'], 'voice worker not ready')
+        finally:
+            worker.VOICE = saved
+
+    def test_stalled_post_body_returns_408_without_traceback(self):
+        port = self.server.server_address[1]
+        old_timeout = worker.Handler.timeout
+        worker.Handler.timeout = 0.05
+        err = io.StringIO()
+        try:
+            with contextlib.redirect_stderr(err):
+                with socket.create_connection(('127.0.0.1', port), timeout=5) as sock:
+                    sock.sendall(
+                        f'POST /speak HTTP/1.0\r\n'
+                        f'Authorization: Bearer {TOKEN}\r\n'
+                        f'Content-Length: 50\r\n\r\n'.encode('ascii')
+                    )
+                    chunks = []
+                    while True:
+                        part = sock.recv(4096)
+                        if not part:
+                            break
+                        chunks.append(part)
+            raw = b''.join(chunks).decode('utf-8')
+            status_line, _, body = raw.partition('\r\n\r\n')
+            self.assertIn('408', status_line)
+            self.assertEqual(json.loads(body)['error'], 'request timeout')
+            self.assertNotIn('Traceback', err.getvalue())
+        finally:
+            worker.Handler.timeout = old_timeout
+
+    def test_send_bytes_swallows_broken_pipe_and_connection_reset(self):
+        for exc_cls in (BrokenPipeError, ConnectionResetError):
+            with self.subTest(exc_cls=exc_cls):
+                h = worker.Handler.__new__(worker.Handler)
+                h.send_response = lambda code: None
+                h.send_header = lambda k, v: None
+                h.end_headers = lambda: None
+
+                class BrokenWfile:
+                    def write(self, _data):
+                        raise exc_cls('client gone')
+
+                h.wfile = BrokenWfile()
+                h._send_bytes(200, 'application/json', b'{}')
+
 
 class CastHintCase(unittest.TestCase):
     def test_the_hint_names_every_boss_the_cabinet_ships(self):

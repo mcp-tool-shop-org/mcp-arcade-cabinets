@@ -14,8 +14,7 @@
 // the agent types. In that mode stdout belongs to the MCP transport and
 // nothing else may be written there.
 
-import { spawn } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -25,25 +24,37 @@ import { fileURLToPath } from 'node:url';
 // MCP server, and a help text does not need it bundled in to print four
 // words.
 import { VIBE_TOOL_NAMES } from '../../cabinet-server/src/tool-names';
-import { checkMcp } from '../../launcher/src/check';
 import {
+  bugsIn,
+  bundledTapesIn,
+  checkSeatUrls,
+  type CliArgs,
   exitAfter,
+  floorIn,
   forwardSignals,
+  installShutdown,
+  isDirectRun,
+  mcpIgnored,
+  movedPortLine,
   NODE_FLOOR,
   nodeMajor,
   NO_VERSION,
   openBrowser,
+  parseCliArgs,
+  runMcpCheck,
+  runMcpServer,
+  sayAll,
+  sayTrouble,
+  startPlayServer,
   versionExit,
   versionIn,
 } from '../../launcher/src/core';
 import {
-  checkSeatUrl,
   createCabinetServer,
   DARK,
+  faultLine,
   HOST,
-  listenFrom,
-  listenLines,
-  seatHaltLines,
+  type ServeOpts,
 } from '../../launcher/src/serve';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -71,13 +82,7 @@ const DEFAULT_VOICE = 'http://127.0.0.1:7788';
 export const MCP_TOOLS = VIBE_TOOL_NAMES.join(', ');
 
 /** What the arguments asked for. */
-export interface Args {
-  mode: 'play' | 'mcp' | 'check' | 'help' | 'version';
-  port: number;
-  open: boolean;
-  /** The argument that made no sense, when the mode is `help` because of it. */
-  bad?: string;
-}
+export type Args = CliArgs;
 
 /**
  * The whole help, for `--help` and for nothing else. The same sections in the
@@ -133,21 +138,11 @@ export function badArgLines(bad: string): string[] {
   return [bad, '', 'next: npx @mcptoolshop/vibe-typer --help'];
 }
 
-/**
- * Trouble, in the cabinet's own words, on stderr. Never stdout: under `--mcp`
- * stdout belongs to the transport, and a line of ours on it is a broken
- * session rather than a message.
- */
-export function sayTrouble(line: string): void {
-  process.stderr.write(`${line}\n`);
-}
+export { sayTrouble };
 
 /** The first thing wrong with the two addresses in the environment, or null. */
 export function checkSeats(env: NodeJS.ProcessEnv = process.env): string | null {
-  return (
-    checkSeatUrl('OLLAMA_URL', env.OLLAMA_URL ?? DEFAULT_OLLAMA) ??
-    checkSeatUrl('VOICE_URL', env.VOICE_URL ?? DEFAULT_VOICE)
-  );
+  return checkSeatUrls(env, DEFAULT_OLLAMA, DEFAULT_VOICE);
 }
 
 /**
@@ -171,30 +166,7 @@ export function seatLines(env: NodeJS.ProcessEnv = process.env): string[] {
 
 /** Read the arguments. Pure, so the table of cases is a test. */
 export function parseArgs(argv: readonly string[]): Args {
-  const out: Args = { mode: 'play', port: DEFAULT_PORT, open: true };
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i];
-    if (arg === '--mcp') out.mode = 'mcp';
-    else if (arg === '--check') out.mode = 'check';
-    else if (arg === '-h' || arg === '--help') return { ...out, mode: 'help' };
-    else if (arg === '-v' || arg === '--version') return { ...out, mode: 'version' };
-    else if (arg === '--no-open') out.open = false;
-    else if (arg === '--port') {
-      const raw = argv[i + 1];
-      i += 1;
-      // Decimal digits and nothing else, because `Number` takes forms the
-      // help text does not describe and silently means something by them:
-      // `0x1f90` is 8080, ` 7777 ` is 7777, `1e3` is 1000.
-      const port = /^\d+$/.test(raw ?? '') ? Number(raw) : NaN;
-      if (!Number.isInteger(port) || port < 1 || port > 65_535) {
-        return { ...out, mode: 'help', bad: `--port wants 1-65535, got ${raw ?? '(nothing)'}` };
-      }
-      out.port = port;
-    } else if (arg !== undefined) {
-      return { ...out, mode: 'help', bad: `unknown argument ${arg}` };
-    }
-  }
-  return out;
+  return parseCliArgs(argv, DEFAULT_PORT);
 }
 
 /**
@@ -217,20 +189,7 @@ export function version(): string {
   return said;
 }
 
-/**
- * Where to report a launcher that is broken, read off the package rather than
- * spelled a second time here. Null when even that cannot be read, in which
- * case the messages below simply leave the clause out.
- */
-export function bugsIn(dir: string): string | null {
-  try {
-    const raw = readFileSync(path.resolve(dir, '..', 'package.json'), 'utf8');
-    const parsed = JSON.parse(raw) as { bugs?: { url?: unknown } };
-    return typeof parsed.bugs?.url === 'string' ? parsed.bugs.url : null;
-  } catch {
-    return null;
-  }
-}
+export { bugsIn };
 
 /**
  * What to say when a piece of the package is not in the package. The
@@ -247,41 +206,14 @@ export function missingLines(what: string, expected: string, bugs: string | null
   ];
 }
 
-/** Say a whole message, a line at a time, in the cabinet's one voice. */
-function sayAll(lines: readonly string[]): void {
-  for (const line of lines) sayTrouble(line);
-}
-
-/**
- * What to say when the walk took a port the player did not ask for, or null
- * when it took the one they did.
- */
-export function movedPortLine(asked: number, got: number): string | null {
-  return asked === got ? null : `port ${asked} was busy, so this one is on ${got}`;
-}
+export { movedPortLine };
 
 /** How many tapes are bundled in this package, or null when there are none. */
 function bundledTapes(): number | null {
-  try {
-    const names = readdirSync(TAPES_DIR).filter((name) => name.endsWith('.tape.json'));
-    return names.length > 0 ? names.length : null;
-  } catch {
-    return null;
-  }
+  return bundledTapesIn(TAPES_DIR);
 }
 
-/**
- * What `--mcp` silently ignores, said so an operator who passed it in a
- * script does not think it was accepted.
- */
-export function mcpIgnored(argv: readonly string[]): string[] {
-  const lines: string[] = [];
-  if (argv.includes('--port')) lines.push('--port has no meaning with --mcp; nothing is listening');
-  if (argv.includes('--no-open')) {
-    lines.push('--no-open has no meaning with --mcp; no browser is opened');
-  }
-  return lines;
-}
+export { mcpIgnored };
 
 /**
  * The halt for a Node older than the floor, or null when the one running is
@@ -322,133 +254,67 @@ export function mcpStartLines(
 }
 
 function runMcp(argv: readonly string[]): void {
-  if (!existsSync(MCP_SERVER)) {
-    sayAll(
-      missingLines(
-        'cabinet server missing from this package',
-        'dist/cabinet-stdio.js',
-        bugsIn(here),
-      ),
-    );
-    process.exitCode = 1;
-    return;
-  }
-  const env = { ...process.env };
-  // The bundled tapes live in the package; the repo layout the server
-  // resolves by default is not there. An explicit CABINET_TAPES wins.
-  if (!env.CABINET_TAPES && existsSync(TAPES_DIR)) env.CABINET_TAPES = TAPES_DIR;
-  sayAll(mcpIgnored(argv));
-  sayAll(mcpStartLines(process.env));
-  const child = spawn(process.execPath, [MCP_SERVER], { stdio: 'inherit', env });
-  const stopForwarding = forwardSignals(child);
-  child.on('error', (err: Error) => {
-    stopForwarding();
-    process.stderr.write(`cabinet server did not start: ${err.message}\n`);
-    process.exitCode = 1;
-  });
-  child.on('exit', (code, signal) => {
-    stopForwarding();
-    process.exitCode = exitAfter(code, signal);
-    // Now that our own handler is gone the default action takes effect, and
-    // whoever started us sees a signal death rather than an exit status.
-    if (signal && process.platform !== 'win32') process.kill(process.pid, signal);
+  runMcpServer({
+    mcpServer: MCP_SERVER,
+    tapesDir: TAPES_DIR,
+    argv,
+    startLines: mcpStartLines(process.env),
+    missing: missingLines(
+      'cabinet server missing from this package',
+      'dist/cabinet-stdio.js',
+      bugsIn(here),
+    ),
   });
 }
 
 /** Verify the MCP server lists the expected tools and exit. */
 async function runCheck(): Promise<void> {
-  if (!existsSync(MCP_SERVER)) {
-    sayAll(
-      missingLines(
-        'cabinet server missing from this package',
-        'dist/cabinet-stdio.js',
-        bugsIn(here),
-      ),
-    );
-    process.exitCode = 1;
-    return;
-  }
-  const result = await checkMcp(MCP_SERVER, VIBE_TOOL_NAMES);
-  if (result.ok) {
-    process.stdout.write(`tools/list: ${result.found.join(',')}\n`);
-    process.stdout.write('check passed\n');
-  } else {
-    process.stderr.write(`check failed: ${result.error ?? 'unexpected tools'}\n`);
-    process.stderr.write(`found: ${result.found.join(',') || '(none)'}\n`);
-    process.exitCode = 1;
-  }
+  await runMcpCheck({
+    mcpServer: MCP_SERVER,
+    tools: VIBE_TOOL_NAMES,
+    missing: missingLines(
+      'cabinet server missing from this package',
+      'dist/cabinet-stdio.js',
+      bugsIn(here),
+    ),
+  });
+}
+
+/**
+ * The shape this cabinet stands its shell up in. Exported so which seats it
+ * lights is a test rather than a reading of `runPlay`.
+ */
+export function serveOpts(env: NodeJS.ProcessEnv = process.env): ServeOpts {
+  return {
+    playDir: PLAY_DIR,
+    sayModule: DARK,
+    endlessModule: existsSync(ENDLESS_MODULE) ? ENDLESS_MODULE : null,
+    ollamaUrl: env.OLLAMA_URL ?? DEFAULT_OLLAMA,
+    voiceUrl: env.VOICE_URL ?? DEFAULT_VOICE,
+    voiceToken: env.VOICE_TOKEN ?? null,
+    anthropicKey: null,
+    onTrouble: sayTrouble,
+    version: version(),
+  };
 }
 
 /** Stand the shell up and open it. */
 async function runPlay(args: Args): Promise<void> {
-  // The environment is read before the package is, because a bad address is
-  // the player's to fix and a missing shell is ours.
-  const bad = checkSeats();
-  if (bad) {
-    sayAll(seatHaltLines(bad));
-    process.exitCode = 1;
-    return;
-  }
-  if (!existsSync(PLAY_DIR)) {
-    sayAll(
-      missingLines('the shell is missing from this package', 'dist/play/index.html', bugsIn(here)),
-    );
-    process.exitCode = 1;
-    return;
-  }
-  const server = createCabinetServer({
+  await startPlayServer({
+    title: 'Vibe Typer',
     playDir: PLAY_DIR,
-    // The say seat is the shooter's grammar — the boss's line over a wave —
-    // and this cabinet has no bosses, so `/cabinet/say` is not lit. The
-    // endless seat is named separately and points at the same bundle.
-    // `DARK` rather than null: null means a bundle this package expected on
-    // disk and did not find, and a seat that is dark by design is not a
-    // broken download. The two used to answer the same 503.
-    sayModule: DARK,
-    endlessModule: existsSync(ENDLESS_MODULE) ? ENDLESS_MODULE : null,
-    ollamaUrl: process.env.OLLAMA_URL ?? DEFAULT_OLLAMA,
-    // The voice worker, lit since slice 4C: the user says their own asks,
-    // check-ins and reactions, and the page reaches the worker here. It was
-    // null at 0.10.0 because nothing on this cabinet's page called `/voice`;
-    // now the Voice checkbox does, and a proxy with no caller has become a
-    // caller with no proxy. The allowlist is the shooter's, shared, and the
-    // bearer is added on this side so the page never holds it.
-    voiceUrl: process.env.VOICE_URL ?? DEFAULT_VOICE,
-    voiceToken: process.env.VOICE_TOKEN ?? null,
-    // Local only, and that is what the page promises. The menu names the
-    // seat from the daemon's own tag list, so a hidden Claude tier would
-    // put a name on screen that did not write the line — and would spend a
-    // player's key on a game that never asked for one.
-    anthropicKey: null,
-    onTrouble: sayTrouble,
-    version: version(),
+    badSeats: checkSeats(),
+    missingShell: missingLines(
+      'the shell is missing from this package',
+      'dist/play/index.html',
+      bugsIn(here),
+    ),
+    createServer: () => createCabinetServer(serveOpts()),
+    port: args.port,
+    open: args.open,
+    seatLines: seatLines(),
+    host: HOST,
   });
-  let port: number;
-  try {
-    port = await listenFrom(server, args.port);
-  } catch (err: unknown) {
-    sayAll(listenLines(err, args.port));
-    process.exitCode = 1;
-    return;
-  }
-  // The walk is documented in --help, but the run is where a player who
-  // scripted --port 8080 or bookmarked 7778 finds out. Said on stderr, beside
-  // the seat lines and for their reason: stdout stays the two lines a pipe
-  // reads.
-  const moved = movedPortLine(args.port, port);
-  if (moved) sayTrouble(moved);
-  const url = `http://${HOST}:${port}/`;
-  process.stdout.write(`Vibe Typer is at ${url}\n`);
-  process.stdout.write('Ctrl-C closes the cabinet.\n');
-  for (const line of seatLines()) sayTrouble(line);
-  if (args.open) openBrowser(url);
-  const close = () => {
-    server.close(() => process.exit(0));
-    // A held-open keep-alive socket must not outlast the Ctrl-C.
-    setTimeout(() => process.exit(0), 500).unref();
-  };
-  process.on('SIGINT', close);
-  process.on('SIGTERM', close);
 }
 
 /** The entry. Exported so a test can drive it without a subprocess. */
@@ -496,15 +362,19 @@ export {
   exitAfter,
   floorIn,
   forwardSignals,
+  installShutdown,
+  isDirectRun,
   NODE_FLOOR,
   nodeMajor,
   NO_VERSION,
   openBrowser,
   versionExit,
   versionIn,
-} from '../../launcher/src/core';
+};
 
-const invoked = process.argv[1] ? path.resolve(process.argv[1]) : '';
-if (invoked === fileURLToPath(import.meta.url)) {
-  void main(process.argv.slice(2));
+if (isDirectRun(import.meta.url)) {
+  void main(process.argv.slice(2)).catch((err: unknown) => {
+    sayTrouble(faultLine(err));
+    process.exitCode = 1;
+  });
 }

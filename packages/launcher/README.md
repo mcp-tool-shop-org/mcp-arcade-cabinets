@@ -78,7 +78,7 @@ Without a daemon the bosses fly their scripted phases, which is the game as desi
 
 The server binds `127.0.0.1` and only `127.0.0.1` — the game is not put on your network.
 
-Your daemon is reached through a fixed allowlist, not a general proxy. Seven calls pass and no others: the model list, chat and generate on Ollama; health, stats, speak and cached takes on the voice worker. Everything else is a 404 before a socket is opened — no pull, no delete, no create. `VOICE_TOKEN` and `ANTHROPIC_API_KEY` are used on the node side and never reach the page.
+Your daemon is reached through a fixed allowlist, not a general proxy. Seven calls pass and no others: the model list, chat and generate on Ollama; health, stats, speak and cached takes on the voice worker. Disallowed proxy paths return 403 before a socket is opened — no pull, no delete, no create — and an unconfigured upstream returns 503. `VOICE_TOKEN` and `ANTHROPIC_API_KEY` are used on the node side and never reach the page.
 
 No telemetry, no analytics, no network call of its own. The `--mcp` server needs no network at all.
 
@@ -98,7 +98,7 @@ No telemetry, no analytics, no network call of its own. The `--mcp` server needs
 | Environment          |                                                                                                                                      |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `OLLAMA_URL`         | the daemon the bosses sit at (default `http://127.0.0.1:11434`)                                                                      |
-| `VOICE_URL`          | the voice worker, when you run one                                                                                                   |
+| `VOICE_URL`          | the voice worker, when you run one (default `http://127.0.0.1:7788`)                                                               |
 | `VOICE_TOKEN`        | the worker's bearer; added server-side                                                                                               |
 | `ANTHROPIC_API_KEY`  | the Claude tier's key; never in the page, never spent unless asked                                                                   |
 | `CABINET_SAY_CLAUDE` | `on` hands the boss lines to Claude on that key; it costs money and stops after a ceiling of lines a run, then the local tier writes |
@@ -116,7 +116,7 @@ The tapes are recorded by [mcp-arcade](https://github.com/mcp-tool-shop-org/mcp-
 There is also a Docker image of the MCP server, if you would rather not have Node. The [packages page](https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets/pkgs/container/mcp-arcade-cabinets) lists the tags:
 
 ```bash
-docker run -i --rm ghcr.io/mcp-tool-shop-org/mcp-arcade-cabinets:0.12.0
+docker run -i --rm ghcr.io/mcp-tool-shop-org/mcp-arcade-cabinets:0.13.3
 ```
 
 - [Play in the browser, no install](https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/play/)

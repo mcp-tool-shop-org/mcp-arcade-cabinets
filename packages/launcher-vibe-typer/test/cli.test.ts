@@ -25,10 +25,12 @@ import {
   parseArgs,
   sayTrouble,
   seatLines,
+  serveOpts,
   version,
   versionExit,
   versionIn,
 } from '../src/cli';
+import { DARK } from '../../launcher/src/serve';
 
 const PKG = path.resolve(__dirname, '..');
 const MANIFEST = JSON.parse(readFileSync(path.join(PKG, 'package.json'), 'utf8')) as {
@@ -643,5 +645,24 @@ describe('what --check does when the cabinet server is missing', () => {
     expect(said).toContain('cabinet server missing from this package');
     expect(said).toContain('- expected: dist/cabinet-stdio.js');
     expect(stdout).toBe('');
+  });
+
+  it('exports serveOpts with sayModule DARK and anthropicKey always null, and rejects conflicting flags', () => {
+    const opts = serveOpts({
+      OLLAMA_URL: 'http://127.0.0.1:11435',
+      VOICE_URL: 'http://127.0.0.1:7789',
+      VOICE_TOKEN: 'v-tok',
+      ANTHROPIC_API_KEY: 'sk-ant-ignored',
+      CABINET_SAY_CLAUDE: 'on',
+    });
+    expect(opts.sayModule).toBe(DARK);
+    expect(opts.anthropicKey).toBeNull();
+    expect(opts.ollamaUrl).toBe('http://127.0.0.1:11435');
+    expect(opts.voiceUrl).toBe('http://127.0.0.1:7789');
+    expect(opts.voiceToken).toBe('v-tok');
+
+    const conflict = parseArgs(['--check', '--mcp']);
+    expect(conflict.mode).toBe('help');
+    expect(conflict.bad).toContain('--mcp and --check');
   });
 });

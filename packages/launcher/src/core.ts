@@ -2,10 +2,14 @@
 // cabinet costs less and the two that exist do not drift.
 
 import { spawn } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import type { Server } from 'node:http';
 import { constants as osConstants } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { checkMcp } from './check';
+import { checkSeatUrl, listenFrom, listenLines, seatHaltLines } from './serve';
 
 // ---------------------------------------------------------------------------
 // Version
@@ -144,14 +148,27 @@ export interface SignalHost {
   off: (signal: NodeJS.Signals, handler: () => void) => unknown;
 }
 
-/** Pass SIGINT and SIGTERM on to the child, and hand back the way to stop. */
-export function forwardSignals(
-  child: { killed: boolean; kill: (signal: NodeJS.Signals) => void },
-  host: SignalHost = process,
-): () => void {
+export interface SignalChild {
+  killed?: boolean;
+  exitCode?: number | null;
+  signalCode?: NodeJS.Signals | null;
+  kill: (signal: NodeJS.Signals) => void;
+}
+
+/**
+ * Pass SIGINT and SIGTERM on to the child, and hand back the way to stop.
+ * Forwards follow-up escalation signals (e.g. SIGTERM after SIGINT) as long
+ * as the child has not exited, swallowing ESRCH if it exited concurrently.
+ */
+export function forwardSignals(child: SignalChild, host: SignalHost = process): () => void {
   const installed = (['SIGINT', 'SIGTERM'] as const).map((signal) => {
     const handler = () => {
-      if (!child.killed) child.kill(signal);
+      if (child.exitCode != null || child.signalCode != null) return;
+      try {
+        child.kill(signal);
+      } catch {
+        /* Child already exited (ESRCH). */
+      }
     };
     host.on(signal, handler);
     return [signal, handler] as const;
@@ -165,4 +182,242 @@ export function forwardSignals(
 export function exitAfter(code: number | null, signal: NodeJS.Signals | null): number {
   if (!signal) return code ?? 0;
   return 128 + (osConstants.signals[signal] ?? 0);
+}
+
+// ---------------------------------------------------------------------------
+// Shared CLI helpers
+// ---------------------------------------------------------------------------
+
+/** What the arguments asked for. */
+export interface CliArgs {
+  mode: 'play' | 'mcp' | 'check' | 'help' | 'version';
+  port: number;
+  open: boolean;
+  /** The argument that made no sense, when the mode is `help` because of it. */
+  bad?: string;
+}
+
+function realOrResolved(target: string): string {
+  try {
+    return realpathSync(target);
+  } catch {
+    return path.resolve(target);
+  }
+}
+
+/**
+ * True when this module is the script invoked directly via Node (handling
+ * symlinked bin entries such as `npx`, `npm link`, or `pnpm exec`).
+ */
+export function isDirectRun(metaUrl: string, argv1 = process.argv[1]): boolean {
+  if (!argv1) return false;
+  return realOrResolved(argv1) === realOrResolved(fileURLToPath(metaUrl));
+}
+
+/** Trouble, in the cabinet's own words, on stderr. */
+export function sayTrouble(line: string): void {
+  process.stderr.write(`${line}\n`);
+}
+
+/** Say a whole message, a line at a time, in the cabinet's one voice. */
+export function sayAll(lines: readonly string[]): void {
+  for (const line of lines) sayTrouble(line);
+}
+
+/** Read CLI arguments with a cabinet's default port. */
+export function parseCliArgs(argv: readonly string[], defaultPort: number): CliArgs {
+  const out: CliArgs = { mode: 'play', port: defaultPort, open: true };
+  let sawMcp = false;
+  let sawCheck = false;
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === '--mcp') {
+      sawMcp = true;
+      out.mode = 'mcp';
+    } else if (arg === '--check') {
+      sawCheck = true;
+      out.mode = 'check';
+    } else if (arg === '-h' || arg === '--help') {
+      return { ...out, mode: 'help' };
+    } else if (arg === '-v' || arg === '--version') {
+      return { ...out, mode: 'version' };
+    } else if (arg === '--no-open') {
+      out.open = false;
+    } else if (arg === '--port') {
+      const raw = argv[i + 1];
+      i += 1;
+      const port = /^\d+$/.test(raw ?? '') ? Number(raw) : NaN;
+      if (!Number.isInteger(port) || port < 1 || port > 65_535) {
+        return { ...out, mode: 'help', bad: `--port wants 1-65535, got ${raw ?? '(nothing)'}` };
+      }
+      out.port = port;
+    } else if (arg !== undefined) {
+      return { ...out, mode: 'help', bad: `unknown argument ${arg}` };
+    }
+  }
+  if (sawMcp && sawCheck) {
+    return { ...out, mode: 'help', bad: '--mcp and --check cannot be used together' };
+  }
+  return out;
+}
+
+/** Validate OLLAMA_URL and VOICE_URL from env with defaults. */
+export function checkSeatUrls(
+  env: NodeJS.ProcessEnv,
+  defaultOllama: string,
+  defaultVoice: string,
+): string | null {
+  return (
+    checkSeatUrl('OLLAMA_URL', env.OLLAMA_URL ?? defaultOllama) ??
+    checkSeatUrl('VOICE_URL', env.VOICE_URL ?? defaultVoice)
+  );
+}
+
+/** Where to report a broken launcher, read off package.json one directory up. */
+export function bugsIn(dir: string): string | null {
+  try {
+    const raw = readFileSync(path.resolve(dir, '..', 'package.json'), 'utf8');
+    const parsed = JSON.parse(raw) as { bugs?: { url?: unknown } };
+    return typeof parsed.bugs?.url === 'string' ? parsed.bugs.url : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Count bundled `.tape.json` files in `tapesDir`, or null if unavailable/empty. */
+export function bundledTapesIn(tapesDir: string): number | null {
+  try {
+    const names = readdirSync(tapesDir).filter((name) => name.endsWith('.tape.json'));
+    return names.length > 0 ? names.length : null;
+  } catch {
+    return null;
+  }
+}
+
+/** What to say when the port walk moved, or null when it took the requested port. */
+export function movedPortLine(asked: number, got: number): string | null {
+  return asked === got ? null : `port ${asked} was busy, so this one is on ${got}`;
+}
+
+/** Play-mode flags `--mcp` ignores, reported to stderr. */
+export function mcpIgnored(argv: readonly string[]): string[] {
+  const lines: string[] = [];
+  if (argv.includes('--port')) lines.push('--port has no meaning with --mcp; nothing is listening');
+  if (argv.includes('--no-open')) {
+    lines.push('--no-open has no meaning with --mcp; no browser is opened');
+  }
+  return lines;
+}
+
+/** Install a re-entrant SIGINT/SIGTERM graceful shutdown handler for an HTTP server. */
+export function installShutdown(
+  server: Server & { closeIdleConnections?: () => void },
+  exit: (code: number) => void = (code) => process.exit(code),
+  host: SignalHost = process,
+): () => void {
+  let closing = false;
+  const close = () => {
+    if (closing) return;
+    closing = true;
+    server.closeIdleConnections?.();
+    server.close(() => exit(0));
+    setTimeout(() => exit(0), 500).unref();
+  };
+  host.on('SIGINT', close);
+  host.on('SIGTERM', close);
+  return close;
+}
+
+/** Spawn the stdio MCP server and forward signals/exit status. */
+export function runMcpServer(opts: {
+  mcpServer: string;
+  tapesDir: string;
+  argv: readonly string[];
+  startLines: readonly string[];
+  missing: readonly string[];
+}): void {
+  if (!existsSync(opts.mcpServer)) {
+    sayAll(opts.missing);
+    process.exitCode = 1;
+    return;
+  }
+  const env = { ...process.env };
+  if (!env.CABINET_TAPES && existsSync(opts.tapesDir)) env.CABINET_TAPES = opts.tapesDir;
+  sayAll(mcpIgnored(opts.argv));
+  sayAll(opts.startLines);
+  const child = spawn(process.execPath, [opts.mcpServer], { stdio: 'inherit', env });
+  const stopForwarding = forwardSignals(child);
+  child.on('error', (err: Error) => {
+    stopForwarding();
+    process.stderr.write(`cabinet server did not start: ${err.message}\n`);
+    process.exitCode = 1;
+  });
+  child.on('exit', (code, signal) => {
+    stopForwarding();
+    process.exitCode = exitAfter(code, signal);
+    if (signal && process.platform !== 'win32') process.kill(process.pid, signal);
+  });
+}
+
+/** Verify the MCP server lists the expected tools and exit. */
+export async function runMcpCheck(opts: {
+  mcpServer: string;
+  tools: readonly string[];
+  missing: readonly string[];
+}): Promise<void> {
+  if (!existsSync(opts.mcpServer)) {
+    sayAll(opts.missing);
+    process.exitCode = 1;
+    return;
+  }
+  const result = await checkMcp(opts.mcpServer, opts.tools);
+  if (result.ok) {
+    process.stdout.write(`tools/list: ${result.found.join(',')}\n`);
+    process.stdout.write('check passed\n');
+  } else {
+    process.stderr.write(`check failed: ${result.error ?? 'unexpected tools'}\n`);
+    process.stderr.write(`found: ${result.found.join(',') || '(none)'}\n`);
+    process.exitCode = 1;
+  }
+}
+
+/** Listen on `args.port` (walking past busy ports), print banner/seat info, and wire shutdown. */
+export async function startPlayServer(opts: {
+  title: string;
+  playDir: string;
+  badSeats: string | null;
+  missingShell: readonly string[];
+  createServer: () => Server;
+  port: number;
+  open: boolean;
+  seatLines: readonly string[];
+  host: string;
+}): Promise<void> {
+  if (opts.badSeats) {
+    sayAll(seatHaltLines(opts.badSeats));
+    process.exitCode = 1;
+    return;
+  }
+  if (!existsSync(opts.playDir)) {
+    sayAll(opts.missingShell);
+    process.exitCode = 1;
+    return;
+  }
+  const server = opts.createServer();
+  let port: number;
+  try {
+    port = await listenFrom(server, opts.port);
+  } catch (err: unknown) {
+    sayAll(listenLines(err, opts.port));
+    process.exitCode = 1;
+    return;
+  }
+  const moved = movedPortLine(opts.port, port);
+  if (moved) sayTrouble(moved);
+  const url = `http://${opts.host}:${port}/`;
+  process.stdout.write(`${opts.title} is at ${url}\n`);
+  process.stdout.write('Ctrl-C closes the cabinet.\n');
+  for (const line of opts.seatLines) sayTrouble(line);
+  if (opts.open) openBrowser(url);
+  installShutdown(server);
 }

@@ -33,9 +33,10 @@
 //   EXTERNAL_VERIFIER 1 — CI runs the published bins, which is a different
 //     process than the one that built them, but not a different family.
 
+import { realpathSync } from 'node:fs';
 import { cp, mkdir, readdir, readFile, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { build } from 'esbuild';
 
@@ -417,6 +418,37 @@ export async function checkDist({ cabinet, out }) {
     ]);
   }
 
+  const tapeFiles = (await readdir(path.join(dist, 'tapes'))).filter((n) => n.endsWith('.tape.json'));
+  if (tapeFiles.length === 0) {
+    halt([
+      `launcher: ${spec.name}'s dist/tapes has no .tape.json files`,
+      '- expected: at least one *.tape.json in dist/tapes',
+      '',
+      'next: check fixtures/tapes and pnpm build:launcher',
+    ]);
+  }
+
+  const serverExport = spec.stdio === 'ghost' ? 'askSayFor' : 'askEndlessFor';
+  let serverMod;
+  try {
+    serverMod = await import(pathToFileURL(path.join(dist, 'cabinet-server.js')).href);
+  } catch (err) {
+    halt([
+      `launcher: ${spec.name}'s cabinet-server.js could not be loaded`,
+      `- error: ${err instanceof Error ? err.message : String(err)}`,
+      '',
+      'next: pnpm -F @mcp-arcade-cabinets/cabinet-server build, then pnpm build:launcher',
+    ]);
+  }
+  if (!serverMod || typeof serverMod[serverExport] !== 'function') {
+    halt([
+      `launcher: ${spec.name}'s cabinet-server.js is missing ${serverExport}`,
+      `- expected: exported function ${serverExport} in ${inDist('cabinet-server.js')}`,
+      '',
+      'next: pnpm -F @mcp-arcade-cabinets/cabinet-server build, then pnpm build:launcher',
+    ]);
+  }
+
   // Which cabinet's `--mcp` this package actually carries. The layout check
   // above only asks whether cabinet-stdio.js is there; nothing asked whose it
   // was, so a crossed STDIO_BUNDLES mapping (or a cabinet-server build that
@@ -576,8 +608,16 @@ export async function pack({ cabinet, out }) {
   process.stderr.write(`launcher: ${spec.name} dist ready at ${path.relative(repo, dist)}\n`);
 }
 
-const invoked = process.argv[1] ? path.resolve(process.argv[1]) : '';
-if (invoked === fileURLToPath(import.meta.url)) {
+function realOrResolved(target) {
+  try {
+    return realpathSync(target);
+  } catch {
+    return path.resolve(target);
+  }
+}
+
+const invoked = process.argv[1] ? realOrResolved(process.argv[1]) : '';
+if (invoked === realOrResolved(fileURLToPath(import.meta.url))) {
   const args = parsePackArgs(process.argv.slice(2));
   if (args.bad) {
     halt([

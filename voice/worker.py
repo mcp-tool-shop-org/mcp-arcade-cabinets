@@ -358,13 +358,23 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):  # quiet
         return
 
+    def _send_bytes(self, code: int, ctype: str, data: bytes,
+                    extra_headers: dict[str, str] | None = None):
+        try:
+            self.send_response(code)
+            self.send_header('content-type', ctype)
+            self.send_header('content-length', str(len(data)))
+            if extra_headers:
+                for k, v in extra_headers.items():
+                    self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError, TimeoutError, OSError):
+            return
+
     def _json(self, code: int, body: dict):
         data = json.dumps(body).encode('utf-8')
-        self.send_response(code)
-        self.send_header('content-type', 'application/json')
-        self.send_header('content-length', str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
+        self._send_bytes(code, 'application/json', data)
 
     def _refuse(self, code: int, error: str):
         """A 401 or a 400, counted and said once so it is not invisible.
@@ -404,6 +414,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == '/stats':
             if not self._allowed():
                 return self._refuse(401, 'a bearer token is required')
+            if VOICE is None:
+                return self._json(503, {'error': 'voice worker not ready'})
             voice_lock = getattr(VOICE, 'lock', contextlib.nullcontext())
             with voice_lock:
                 cached_count = len(list(VOICE.cache.glob('*.receipt.json')))
@@ -421,6 +433,8 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith('/audio/') and path.endswith('.wav'):
             if not self._allowed():
                 return self._refuse(401, 'a bearer token is required')
+            if VOICE is None:
+                return self._json(503, {'error': 'voice worker not ready'})
             lid = path[len('/audio/'):-4]
             if not TAKE_ID.fullmatch(lid):
                 return self._json(404, {'error': 'no such take'})
@@ -439,12 +453,7 @@ class Handler(BaseHTTPRequestHandler):
                     data = wav.read_bytes()
                 except (OSError, ValueError):
                     return self._json(404, {'error': 'no such take'})
-            self.send_response(200)
-            self.send_header('content-type', 'audio/wav')
-            self.send_header('content-length', str(len(data)))
-            self.send_header('cache-control', 'max-age=86400')
-            self.end_headers()
-            self.wfile.write(data)
+            self._send_bytes(200, 'audio/wav', data, {'cache-control': 'max-age=86400'})
             return
         return self._json(404, {'error': 'no such path'})
 
@@ -454,6 +463,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(404, {'error': 'no such path'})
         if not self._allowed():
             return self._refuse(401, 'a bearer token is required')
+        if VOICE is None:
+            return self._json(503, {'error': 'voice worker not ready'})
         raw_len = self.headers.get('content-length')
         if raw_len is None:
             return self._refuse(400, 'bad content-length')
@@ -463,7 +474,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._refuse(400, 'bad content-length')
         if n < 0 or n > MAX_SPEAK_BODY:
             return self._refuse(400, 'bad content-length')
-        raw_body = self.rfile.read(n)
+        try:
+            raw_body = self.rfile.read(n)
+        except TimeoutError:
+            return self._json(408, {'error': 'request timeout'})
+        except OSError:
+            return
         try:
             body = json.loads(raw_body)
         except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
@@ -671,6 +687,8 @@ def main(argv: list[str] | None = None) -> int:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
+    finally:
+        server.server_close()
     return 0
 
 

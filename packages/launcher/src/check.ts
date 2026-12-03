@@ -74,7 +74,11 @@ export function parseToolsListLines(lines: readonly string[]): string[] {
  * Run a headless check on the MCP server at `serverPath`, expecting exactly
  * the named tools. Returns a result object suitable for printing and exiting.
  */
-export async function checkMcp(serverPath: string, want: readonly string[]): Promise<CheckResult> {
+export async function checkMcp(
+  serverPath: string,
+  want: readonly string[],
+  timeoutMs = CHECK_TIMEOUT_MS,
+): Promise<CheckResult> {
   const wantSet = new Set(want);
   const lines: string[] = [];
   let remainder = '';
@@ -95,7 +99,7 @@ export async function checkMcp(serverPath: string, want: readonly string[]): Pro
     const timer = setTimeout(() => {
       child.kill('SIGTERM');
       finish({ ok: false, found: [], missing: [...want], extra: [], error: 'timed out' });
-    }, CHECK_TIMEOUT_MS);
+    }, timeoutMs);
 
     child.stdout!.setEncoding('utf8');
     child.stdout!.on('data', (chunk: string) => {

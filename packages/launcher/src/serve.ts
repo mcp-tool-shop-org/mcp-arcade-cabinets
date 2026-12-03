@@ -147,6 +147,8 @@ export interface ServeOpts {
    * retired. The launcher points this at stderr; a test points it at an array.
    */
   onTrouble?: (line: string) => void;
+  /** Optional upload-body timeout override (defaults to BODY_TIMEOUT_MS). */
+  bodyTimeoutMs?: number;
 }
 
 /** A network seat a cabinet reaches out to, in the words a player would use. */
@@ -236,6 +238,12 @@ export function checkSeatUrl(name: string, raw: string): string | null {
     return `${name} wants an http:// or https:// address, got ${raw}`;
   }
   if (parsed.hostname === '') return `${name} names no host, got ${raw}`;
+  if (parsed.username !== '' || parsed.password !== '') {
+    return `${name} must not embed credentials`;
+  }
+  if (parsed.search !== '' || parsed.hash !== '') {
+    return `${name} must not include a query or fragment, got ${raw}`;
+  }
   return null;
 }
 
@@ -462,6 +470,18 @@ export function seatWatch(onTrouble?: (line: string) => void) {
       state.set(seat, 'quiet');
       onTrouble?.(troubleLine(seat, url, err));
     },
+    /** An HTTP response arrived; 401 and 5xx surface once instead of marking healthy. */
+    httpStatus(seat: TroubleSeat, url: string, status: number): void {
+      if (status === 401 || status >= 500) {
+        if (state.get(seat) === 'quiet') return;
+        state.set(seat, 'quiet');
+        const detail =
+          status === 401 ? 'refused the bearer token (HTTP 401)' : `answered HTTP ${status}`;
+        onTrouble?.(`${SEAT_WORD[seat]} at ${url} ${detail}`);
+        return;
+      }
+      this.answering(seat, url);
+    },
     /** A call to this seat came back. Says so only when it had gone quiet. */
     answering(seat: TroubleSeat, url: string): void {
       if (state.get(seat) !== 'quiet') {
@@ -625,6 +645,7 @@ async function proxy(
   seat: TroubleSeat,
   watch: SeatWatch,
   onTrouble?: (line: string) => void,
+  bodyTimeoutMs?: number,
 ): Promise<void> {
   const raw = req.url ?? '';
   const cut = raw.indexOf('?');
@@ -651,7 +672,7 @@ async function proxy(
       req.resume();
       return;
     }
-    const read = await readBody(req, PROXY_MAX_BYTES);
+    const read = await readBody(req, PROXY_MAX_BYTES, bodyTimeoutMs);
     if ('tooLarge' in read) {
       rejectTooLarge(req, res, PROXY_MAX_BYTES);
       return;
@@ -680,11 +701,12 @@ async function proxy(
     const upstream = await fetch(target, {
       method,
       headers,
+      redirect: 'error',
       signal: ctl.signal,
       ...(body ? { body: new Uint8Array(body) } : {}),
     });
     clearTimeout(slow);
-    watch.answering(seat, base);
+    watch.httpStatus(seat, base, upstream.status);
     res.statusCode = upstream.status;
     const type = upstream.headers.get('content-type');
     if (type) res.setHeader('content-type', type);
@@ -699,6 +721,7 @@ async function proxy(
         resolve();
       });
       res.on('close', () => {
+        if (res.writableFinished) return;
         // The browser hung up. Nothing will read the rest of this, so stop
         // pulling it: without the abort the socket to the daemon (or the
         // voice worker) stays open streaming a completion into nowhere until
@@ -803,7 +826,7 @@ function sayRoute(opts: ServeOpts, takeHostedKey = hostedBudget(opts)) {
       req.resume();
       return;
     }
-    const read = await readBody(req, SAY_MAX_BYTES);
+    const read = await readBody(req, SAY_MAX_BYTES, opts.bodyTimeoutMs);
     if ('tooLarge' in read) {
       rejectTooLarge(req, res, SAY_MAX_BYTES);
       return;
@@ -842,7 +865,7 @@ function sayRoute(opts: ServeOpts, takeHostedKey = hostedBudget(opts)) {
         return;
       }
       const cs = (await import(pathToFileURL(opts.sayModule).href)) as {
-        askSayFor: (
+        askSayFor?: (
           view: unknown,
           recent: readonly string[],
           says: number,
@@ -854,6 +877,14 @@ function sayRoute(opts: ServeOpts, takeHostedKey = hostedBudget(opts)) {
           },
         ) => Promise<unknown>;
       };
+      if (typeof cs.askSayFor !== 'function') {
+        opts.onTrouble?.('the bundled cabinet server is malformed (missing askSayFor)');
+        sendJson(res, 503, {
+          error: 'malformed cabinet server',
+          hint: 'rebuild dist/cabinet-server.js',
+        });
+        return;
+      }
       const says = Number(body.says ?? 0);
       const ctl = new AbortController();
       const work = cs.askSayFor(
@@ -943,7 +974,7 @@ function endlessRoute(opts: ServeOpts, takeHostedKey = hostedBudget(opts)) {
       req.resume();
       return;
     }
-    const read = await readBody(req, SAY_MAX_BYTES);
+    const read = await readBody(req, SAY_MAX_BYTES, opts.bodyTimeoutMs);
     if ('tooLarge' in read) {
       rejectTooLarge(req, res, SAY_MAX_BYTES);
       return;
@@ -982,7 +1013,7 @@ function endlessRoute(opts: ServeOpts, takeHostedKey = hostedBudget(opts)) {
         return;
       }
       const cs = (await import(pathToFileURL(module).href)) as {
-        askEndlessFor: (
+        askEndlessFor?: (
           view: unknown,
           o: {
             anthropicKey: string | null;
@@ -992,6 +1023,14 @@ function endlessRoute(opts: ServeOpts, takeHostedKey = hostedBudget(opts)) {
           },
         ) => Promise<unknown>;
       };
+      if (typeof cs.askEndlessFor !== 'function') {
+        opts.onTrouble?.('the bundled cabinet server is malformed (missing askEndlessFor)');
+        sendJson(res, 503, {
+          error: 'malformed cabinet server',
+          hint: 'rebuild dist/cabinet-server.js',
+        });
+        return;
+      }
       const ctl = new AbortController();
       const work = cs.askEndlessFor(view, {
         anthropicKey: takeHostedKey(),
@@ -1029,7 +1068,18 @@ function endlessRoute(opts: ServeOpts, takeHostedKey = hostedBudget(opts)) {
 
 /** The status route: which seats are lit and why a seat is dark. */
 function statusRoute(opts: ServeOpts) {
-  return async (_req: IncomingMessage, res: ServerResponse): Promise<void> => {
+  return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      sendJson(res, 405, { error: 'get only' });
+      req.resume();
+      return;
+    }
+    if (req.method === 'HEAD') {
+      res.statusCode = 200;
+      res.setHeader('content-type', 'application/json');
+      res.end();
+      return;
+    }
     const [voice, ollama] = await Promise.all([
       opts.voiceUrl
         ? probeUp(opts.voiceUrl, opts.voiceToken)
@@ -1260,6 +1310,7 @@ export function createCabinetServer(opts: ServeOpts): Server {
           up === 'voice' ? 'worker' : 'daemon',
           watch,
           opts.onTrouble,
+          opts.bodyTimeoutMs,
         );
         return;
       }
@@ -1346,6 +1397,16 @@ export function listenLines(err: unknown, from: number): string[] {
  */
 export function listenFrom(server: Server, from: number, tries = 20): Promise<number> {
   return new Promise((resolve, reject) => {
+    if (!Number.isInteger(from) || from < 1 || from > 65_535) {
+      reject(
+        new ListenTrouble(
+          Object.assign(new Error(`invalid port ${from}`), { code: 'EINVAL' }),
+          from,
+          from,
+        ),
+      );
+      return;
+    }
     let port = from;
     let left = tries;
     const attempt = () => {
@@ -1355,7 +1416,7 @@ export function listenFrom(server: Server, from: number, tries = 20): Promise<nu
       function onError(err: NodeJS.ErrnoException): void {
         server.removeListener('error', onError);
         server.removeListener('listening', onListen);
-        if (err.code === 'EADDRINUSE' && left > 0) {
+        if (err.code === 'EADDRINUSE' && left > 0 && port < 65_535) {
           left -= 1;
           port += 1;
           attempt();

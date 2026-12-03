@@ -1473,4 +1473,202 @@ describe('CSRF, chunked 413, status probes, file guards, and endless ceiling', (
       await rm(moduleDir, { recursive: true, force: true });
     }
   });
+
+  it('rejects credentials, queries, and fragments in checkSeatUrl', () => {
+    expect(checkSeatUrl('OLLAMA_URL', 'http://user:secret@127.0.0.1:11434')).toBe(
+      'OLLAMA_URL must not embed credentials',
+    );
+    expect(checkSeatUrl('VOICE_URL', 'http://127.0.0.1:7788?foo=1')).toContain(
+      'must not include a query or fragment',
+    );
+    expect(checkSeatUrl('VOICE_URL', 'http://127.0.0.1:7788#frag')).toContain(
+      'must not include a query or fragment',
+    );
+  });
+
+  it('fails closed on upstream redirects and reports 401/5xx once instead of healthy', async () => {
+    let mode: 'redirect' | '401' | '500' | '200' = 'redirect';
+    const quirky = createServer((_req, res) => {
+      if (mode === 'redirect') {
+        res.statusCode = 302;
+        res.setHeader('location', 'http://127.0.0.1:1/');
+        res.end();
+        return;
+      }
+      if (mode === '401') {
+        res.statusCode = 401;
+        res.end('unauthorized');
+        return;
+      }
+      if (mode === '500') {
+        res.statusCode = 500;
+        res.end('oops');
+        return;
+      }
+      res.statusCode = 200;
+      res.setHeader('content-type', 'application/json');
+      res.end('{"ok":true}');
+    });
+    const qPort = await listenFrom(quirky, 25_811);
+    const trouble: string[] = [];
+    const srv = createCabinetServer({
+      playDir: play,
+      sayModule: DARK,
+      endlessModule: DARK,
+      ollamaUrl: `http://127.0.0.1:${qPort}`,
+      voiceUrl: `http://127.0.0.1:${qPort}`,
+      voiceToken: 'tok',
+      anthropicKey: null,
+      onTrouble: (line) => trouble.push(line),
+    });
+    const port = await listenFrom(srv, 25_911);
+    try {
+      const rRedir = await fetch(`http://127.0.0.1:${port}/ollama/api/tags`);
+      expect(rRedir.status).toBe(502);
+
+      mode = '401';
+      const r401a = await fetch(`http://127.0.0.1:${port}/voice/stats`);
+      const r401b = await fetch(`http://127.0.0.1:${port}/voice/stats`);
+      expect(r401a.status).toBe(401);
+      expect(r401b.status).toBe(401);
+
+      mode = '200';
+      const r200 = await fetch(`http://127.0.0.1:${port}/voice/stats`);
+      expect(r200.status).toBe(200);
+
+      mode = '500';
+      const r500 = await fetch(`http://127.0.0.1:${port}/voice/stats`);
+      expect(r500.status).toBe(500);
+
+      expect(trouble).toEqual([
+        `the daemon at http://127.0.0.1:${qPort} did not answer`,
+        `the voice worker at http://127.0.0.1:${qPort} refused the bearer token (HTTP 401)`,
+        `the voice worker at http://127.0.0.1:${qPort} is answering again`,
+        `the voice worker at http://127.0.0.1:${qPort} answered HTTP 500`,
+      ]);
+    } finally {
+      await new Promise<void>((r) => srv.close(() => r()));
+      await new Promise<void>((r) => quirky.close(() => r()));
+    }
+  });
+
+  it('rejects malformed cabinet-server bundles missing expected exports', async () => {
+    const moduleDir = await mkdtemp(path.join(os.tmpdir(), 'bad-bundle-'));
+    await writeFile(path.join(moduleDir, 'bad.mjs'), 'export const nope = 1;\n', 'utf8');
+    const trouble: string[] = [];
+    const srv = createCabinetServer({
+      playDir: play,
+      sayModule: path.join(moduleDir, 'bad.mjs'),
+      endlessModule: path.join(moduleDir, 'bad.mjs'),
+      ollamaUrl: upstreamBase,
+      voiceUrl: null,
+      voiceToken: null,
+      anthropicKey: null,
+      onTrouble: (line) => trouble.push(line),
+    });
+    const port = await listenFrom(srv, 26_011);
+    try {
+      const sayRes = await fetch(`http://127.0.0.1:${port}/cabinet/say`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          view: { kind: 'menu', hp: 'mid', column: 'left', stick: 'still', motion: 'x', wave: 'poison' },
+        }),
+      });
+      expect(sayRes.status).toBe(503);
+      expect(await sayRes.json()).toEqual({
+        error: 'malformed cabinet server',
+        hint: 'rebuild dist/cabinet-server.js',
+      });
+
+      const endRes = await fetch(`http://127.0.0.1:${port}/cabinet/endless`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          view: {
+            product: 'houseplants',
+            stack: 'python',
+            bandMin: 1,
+            bandMax: 2,
+            recent: [],
+            weak: [],
+            newLevel: false,
+          },
+        }),
+      });
+      expect(endRes.status).toBe(503);
+      expect(trouble).toEqual([
+        'the bundled cabinet server is malformed (missing askSayFor)',
+        'the bundled cabinet server is malformed (missing askEndlessFor)',
+      ]);
+    } finally {
+      await new Promise<void>((r) => srv.close(() => r()));
+      await rm(moduleDir, { recursive: true, force: true });
+    }
+  });
+
+  it('enforces GET/HEAD on /status, caps listenFrom at 65535, and returns 408 on stalled bodies', async () => {
+    const statusPost = await fetch(`${base}/status`, { method: 'POST', body: '{}' });
+    expect(statusPost.status).toBe(405);
+    const statusHead = await fetch(`${base}/status`, { method: 'HEAD' });
+    expect(statusHead.status).toBe(200);
+    expect(await statusHead.text()).toBe('');
+
+    const held = createServer(() => undefined);
+    await new Promise<void>((resolve, reject) => {
+      held.once('error', reject);
+      held.listen(65_535, '127.0.0.1', () => resolve());
+    }).catch(() => undefined);
+    const walker = createServer(() => undefined);
+    try {
+      await expect(listenFrom(walker, 65_535, 5)).rejects.toBeInstanceOf(ListenTrouble);
+      await expect(listenFrom(walker, 65_536, 1)).rejects.toBeInstanceOf(ListenTrouble);
+    } finally {
+      await new Promise<void>((r) => walker.close(() => r()));
+      await new Promise<void>((r) => held.close(() => r()));
+    }
+
+    const moduleDir = await mkdtemp(path.join(os.tmpdir(), 'body-timeout-'));
+    await writeFile(
+      path.join(moduleDir, 'seat.mjs'),
+      'export async function askEndlessFor() { return {}; }\n',
+      'utf8',
+    );
+    const slowBodySrv = createCabinetServer({
+      playDir: play,
+      sayModule: DARK,
+      endlessModule: path.join(moduleDir, 'seat.mjs'),
+      ollamaUrl: upstreamBase,
+      voiceUrl: null,
+      voiceToken: null,
+      anthropicKey: null,
+      bodyTimeoutMs: 40,
+    });
+    const slowPort = await listenFrom(slowBodySrv, 26_111);
+    try {
+      const raw = await new Promise<string>((resolve, reject) => {
+        const socket = connect(slowPort, '127.0.0.1', () => {
+          socket.write(
+            `POST /cabinet/endless HTTP/1.1\r\n` +
+              `Host: 127.0.0.1:${slowPort}\r\n` +
+              `Content-Type: application/json\r\n` +
+              `Content-Length: 100\r\n\r\n`,
+          );
+        });
+        const chunks: Buffer[] = [];
+        socket.on('data', (c: Buffer) => chunks.push(c));
+        socket.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+        socket.on('error', reject);
+        socket.setTimeout(5000, () => {
+          socket.destroy();
+          reject(new Error('timeout'));
+        });
+      });
+      expect(raw.split('\r\n')[0]).toMatch(/^HTTP\/1\.1 408 /);
+      expect(raw).toContain('"error":"request timeout"');
+    } finally {
+      await new Promise<void>((r) => slowBodySrv.close(() => r()));
+      await rm(moduleDir, { recursive: true, force: true });
+    }
+  });
 });
