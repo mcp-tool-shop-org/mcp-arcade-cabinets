@@ -78,6 +78,24 @@
         "collapsed": false,
         "confidence": "full",
         "importsAndCoChanges": [],
+        "importsOnly": [
+          "cabinets"
+        ]
+      },
+      "cohesion": null,
+      "cohesionDropped": false,
+      "confidence": "low",
+      "highWater": null,
+      "name": "compact",
+      "qualifyingSourceCommits": 0,
+      "rebaseline": null
+    },
+    {
+      "breakage": {
+        "coChangesOnly": [],
+        "collapsed": false,
+        "confidence": "full",
+        "importsAndCoChanges": [],
         "importsOnly": []
       },
       "cohesion": null,
@@ -1340,8 +1358,8 @@
         "path": "apps/cabinets/vite.config.ts"
       },
       {
-        "commits": 5,
-        "lines": 366,
+        "commits": 6,
+        "lines": 372,
         "path": "atlas/README.md"
       },
       {
@@ -1350,18 +1368,18 @@
         "path": "atlas/boundaries.yaml"
       },
       {
-        "commits": 5,
-        "lines": 2013,
+        "commits": 6,
+        "lines": 2025,
         "path": "atlas/page.json"
       },
       {
-        "commits": 5,
-        "lines": 11599,
+        "commits": 6,
+        "lines": 11631,
         "path": "atlas/statistics.json"
       },
       {
-        "commits": 5,
-        "lines": 22728,
+        "commits": 6,
+        "lines": 22734,
         "path": "atlas/structure.json"
       },
       {
@@ -4015,13 +4033,13 @@
         "path": "packages/vibe-typer/tsconfig.json"
       },
       {
-        "commits": 28,
-        "lines": 4905,
+        "commits": 30,
+        "lines": 4937,
         "path": "pnpm-lock.yaml"
       },
       {
-        "commits": 2,
-        "lines": 10,
+        "commits": 4,
+        "lines": 14,
         "path": "pnpm-workspace.yaml"
       },
       {
@@ -4105,13 +4123,13 @@
         "path": "site/astro.config.mjs"
       },
       {
-        "commits": 6,
-        "lines": 7179,
+        "commits": 7,
+        "lines": 8180,
         "path": "site/package-lock.json"
       },
       {
-        "commits": 7,
-        "lines": 31,
+        "commits": 8,
+        "lines": 33,
         "path": "site/package.json"
       },
       {
@@ -4245,9 +4263,9 @@
     "level": "full",
     "reason": "at least 30 qualifying commits, and at least 20 source files reach 10 revisions"
   },
-  "generatedAt": "2026-11-12T23:56:53.748Z",
+  "generatedAt": "2026-12-03T18:22:33.011Z",
   "generatedFrom": {
-    "commit": "db080ce25523073df46767f8be70a6aa3600d1f0"
+    "commit": "e69de952b68e456d5f416fb09bc03ae5992d9f69"
   },
   "pairs": [
     {
@@ -4772,16 +4790,16 @@
     "floor": "strong",
     "floorHeld": false,
     "floorTrigger": null,
-    "headDate": "2026-11-12T18:47:27-05:00",
-    "inScopeFiles": 762,
+    "headDate": "2026-12-01T06:00:59-05:00",
+    "inScopeFiles": 797,
     "pinnedStart": null,
     "priorFloor": "strong",
-    "qualifyingCommits": 360,
+    "qualifyingCommits": 363,
     "qualifyingMinimum": 30,
     "revisions": 5,
     "shared": 10,
     "sharedFloorUsed": 10,
-    "since": "2026-05-16T23:47:27.000Z",
+    "since": "2026-06-04T11:00:59.000Z",
     "sourceExtensions": [
       ".js",
       ".mjs",

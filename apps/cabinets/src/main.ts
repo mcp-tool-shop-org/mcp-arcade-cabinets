@@ -39,6 +39,29 @@ import {
 } from '@mcp-arcade-cabinets/vibe-typer';
 
 import {
+  DEFAULT_PATTERNS as COMPACT_PATTERNS,
+  normalizeCompactSeed,
+  parseCompactCode,
+  TIER_KEYS as COMPACT_TIER_KEYS,
+  tierMetaOf as compactTierMetaOf,
+} from '@mcp-arcade-cabinets/compact';
+
+import {
+  COMPACT_DAS_PRESETS,
+  COMPACT_DROP_MODES,
+  COMPACT_VISUAL_MODES,
+  DEFAULT_VISUAL_MODE,
+  forgetCompactPick,
+  isCompactDasPreset,
+  isCompactDropMode,
+  isCompactVisualMode,
+  mountCompact,
+  readCompactPrefs,
+  resolveSeedInput,
+  writeCompactPrefs,
+} from './compact';
+import { COMPACT_MUSIC_MODES, DEFAULT_COMPACT_MUSIC, isCompactMusicMode } from './compact-audio';
+import {
   DIFFICULTIES,
   difficultyWord,
   forgetTape,
@@ -196,12 +219,35 @@ function shiftTierLine(value: Difficulty): HTMLParagraphElement {
   return p;
 }
 
-type CabinetId = 'ghost' | 'vibe';
+type CabinetId = 'ghost' | 'vibe' | 'compact';
+
+const ACTIVE_CABINET_KEY = 'arcade.cabinet';
+
+function readRememberedCabinet(): CabinetId {
+  try {
+    const raw = localStorage.getItem(ACTIVE_CABINET_KEY);
+    if (raw === 'ghost' || raw === 'vibe' || raw === 'compact') return raw;
+  } catch {
+    /* blocked storage */
+  }
+  return readVibePrefs().cabinet ?? 'ghost';
+}
+
+function rememberCabinet(picked: CabinetId): void {
+  try {
+    localStorage.setItem(ACTIVE_CABINET_KEY, picked);
+  } catch {
+    /* blocked storage */
+  }
+  if (picked === 'ghost' || picked === 'vibe') {
+    writeVibePrefs({ cabinet: picked });
+  }
+}
 
 /** What the URL hash says about which cabinet to show. */
 function parseHash(): CabinetId | '' {
   const h = location.hash.slice(1);
-  if (h === 'ghost' || h === 'vibe') return h;
+  if (h === 'ghost' || h === 'vibe' || h === 'compact') return h;
   return '';
 }
 
@@ -210,22 +256,21 @@ let skipHashChange = false;
 
 // ——— which cabinets this build carries ———————————————————————————————————
 // `VITE_CABINET` is a string literal in every bundle (see the `define` in
-// `vite.config.ts`), so these two are `true`/`false` constants by the time
-// Rollup reads them and the `menu()` chain below folds to the one branch
-// that is live. That is the whole mechanism: in a `ghost` build nothing
-// references `vibeMenu`, so `./vibe-typer` and everything it reaches — the
-// typing mount, `typer-audio`, `typer-cues`, `typer-keys`, the levers — is
-// never in the graph, and the same the other way round. The pack script
-// then leaves that cabinet's public files out of the package as well, and
-// its marker gate greps for the proof.
-const HAS_GHOST = import.meta.env.VITE_CABINET !== 'vibe';
-const HAS_VIBE = import.meta.env.VITE_CABINET !== 'ghost';
+// `vite.config.ts`), so these three are `true`/`false` constants by the time
+// Rollup reads them and the `menu()` chain below folds to the branch that is
+// live. In `ghost` or `vibe` launcher builds `HAS_COMPACT` is `false`, so
+// `compactMenu` and everything it reaches is completely excluded.
+const HAS_GHOST =
+  import.meta.env.VITE_CABINET !== 'vibe' && import.meta.env.VITE_CABINET !== 'compact';
+const HAS_VIBE =
+  import.meta.env.VITE_CABINET !== 'ghost' && import.meta.env.VITE_CABINET !== 'compact';
+const HAS_COMPACT =
+  import.meta.env.VITE_CABINET !== 'ghost' && import.meta.env.VITE_CABINET !== 'vibe';
 
 /**
- * The switch at the top: two cards, Ghost first and selected by default.
- * A function and not a module-level constant so that the only thing naming
- * the typing cabinet's levers on this path is `switchMenu`, which a
- * single-cabinet build folds away.
+ * The switch at the top: three cards on `/play/`, Ghost first and selected by default.
+ * A function and not a module-level constant so that single-cabinet launcher builds
+ * fold unused cabinets away completely.
  */
 function cabinetCards(): { id: CabinetId; name: string; line: string; phone: string }[] {
   return [
@@ -241,6 +286,12 @@ function cabinetCards(): { id: CabinetId; name: string; line: string; phone: str
       line: VIBE.cabinet.tagline,
       phone: 'On glass: tap the editor to raise your keyboard.',
     },
+    {
+      id: 'compact',
+      name: COMPACT_PATTERNS.cabinet.name,
+      line: COMPACT_PATTERNS.cabinet.tagline,
+      phone: 'On glass: use the digital arcade pad under the window to shift, turn and compact.',
+    },
   ];
 }
 
@@ -255,12 +306,7 @@ function cabinetCards(): { id: CabinetId; name: string; line: string; phone: str
  */
 function switchMenu(body: HTMLElement, initial?: CabinetId) {
   const CABINETS = cabinetCards();
-  let picked: CabinetId = initial ?? readVibePrefs().cabinet ?? 'ghost';
-  // The page's own name, on the page. The document's first heading used to be
-  // a cabinet's, below a tab list that had no visible name at all — only an
-  // `aria-label` — and the title in the browser's tab appeared nowhere on
-  // screen. The heading names the switch and the switch is labelled by it, so
-  // the one statement serves the eye and a reader's software both.
+  let picked: CabinetId = initial ?? readRememberedCabinet();
   const title = document.createElement('h1');
   title.id = 'cabinet-switch';
   title.textContent = 'the cabinets';
@@ -273,8 +319,6 @@ function switchMenu(body: HTMLElement, initial?: CabinetId) {
   const rows: HTMLLIElement[] = [];
   const tabs: HTMLButtonElement[] = [];
   const paint = () => {
-    // The menu that is being replaced owns a look for a model; it is dropped
-    // before the page under the switch is rebuilt.
     dropSeatLook();
     rows.forEach((row, i) => {
       const on = CABINETS[i]!.id === picked;
@@ -283,7 +327,8 @@ function switchMenu(body: HTMLElement, initial?: CabinetId) {
     });
     body.replaceChildren();
     if (picked === 'ghost') ghostMenu(body, 'h2');
-    else vibeMenu(body, 'h2');
+    else if (picked === 'vibe') vibeMenu(body, 'h2');
+    else compactMenu(body, 'h2');
   };
   CABINETS.forEach((cabinet, i) => {
     const li = document.createElement('li');
@@ -297,8 +342,6 @@ function switchMenu(body: HTMLElement, initial?: CabinetId) {
     line.className = 'tape-diff cabinet-line';
     line.textContent = cabinet.line;
     li.append(name, line);
-    // What this cabinet plays like on glass, on the card itself, so nobody
-    // presses Play into a game they do not know how to hold.
     if (coarsePointer()) {
       const phone = document.createElement('span');
       phone.className = 'cabinet-line muted phone-note';
@@ -307,7 +350,7 @@ function switchMenu(body: HTMLElement, initial?: CabinetId) {
     }
     name.addEventListener('click', () => {
       picked = cabinet.id;
-      writeVibePrefs({ cabinet: picked });
+      rememberCabinet(picked);
       skipHashChange = true;
       location.hash = picked;
       paint();
@@ -344,15 +387,18 @@ function menu() {
   app.replaceChildren();
   const body = document.createElement('section');
   body.className = 'column';
-  if (HAS_GHOST && HAS_VIBE) {
+  if (HAS_GHOST && HAS_VIBE && HAS_COMPACT) {
     const fromHash = parseHash();
     switchMenu(body, fromHash || undefined);
   } else if (HAS_GHOST) {
     app.append(body);
     ghostMenu(body);
-  } else {
+  } else if (HAS_VIBE) {
     app.append(body);
     vibeMenu(body);
+  } else {
+    app.append(body);
+    compactMenu(body);
   }
   // Coming back from a round, the element the player activated has just been
   // destroyed and focus falls to the document: a keyboard player had to Tab
@@ -402,6 +448,7 @@ let recovering = false;
 function forgetPicks(): void {
   if (HAS_GHOST) forgetTape();
   if (HAS_VIBE) forgetVibePick();
+  if (HAS_COMPACT) forgetCompactPick();
 }
 
 function recover(cabinet: string, detail: unknown): void {
@@ -1229,6 +1276,207 @@ export function vibeMenu(wrap: HTMLElement, heading: MenuHeading = 'h1') {
   play.addEventListener('click', start);
   seedBox.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') start();
+  });
+}
+
+// ——— COMPACT! ——————————————————————————————————————————————————————————————
+// The third cabinet on the shared `/play/` arcade switch: a context-window
+// falling-block action-puzzler with zero digits on the field and three-word
+// hyphenated replay codes.
+
+function looksLikeCompactWordCode(raw: string): boolean {
+  const parts = raw
+    .trim()
+    .split(/[\s-]+/)
+    .filter((p) => p !== '');
+  return parts.length === 3 && parts.every((p) => /^[a-z]+$/i.test(p));
+}
+
+export function compactMenu(wrap: HTMLElement, heading: MenuHeading = 'h1') {
+  const prefs = readCompactPrefs();
+  const h = document.createElement(heading);
+  h.textContent = COMPACT_PATTERNS.cabinet.name;
+  const first = muted(
+    'You manage a live phosphor context window. Cap raw noise slabs under clean cyan signal roofs, then press Compact to collapse primed chambers into dense summary tiles.',
+  );
+  first.classList.add('prose');
+  const second = muted(
+    'Horizontal summary rows blast through noise below and mend cracked floor anchors on chains. Over-compacting buried summaries calcifies into drift slag. Zero digits sit on the field.',
+  );
+  second.classList.add('prose');
+  wrap.append(h, first, second);
+  if (coarsePointer()) {
+    wrap.append(
+      phoneLine(
+        'On glass: use the digital arcade pad beneath the window to shift, turn, drop and compact. A keyboard plays fastest.',
+      ),
+    );
+  }
+
+  const tierRow = document.createElement('div');
+  tierRow.className = 'row';
+  const tierSelect = document.createElement('select');
+  tierSelect.setAttribute('aria-label', 'difficulty');
+  for (const key of COMPACT_TIER_KEYS) {
+    const tNum = Number(key) as Tier;
+    const meta = compactTierMetaOf(tNum, COMPACT_PATTERNS);
+    const o = document.createElement('option');
+    o.value = key;
+    o.textContent = `difficulty: ${meta.name}`;
+    tierSelect.append(o);
+  }
+  tierSelect.value = String(prefs.tier ?? 0);
+  const tierWhy = muted(compactTierMetaOf(Number(tierSelect.value) as Tier, COMPACT_PATTERNS).why);
+  tierSelect.addEventListener('change', () => {
+    const chosen = Number(tierSelect.value) as Tier;
+    writeCompactPrefs({ tier: chosen });
+    tierWhy.textContent = compactTierMetaOf(chosen, COMPACT_PATTERNS).why;
+  });
+  tierRow.append(tierSelect, tierWhy);
+
+  // Settings row: visual mode, sound, music, DAS shift feel, and drop feel — persisted immediately.
+  const settings = document.createElement('div');
+  settings.className = 'row';
+
+  const modeSelect = document.createElement('select');
+  modeSelect.setAttribute('aria-label', 'visual mode');
+  for (const m of COMPACT_VISUAL_MODES) {
+    const o = document.createElement('option');
+    o.value = m;
+    o.textContent = `look: ${m}`;
+    modeSelect.append(o);
+  }
+  modeSelect.value = isCompactVisualMode(prefs.mode) ? prefs.mode : DEFAULT_VISUAL_MODE;
+  modeSelect.addEventListener('change', () => {
+    writeCompactPrefs({
+      mode: isCompactVisualMode(modeSelect.value) ? modeSelect.value : DEFAULT_VISUAL_MODE,
+    });
+  });
+
+  const soundSelect = document.createElement('select');
+  soundSelect.setAttribute('aria-label', 'sound');
+  for (const state of ['on', 'off'] as const) {
+    const o = document.createElement('option');
+    o.value = state;
+    o.textContent = `sound: ${state}`;
+    soundSelect.append(o);
+  }
+  soundSelect.value = prefs.muted === 'on' ? 'off' : 'on';
+  soundSelect.addEventListener('change', () => {
+    writeCompactPrefs({ muted: soundSelect.value === 'off' ? 'on' : 'off' });
+  });
+
+  const musicSelect = document.createElement('select');
+  musicSelect.setAttribute('aria-label', 'music');
+  for (const mode of COMPACT_MUSIC_MODES) {
+    const o = document.createElement('option');
+    o.value = mode;
+    o.textContent = `music: ${mode}`;
+    musicSelect.append(o);
+  }
+  musicSelect.value = isCompactMusicMode(prefs.music) ? prefs.music : DEFAULT_COMPACT_MUSIC;
+  musicSelect.addEventListener('change', () => {
+    writeCompactPrefs({
+      music: isCompactMusicMode(musicSelect.value) ? musicSelect.value : DEFAULT_COMPACT_MUSIC,
+    });
+  });
+
+  const dasSelect = document.createElement('select');
+  dasSelect.setAttribute('aria-label', 'shift feel');
+  for (const preset of COMPACT_DAS_PRESETS) {
+    const o = document.createElement('option');
+    o.value = preset;
+    o.textContent = `shift: ${preset}`;
+    dasSelect.append(o);
+  }
+  dasSelect.value = isCompactDasPreset(prefs.das) ? prefs.das : 'epoch';
+  dasSelect.addEventListener('change', () => {
+    writeCompactPrefs({
+      das: isCompactDasPreset(dasSelect.value) ? dasSelect.value : 'epoch',
+    });
+  });
+
+  const dropSelect = document.createElement('select');
+  dropSelect.setAttribute('aria-label', 'drop feel');
+  for (const dm of COMPACT_DROP_MODES) {
+    const o = document.createElement('option');
+    o.value = dm;
+    o.textContent = `drop: ${dm}`;
+    dropSelect.append(o);
+  }
+  dropSelect.value = isCompactDropMode(prefs.drop) ? prefs.drop : 'firm';
+  dropSelect.addEventListener('change', () => {
+    writeCompactPrefs({
+      drop: isCompactDropMode(dropSelect.value) ? dropSelect.value : 'firm',
+    });
+  });
+
+  settings.append(modeSelect, soundSelect, musicSelect, dasSelect, dropSelect);
+
+  const launchRow = document.createElement('div');
+  launchRow.className = 'row';
+  const codeBox = document.createElement('input');
+  codeBox.type = 'text';
+  codeBox.setAttribute('aria-label', 'replay code or seed');
+  codeBox.placeholder = 'three-word replay code, or leave blank';
+  codeBox.autocomplete = 'off';
+  codeBox.spellcheck = false;
+  codeBox.size = 28;
+  if (prefs.seed) codeBox.value = prefs.seed;
+  const playBtn = button('Play', 'commit');
+  launchRow.append(codeBox, playBtn);
+
+  const codeStatus = muted('');
+  codeStatus.setAttribute('role', 'status');
+  codeStatus.setAttribute('aria-label', 'replay code status');
+
+  wrap.append(tierRow, settings, launchRow, codeStatus);
+
+  const launch = () => {
+    const typed = codeBox.value.trim();
+    const parsedCode = looksLikeCompactWordCode(typed) ? parseCompactCode(typed) : null;
+    if (looksLikeCompactWordCode(typed) && !parsedCode) {
+      codeStatus.textContent =
+        'that three-word code has a typo or checksum mismatch; check the words or clear the box';
+      codeBox.setAttribute('aria-invalid', 'true');
+      codeBox.focus();
+      return;
+    }
+    codeBox.removeAttribute('aria-invalid');
+    codeStatus.textContent = '';
+
+    const fallbackSeed = normalizeCompactSeed((prefs.lastSeed ?? 0) + 1);
+    const resolved = parsedCode
+      ? { seed: parsedCode.seed, code: typed }
+      : resolveSeedInput(typed, fallbackSeed);
+    const chosenTier: Tier = parsedCode ? parsedCode.tier : (Number(tierSelect.value) as Tier);
+
+    rememberCabinet('compact');
+    writeCompactPrefs({
+      tier: chosenTier,
+      seed: typed,
+      lastSeed: resolved.seed,
+    });
+
+    guard(COMPACT_PATTERNS.cabinet.name, () => {
+      mountCompact(app, {
+        tier: chosenTier,
+        seed: resolved.seed,
+        ...(resolved.code !== undefined ? { code: resolved.code } : {}),
+        mode: isCompactVisualMode(modeSelect.value) ? modeSelect.value : DEFAULT_VISUAL_MODE,
+        muted: soundSelect.value === 'off',
+        music: isCompactMusicMode(musicSelect.value) ? musicSelect.value : DEFAULT_COMPACT_MUSIC,
+        das: isCompactDasPreset(dasSelect.value) ? dasSelect.value : 'epoch',
+        drop: isCompactDropMode(dropSelect.value) ? dropSelect.value : 'firm',
+        onExit: safeMenu,
+        startAudio: true,
+      });
+    });
+  };
+
+  playBtn.addEventListener('click', launch);
+  codeBox.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') launch();
   });
 }
 

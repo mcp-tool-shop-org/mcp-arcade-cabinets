@@ -1,14 +1,15 @@
 ---
 title: The arcade
-description: Two cabinets on one chassis — what a tape is, what each game makes of it, and where to go next.
+description: Three cabinets on one chassis — what a tape is, what each game makes of it, and where to go next.
 sidebar:
   order: 0
 ---
 
-**mcp-arcade-cabinets** is an arcade of small games built from **tapes**: recordings of one bout between an MCP server and an agent, exported by the [mcp-arcade](https://github.com/mcp-tool-shop-org/mcp-arcade) instrument. A cabinet reads the tape and never talks to a server, never loads a receipt, and never keeps a score the instrument could see. Two cabinets ship today:
+**mcp-arcade-cabinets** is an arcade of small games built from **tapes**: recordings of one bout between an MCP server and an agent, exported by the [mcp-arcade](https://github.com/mcp-tool-shop-org/mcp-arcade) instrument. A cabinet reads the tape and never talks to a server, never loads a receipt, and never keeps a score the instrument could see. Three cabinets play in the browser today:
 
 - **Ghost on the Menu**, a replay shooter: the rig hands you the calls, and the calls the agent should not have made hide among the honest ones until you hit one. The rest of this page is about it.
 - **[Vibe Typer](../vibe-typer/)**, a typing game: you are a sycophantic coding agent, your user is a vibe coder, and the thing gets built while you type. It has its own page.
+- **[COMPACT!](../compact/)**, a live phosphor context-window action-puzzler: cap noise slabs under signal roofs, collapse primed chambers into summary shockwaves, guard three floor anchors, and trade three-word replay codes with zero digits on the field.
 
 The browser shell opens on a switch between the two and remembers which one you played last. `npx @mcptoolshop/ghost-on-the-menu` serves both on your own machine with the model and voice seats lit.
 

@@ -9,7 +9,7 @@
       "externals": 0,
       "files": [
         {
-          "hash": "1aaf7160d6bc64d5eb6279a512ad2bde5ddb434cda13d7103b8b211648357681",
+          "hash": "ff0ca2bca7a9c5f3bf57cc27fb92cdcbc76dd9c41bb253fe07ed520fd32f67bd",
           "path": ".github/workflows/ci.yml"
         },
         {
@@ -1546,11 +1546,11 @@
       "externals": 0,
       "files": [
         {
-          "hash": "7d8b5aa3faae7cabe74a0bc3872ac9f18a24ff0451860ffd77437cfdac258b7e",
+          "hash": "2bb023ba0bc67c60573bcfe10493531a674c7a737a8c40284899a0e8d0cbeb5d",
           "path": "apps/cabinets/index.html"
         },
         {
-          "hash": "984d3a6efbadcae8cb5ee35f0141d6d40f5f979e68748d1d8c0c1eedba548411",
+          "hash": "6353eb973a928c999e89980e6cfc36d9cacc1e8a8ffca15726b1f7e0402e27b2",
           "path": "apps/cabinets/package.json"
         },
         {
@@ -2290,7 +2290,94 @@
           "path": "apps/cabinets/scripts/slice-tiles.mjs"
         },
         {
-          "hash": "f08ce1d1918acb9a3eee23d269673c7764c1e1179e1093c0f4ca712e909e4371",
+          "exports": [
+            "createCompactAudio",
+            "isCompactMusicMode",
+            "scheduleClickFreeEnvelope"
+          ],
+          "failurePaths": [
+            {
+              "in": "defaultContextFactory",
+              "kind": "catch",
+              "line": 153
+            },
+            {
+              "in": "pruneExpiredVoices",
+              "kind": "catch",
+              "line": 214
+            },
+            {
+              "in": "allocateVoice",
+              "kind": "catch",
+              "line": 250
+            },
+            {
+              "in": "unlock",
+              "kind": "catch",
+              "line": 509
+            },
+            {
+              "in": "resumeFromUser",
+              "kind": "catch",
+              "line": 534
+            },
+            {
+              "in": "dispose",
+              "kind": "catch",
+              "line": 849
+            }
+          ],
+          "hash": "c51486deaf26f607fa08a4e2ad51e2385c05ebec95e0da11d643b228edb4cbc3",
+          "importsFiles": [
+            "packages/compact/src/index.ts"
+          ],
+          "path": "apps/cabinets/src/compact-audio.ts"
+        },
+        {
+          "exports": [
+            "dasTicksForPreset",
+            "forgetCompactPick",
+            "isCompactDasPreset",
+            "isCompactDropMode",
+            "isCompactVisualMode",
+            "mountCompact",
+            "readCompactPrefs",
+            "resolveSeedInput",
+            "shapePreviewLabel",
+            "writeCompactPrefs"
+          ],
+          "failurePaths": [
+            {
+              "in": "readCompactPrefs",
+              "kind": "catch",
+              "line": 122
+            },
+            {
+              "in": "writeCompactPrefs",
+              "kind": "catch",
+              "line": 131
+            },
+            {
+              "in": "forgetCompactPick",
+              "kind": "catch",
+              "line": 142
+            }
+          ],
+          "hash": "2ff443b1471d5585434dcd766fdd91022ddb2d26d57c6f6c9e88c1ae49f22885",
+          "importOrder": [
+            "packages/compact/src/index.ts",
+            "apps/cabinets/src/compact-audio.ts",
+            "apps/cabinets/src/pointer.ts"
+          ],
+          "importsFiles": [
+            "apps/cabinets/src/compact-audio.ts",
+            "apps/cabinets/src/pointer.ts",
+            "packages/compact/src/index.ts"
+          ],
+          "path": "apps/cabinets/src/compact.ts"
+        },
+        {
+          "hash": "87f9d4e6cfed7f13a97644c28ea85ac7174a26cb21c48b7772a9be7054d09b3b",
           "path": "apps/cabinets/src/env.d.ts"
         },
         {
@@ -2413,30 +2500,44 @@
         },
         {
           "exports": [
+            "compactMenu",
             "vibeMenu"
           ],
           "failurePaths": [
             {
               "in": "recentShifts",
               "kind": "catch",
-              "line": 98
+              "line": 121
             },
             {
               "in": "rememberShift",
               "kind": "catch",
-              "line": 107
+              "line": 130
+            },
+            {
+              "in": "readRememberedCabinet",
+              "kind": "catch",
+              "line": 230
+            },
+            {
+              "in": "rememberCabinet",
+              "kind": "catch",
+              "line": 239
             },
             {
               "in": "guard",
               "kind": "catch",
-              "line": 446
+              "line": 493
             }
           ],
-          "hash": "1ee271e67012cafb552449376691d07a21bc43e4af908bbcff0b258478c7b353",
+          "hash": "15ac6e1602f2b2721bc1f2331fb1a8c4cda5a32951333679e7070c50608d2a5a",
           "importOrder": [
             "packages/ghost-on-the-menu/src/index.ts",
             "packages/tape-core/src/index.ts",
             "packages/vibe-typer/src/index.ts",
+            "packages/compact/src/index.ts",
+            "apps/cabinets/src/compact.ts",
+            "apps/cabinets/src/compact-audio.ts",
             "apps/cabinets/src/ghost.ts",
             "apps/cabinets/src/pointer.ts",
             "apps/cabinets/src/tapes.ts",
@@ -2445,12 +2546,15 @@
             "apps/cabinets/src/vibe-typer.ts"
           ],
           "importsFiles": [
+            "apps/cabinets/src/compact-audio.ts",
+            "apps/cabinets/src/compact.ts",
             "apps/cabinets/src/ghost.ts",
             "apps/cabinets/src/pointer.ts",
             "apps/cabinets/src/seats.ts",
             "apps/cabinets/src/tapes.ts",
             "apps/cabinets/src/typer-audio.ts",
             "apps/cabinets/src/vibe-typer.ts",
+            "packages/compact/src/index.ts",
             "packages/ghost-on-the-menu/src/index.ts",
             "packages/tape-core/src/index.ts",
             "packages/vibe-typer/src/index.ts"
@@ -2745,6 +2849,47 @@
           "testFramework": "vitest"
         },
         {
+          "hash": "e6fb59b5b81df89ae67fae204ff798e6d722b205c4ed165ac93c425aa20b2b86",
+          "importOrder": [
+            "packages/compact/src/index.ts",
+            "apps/cabinets/src/compact-audio.ts"
+          ],
+          "importsFiles": [
+            "apps/cabinets/src/compact-audio.ts",
+            "packages/compact/src/index.ts"
+          ],
+          "path": "apps/cabinets/test/compact-audio.test.ts",
+          "testFramework": "vitest"
+        },
+        {
+          "hash": "b80bd958d113ca71419a48803002d956771ff5e4bc33e11b732136a9675eb76a",
+          "importOrder": [
+            "packages/compact/src/index.ts",
+            "apps/cabinets/src/compact.ts",
+            "apps/cabinets/src/main.ts"
+          ],
+          "importsFiles": [
+            "apps/cabinets/src/compact.ts",
+            "apps/cabinets/src/main.ts",
+            "packages/compact/src/index.ts"
+          ],
+          "path": "apps/cabinets/test/compact-menu.test.ts",
+          "testFramework": "vitest"
+        },
+        {
+          "hash": "ef66764e54fc96b94d92833109ebec1f29a7ea28f1e716465e56096d0478e2f8",
+          "importOrder": [
+            "packages/compact/src/index.ts",
+            "apps/cabinets/src/compact.ts"
+          ],
+          "importsFiles": [
+            "apps/cabinets/src/compact.ts",
+            "packages/compact/src/index.ts"
+          ],
+          "path": "apps/cabinets/test/compact-mount.test.ts",
+          "testFramework": "vitest"
+        },
+        {
           "hash": "d5740ebc7f09d431cdb87d01fa837497afdffa78b79eb6c9f3b934d747046d02",
           "importOrder": [
             "packages/launcher/src/allow.ts",
@@ -2758,7 +2903,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "78c10c32c656fa58e5aabb2ff9a76aef5548ea5593c4150d89089d92158b2167",
+          "hash": "f5330fc4e75307a0aa596361019cbe604a960b9269daafae12a02bf9c80d963f",
           "importOrder": [
             "packages/ghost-on-the-menu/src/index.ts",
             "apps/cabinets/src/ghost.ts",
@@ -2920,7 +3065,7 @@
               "line": 529
             }
           ],
-          "hash": "edb0678157b6782238db7fcac3968d6c1c62353f80bdff959ff33091cdb6c0ea",
+          "hash": "aae80649c703558ed32a34c8289b6673f2f523db7c8c8440ffff3a53e7e37151",
           "importsFiles": [
             "packages/cabinet-server/src/index.ts"
           ],
@@ -2948,7 +3093,7 @@
       "testRunners": [
         "vitest"
       ],
-      "testedBy": 13,
+      "testedBy": 16,
       "unresolvedSites": 0
     },
     {
@@ -2985,6 +3130,370 @@
       "role": "data",
       "testedBy": 0,
       "unresolvedSites": 0
+    },
+    {
+      "dynamicReads": 0,
+      "dynamicSpawns": 0,
+      "dynamicSpawnsInTests": 0,
+      "dynamicWrites": 0,
+      "entryPoints": [
+        "packages/compact/src/index.ts"
+      ],
+      "externals": 0,
+      "files": [
+        {
+          "hash": "13556c5ad37198bb968966f7257c504244f12576b26c4d31c40da460973f5edb",
+          "path": "packages/compact/package.json"
+        },
+        {
+          "hash": "8e83e8345de7df822ce952bfdb6728745cb0033452e2d625093b1d0583d9db1f",
+          "path": "packages/compact/patterns/cabinet.json"
+        },
+        {
+          "hash": "1e70a57599dcde2ac58e1a02e52c67cb2e317c42c8ac080f6b89cdba11d9fe45",
+          "path": "packages/compact/patterns/compaction.json"
+        },
+        {
+          "hash": "3857a89bffad7861b176379dcacc8b36e4c98984fad8f18d850bebe34ad894ea",
+          "path": "packages/compact/patterns/epochs.json"
+        },
+        {
+          "hash": "2fdb3b26d3c385ff789c2bb57f65f57e17429023c8f3646575da8ab9cef23c30",
+          "path": "packages/compact/patterns/physics.json"
+        },
+        {
+          "hash": "a9a3134d220186dfa7cebb44e305d751909b7efb6977f8ae145fd6cf462da8e4",
+          "path": "packages/compact/patterns/pieces.json"
+        },
+        {
+          "hash": "630d7688cb846290922ffa8c3510db37f38df68ebf780b90fc7e1c37229e9ede",
+          "path": "packages/compact/patterns/words.json"
+        },
+        {
+          "hash": "22c1869c201870d2eb7736b746ce3f5cb109c69c407e9ce685233cba6bceb620",
+          "path": "packages/compact/scripts/sweep-band.mjs"
+        },
+        {
+          "exports": [
+            "createBot",
+            "runBotEpisode"
+          ],
+          "hash": "083ef2ff3dfc06155be7fa8ab493730c820826199779cf63e022bc7913fda798",
+          "importsFiles": [
+            "packages/compact/src/patterns.ts",
+            "packages/compact/src/sim/compaction.ts",
+            "packages/compact/src/sim/rng.ts",
+            "packages/compact/src/sim/rotation.ts",
+            "packages/compact/src/sim/sim.ts",
+            "packages/compact/src/sim/types.ts"
+          ],
+          "path": "packages/compact/src/bots.ts"
+        },
+        {
+          "hash": "d6f0fa2d670fe565053fc3e2aa09e7f5138f774c82995295b73df7a215b5a304",
+          "importOrder": [
+            "packages/compact/src/patterns.ts",
+            "packages/compact/src/sim/types.ts",
+            "packages/compact/src/sim/rng.ts",
+            "packages/compact/src/sim/code.ts",
+            "packages/compact/src/sim/rotation.ts",
+            "packages/compact/src/sim/compaction.ts",
+            "packages/compact/src/sim/scheduler.ts",
+            "packages/compact/src/sim/sim.ts",
+            "packages/compact/src/sim/replay.ts",
+            "packages/compact/src/bots.ts"
+          ],
+          "importsFiles": [
+            "packages/compact/src/bots.ts",
+            "packages/compact/src/patterns.ts",
+            "packages/compact/src/sim/code.ts",
+            "packages/compact/src/sim/compaction.ts",
+            "packages/compact/src/sim/replay.ts",
+            "packages/compact/src/sim/rng.ts",
+            "packages/compact/src/sim/rotation.ts",
+            "packages/compact/src/sim/scheduler.ts",
+            "packages/compact/src/sim/sim.ts",
+            "packages/compact/src/sim/types.ts"
+          ],
+          "path": "packages/compact/src/index.ts",
+          "reexportsOnly": true
+        },
+        {
+          "exports": [
+            "loadPatterns",
+            "textFault",
+            "tierMetaOf"
+          ],
+          "failurePaths": [
+            {
+              "in": "fail",
+              "kind": "throw",
+              "line": 196
+            }
+          ],
+          "hash": "9f858ddffcd57631ec4889e6b22ad12b99d7eec0bd578c6329915ef041878834",
+          "importOrder": [
+            "packages/compact/src/sim/types.ts",
+            "packages/compact/patterns/cabinet.json",
+            "packages/compact/patterns/compaction.json",
+            "packages/compact/patterns/epochs.json",
+            "packages/compact/patterns/pieces.json",
+            "packages/compact/patterns/physics.json",
+            "packages/compact/patterns/words.json"
+          ],
+          "importsFiles": [
+            "packages/compact/patterns/cabinet.json",
+            "packages/compact/patterns/compaction.json",
+            "packages/compact/patterns/epochs.json",
+            "packages/compact/patterns/physics.json",
+            "packages/compact/patterns/pieces.json",
+            "packages/compact/patterns/words.json",
+            "packages/compact/src/sim/types.ts"
+          ],
+          "path": "packages/compact/src/patterns.ts"
+        },
+        {
+          "exports": [
+            "play",
+            "renderDiegeticScreen"
+          ],
+          "hash": "58d18efba2d8d09a73cf118497e9df7e1bdff4822aa1317ed1e53d6e0d17e5c1",
+          "importsFiles": [
+            "packages/compact/src/bots.ts",
+            "packages/compact/src/patterns.ts",
+            "packages/compact/src/sim/code.ts",
+            "packages/compact/src/sim/rotation.ts",
+            "packages/compact/src/sim/scheduler.ts",
+            "packages/compact/src/sim/sim.ts",
+            "packages/compact/src/sim/types.ts"
+          ],
+          "path": "packages/compact/src/play.ts"
+        },
+        {
+          "exports": [
+            "compactCodeChecksum",
+            "encodeCompactCode",
+            "normalizeCompactSeed",
+            "parseCompactCode"
+          ],
+          "hash": "0910bb19fab5410aeb75b5409bd6c328180bf2d07ed9a1ecae2742ef2b9b0f09",
+          "importsFiles": [
+            "packages/compact/src/patterns.ts",
+            "packages/compact/src/sim/rng.ts",
+            "packages/compact/src/sim/types.ts"
+          ],
+          "path": "packages/compact/src/sim/code.ts"
+        },
+        {
+          "exports": [
+            "applyAnchorDamage",
+            "checkCompactUnquarantinedHazards",
+            "countBoardSlag",
+            "countUnframedNoise",
+            "executeCompaction",
+            "findCoupledHazardRow",
+            "highestOccupiedRow",
+            "maybeRepairCrackedAnchor",
+            "refreshPrimedState",
+            "resolveConductiveRows",
+            "settleAllColumns",
+            "settleColumnFrom",
+            "syncQuarantineClearance"
+          ],
+          "hash": "3ecaf0ed7d84b6acaefbaf0e3227c4e653906ad683ff1dda529dbb1f29a19c29",
+          "importsFiles": [
+            "packages/compact/src/patterns.ts",
+            "packages/compact/src/sim/rotation.ts",
+            "packages/compact/src/sim/types.ts"
+          ],
+          "path": "packages/compact/src/sim/compaction.ts"
+        },
+        {
+          "exports": [
+            "decodeReplayPacket",
+            "encodeReplayPacket",
+            "runReplay"
+          ],
+          "hash": "19cdee74904aaeab24e4ecf1ee6fae7e9472b3e5d21670b1f6c383a2b51acde9",
+          "importsFiles": [
+            "packages/compact/src/patterns.ts",
+            "packages/compact/src/sim/sim.ts",
+            "packages/compact/src/sim/types.ts"
+          ],
+          "path": "packages/compact/src/sim/replay.ts"
+        },
+        {
+          "exports": [
+            "nextInt",
+            "nextUint32",
+            "shuffleInPlace",
+            "xmur3HashString",
+            "xmur3Mix"
+          ],
+          "hash": "6e9dbd87d794f23c7bca0ef49899f51952b5c5a80b501f3933d8164f22c5cc90",
+          "path": "packages/compact/src/sim/rng.ts"
+        },
+        {
+          "exports": [
+            "canPlace",
+            "dropDistance",
+            "tryRotateActive"
+          ],
+          "hash": "d716c4c2cd932ed0c4c848e94f4e6641700ef33f09f97efcc38deae995a7c1e9",
+          "importsFiles": [
+            "packages/compact/src/patterns.ts",
+            "packages/compact/src/sim/types.ts"
+          ],
+          "path": "packages/compact/src/sim/rotation.ts"
+        },
+        {
+          "exports": [
+            "applyDynamicFairnessGuards",
+            "fillQueue",
+            "getPreviewWindow"
+          ],
+          "hash": "02847b489799081fb871b78150154da2a826c182cc3033bbf0e1575b7cea9fd7",
+          "importsFiles": [
+            "packages/compact/src/patterns.ts",
+            "packages/compact/src/sim/compaction.ts",
+            "packages/compact/src/sim/rng.ts",
+            "packages/compact/src/sim/rotation.ts",
+            "packages/compact/src/sim/types.ts"
+          ],
+          "path": "packages/compact/src/sim/scheduler.ts"
+        },
+        {
+          "exports": [
+            "cloneSim",
+            "computeStateHash",
+            "createSim",
+            "stepSim",
+            "surgeRadixGlyphs"
+          ],
+          "failurePaths": [
+            {
+              "in": "createSim",
+              "kind": "throw",
+              "line": 237
+            }
+          ],
+          "hash": "1ed14cebfcd7ab3e174e85fc427fdf1afd2f6d72e33699de030c25e062c607b1",
+          "importsFiles": [
+            "packages/compact/src/patterns.ts",
+            "packages/compact/src/sim/code.ts",
+            "packages/compact/src/sim/compaction.ts",
+            "packages/compact/src/sim/rng.ts",
+            "packages/compact/src/sim/rotation.ts",
+            "packages/compact/src/sim/scheduler.ts",
+            "packages/compact/src/sim/types.ts"
+          ],
+          "path": "packages/compact/src/sim/sim.ts"
+        },
+        {
+          "exports": [
+            "cellKind",
+            "cellMeta",
+            "cellSub",
+            "isCellPrimed",
+            "isConductiveKind",
+            "packCell"
+          ],
+          "hash": "d606da1671de6def2ec3d7faa7ee442f8c7ff1c8e441f076da6cf72f27513f44",
+          "path": "packages/compact/src/sim/types.ts"
+        },
+        {
+          "hash": "d3104529a4788b8e1db3ecf7598b148d704c965c848d635fb7d24a7965d2b443",
+          "importsFiles": [
+            "packages/compact/src/index.ts",
+            "packages/compact/src/play.ts"
+          ],
+          "names": [
+            "packages/compact/scripts/sweep-band.mjs"
+          ],
+          "path": "packages/compact/test/band.test.ts",
+          "testFramework": "vitest"
+        },
+        {
+          "hash": "fa8a94804f5e6254d65bf8c823edc7519a0cb3e749dbe69b0bbd90d0d0acd56d",
+          "importsFiles": [
+            "packages/compact/src/index.ts"
+          ],
+          "path": "packages/compact/test/compaction.test.ts",
+          "testFramework": "vitest"
+        },
+        {
+          "hash": "2fae8740e317a91d33494bb5df8a324e048bb7a62f554c46998a67c962b078c6",
+          "importsFiles": [
+            "packages/compact/src/index.ts"
+          ],
+          "path": "packages/compact/test/determinism.test.ts",
+          "testFramework": "vitest"
+        },
+        {
+          "hash": "5cd693dabb304359e99278e35ae882d77f602a1099f82bf57b42a7e153efd514",
+          "importsFiles": [
+            "packages/compact/src/patterns.ts"
+          ],
+          "names": [
+            "packages/ghost-on-the-menu/src/patterns.ts"
+          ],
+          "path": "packages/compact/test/patterns.test.ts",
+          "testFramework": "vitest"
+        },
+        {
+          "hash": "ce5a1e495d9ff149f4980ac055578dee4fd459b6a9b9acaf670385754d29ff30",
+          "importsFiles": [
+            "packages/compact/src/index.ts",
+            "packages/compact/src/play.ts"
+          ],
+          "path": "packages/compact/test/replay.test.ts",
+          "testFramework": "vitest"
+        },
+        {
+          "hash": "a91cffe47e6bc82a6d3f4bc8499b0ead1702557e06c565b3d9f201e361678fe8",
+          "importsFiles": [
+            "packages/compact/src/index.ts"
+          ],
+          "path": "packages/compact/test/rotation.test.ts",
+          "testFramework": "vitest"
+        },
+        {
+          "hash": "87adcf1525e5cbf48a0a41dd8a1645ffd8718ebb1371234f81f6b7a3a9b706ed",
+          "importsFiles": [
+            "packages/compact/src/index.ts"
+          ],
+          "path": "packages/compact/test/sim.test.ts",
+          "testFramework": "vitest"
+        },
+        {
+          "hash": "fea9cfcb057785994121b5c0768b9912cbcae898ce8c2c6c3ff57dd78ae99ee5",
+          "path": "packages/compact/tsconfig.json"
+        }
+      ],
+      "globs": [
+        "packages/compact/**"
+      ],
+      "importConfidence": "full",
+      "name": "compact",
+      "origin": "authored",
+      "role": "code",
+      "testRunners": [
+        "vitest"
+      ],
+      "testedBy": 18,
+      "unresolvedNamed": [
+        {
+          "path": "packages/compact/scripts/sweep-band.mjs",
+          "specifier": null,
+          "why": "dynamic"
+        },
+        {
+          "path": "packages/compact/test/band.test.ts",
+          "specifier": null,
+          "why": "dynamic"
+        }
+      ],
+      "unresolvedSites": 2
     },
     {
       "dynamicReads": 0,
@@ -3677,6 +4186,10 @@
         {
           "hash": "9aed91e1e215969bc2039ce7e39a8b457e3a504f43e74591f77dfd98bb2530ca",
           "path": "docs/cabinet-voice.review.md"
+        },
+        {
+          "hash": "c36bbe515266ae81ec27234195d7d142aa01f933f4a2baf76379690f340b6316",
+          "path": "docs/compact.dispatch.md"
         },
         {
           "hash": "460340a55b5f04ef16feeef66abbb4ca2ad83b521a513ddc899cdf2e1d7ac58b",
@@ -5311,7 +5824,7 @@
       "testRunners": [
         "vitest"
       ],
-      "testedBy": 31,
+      "testedBy": 34,
       "unresolvedSites": 0
     },
     {
@@ -6780,7 +7293,7 @@
           "path": "CLAUDE.md"
         },
         {
-          "hash": "4f5c291bdcddf53d8f12d8e172ada098cda42947de36063daf6dac2b2e934909",
+          "hash": "8a50026bbd5f2464a59c6c83ce4a48b2184bb963c0579b6d14be94d0eda2bc8c",
           "path": "Dockerfile"
         },
         {
@@ -6812,7 +7325,7 @@
           "path": "README.ja.md"
         },
         {
-          "hash": "99a4ea0712bdd4dd737c60b99e5ad3e872b425078ce0213190e230172211f845",
+          "hash": "8df9050a708ccd9355476752c5bc9c1b87a500196cf4c625be672e42f6c3aace",
           "path": "README.md"
         },
         {
@@ -6836,19 +7349,19 @@
           "path": "codecov.yml"
         },
         {
-          "hash": "1bcf5f23cf078e853d12cb0da9f5a019f7b52f208d38f30d2684df201efe87a3",
+          "hash": "d91dea4bc8db1602871b31498644bf014521fb3cd6f50ff2946e77a8b3638d8f",
           "path": "eslint.config.js"
         },
         {
-          "hash": "0143be7cf0938933e41d3f1a6f21cbc41a3ffefb6cf992904d6fe37765af834c",
+          "hash": "be31950f29b6975dcaa7dfdd319eef976b0cfb88ba322d5baef3d0e31c0c07a0",
           "path": "package.json"
         },
         {
-          "hash": "ad06786c337b0c6d37a1640613de9e34c44b66d86157b0b0e38fe04f0e9b7401",
+          "hash": "e6281883dd53837bf3682c8e273177cab9be1fc4a08cdaafdccc0e02e390071f",
           "path": "pnpm-lock.yaml"
         },
         {
-          "hash": "301fec7837ff57c1effaf000e0b0850e57bc5fec780eedd8c2cff8b685384bc8",
+          "hash": "6695d7ab368b3af43ecb2f0f87dc500176fd7dd92f6291c5077237b02fb43361",
           "path": "pnpm-workspace.yaml"
         },
         {
@@ -7219,6 +7732,7 @@
         },
         {
           "exports": [
+            "compactScreenHit",
             "inspectScreen",
             "overlayDir",
             "reportPlay",
@@ -7231,20 +7745,25 @@
             {
               "in": "listTapeNames",
               "kind": "catch",
-              "line": 66
+              "line": 68
             },
             {
               "in": "playTyper",
               "kind": "catch",
-              "line": 270
+              "line": 277
+            },
+            {
+              "in": "playCompact",
+              "kind": "catch",
+              "line": 332
             },
             {
               "in": "main",
               "kind": "catch",
-              "line": 363
+              "line": 428
             }
           ],
-          "hash": "5fc524878e41d10eeddd3f6fcf86537738b72c17df6f1dfb0adfad03723e0648",
+          "hash": "13d08be79678d01e71a6facc797c1b4c38f199ef08612207ec625c435ac64fc1",
           "importsFiles": [
             "scripts/lib/cli.mjs"
           ],
@@ -7253,7 +7772,7 @@
             {
               "calls": [
                 {
-                  "line": 44,
+                  "line": 46,
                   "name": "die",
                   "target": {
                     "file": "scripts/lib/cli.mjs"
@@ -7268,7 +7787,7 @@
             {
               "calls": [
                 {
-                  "line": 50,
+                  "line": 52,
                   "name": "die",
                   "target": {
                     "file": "scripts/lib/cli.mjs"
@@ -7283,7 +7802,7 @@
             {
               "calls": [
                 {
-                  "line": 57,
+                  "line": 59,
                   "name": "die",
                   "target": {
                     "file": "scripts/lib/cli.mjs"
@@ -7298,7 +7817,7 @@
             {
               "calls": [
                 {
-                  "line": 220,
+                  "line": 227,
                   "name": "die",
                   "target": {
                     "file": "scripts/lib/cli.mjs"
@@ -7313,7 +7832,7 @@
             {
               "calls": [
                 {
-                  "line": 228,
+                  "line": 235,
                   "name": "die",
                   "target": {
                     "file": "scripts/lib/cli.mjs"
@@ -7328,7 +7847,7 @@
             {
               "calls": [
                 {
-                  "line": 234,
+                  "line": 241,
                   "name": "die",
                   "target": {
                     "file": "scripts/lib/cli.mjs"
@@ -7343,14 +7862,29 @@
             {
               "calls": [
                 {
-                  "line": 291,
+                  "line": 300,
+                  "name": "die",
+                  "target": {
+                    "file": "scripts/lib/cli.mjs"
+                  }
+                }
+              ],
+              "exported": false,
+              "invokedAtTopLevel": false,
+              "isDefaultExport": false,
+              "name": "playCompact"
+            },
+            {
+              "calls": [
+                {
+                  "line": 355,
                   "name": "parseArgv",
                   "target": {
                     "file": "scripts/lib/cli.mjs"
                   }
                 },
                 {
-                  "line": 297,
+                  "line": 361,
                   "name": "die",
                   "target": {
                     "file": "scripts/lib/cli.mjs"
@@ -7750,7 +8284,7 @@
           "why": "dynamic"
         }
       ],
-      "unresolvedSites": 6
+      "unresolvedSites": 7
     },
     {
       "dynamicReads": 0,
@@ -7765,11 +8299,11 @@
           "path": "site/astro.config.mjs"
         },
         {
-          "hash": "61f329c3a435839dbdb94668eaf1b2896e8290699b0401211f03480aadec664c",
+          "hash": "61c0462aa4b06fe356fc792c69d741fb4e9016c3db4fa08fd21f25110493aba6",
           "path": "site/package-lock.json"
         },
         {
-          "hash": "9b760ec648db6abc94f872522053096212d7580df2f0bd58232ea5f4da04c51f",
+          "hash": "28536c04263ea2aff3bffa3ebb74946a5840601875249b0669ed947c26a7e63d",
           "path": "site/package.json"
         },
         {
@@ -7790,11 +8324,15 @@
           "path": "site/src/content/docs/handbook/cabinet-server.md"
         },
         {
+          "hash": "08005991626b5dc1096c2980f40ca49863d625f89af981f9cae0017dd80afbe9",
+          "path": "site/src/content/docs/handbook/compact.md"
+        },
+        {
           "hash": "2a0d5a4d05c28c3ec999696f1cdf2c544dbacaac0532845217698835e6db44b6",
           "path": "site/src/content/docs/handbook/getting-started.md"
         },
         {
-          "hash": "9d88a55ca41b3e1c9ba118a32628c05d29413c45462c5c10c40adc876b5119ff",
+          "hash": "0fb8dbbeb9ac2a27ea8a004bf3ba081e005b7e3b082eb634243ba83112390eef",
           "path": "site/src/content/docs/handbook/index.md"
         },
         {
@@ -7831,7 +8369,7 @@
         },
         {
           "constantOnly": true,
-          "hash": "4532f0db351d71b75ce61545db88f8afe96137d0769c1b4cae79a134e942be34",
+          "hash": "6307702a6aca5dda6eeefdfc5d0a21f06af0511ad2208cf9ec17221effde9804",
           "path": "site/src/site-config.ts"
         },
         {
@@ -8188,7 +8726,7 @@
       "testRunners": [
         "vitest"
       ],
-      "testedBy": 27,
+      "testedBy": 28,
       "unresolvedSites": 0
     },
     {
@@ -9611,7 +10149,7 @@
       "testRunners": [
         "vitest"
       ],
-      "testedBy": 33,
+      "testedBy": 36,
       "unresolvedNamed": [
         {
           "path": "packages/vibe-typer/scripts/author.mjs",
@@ -9769,7 +10307,7 @@
   ],
   "doors": [
     {
-      "checksCount": 29,
+      "checksCount": 31,
       "commands": [
         {
           "dir": "",
@@ -10032,7 +10570,12 @@
         {
           "boundary": "cabinets",
           "depth": 0,
-          "files": 33
+          "files": 38
+        },
+        {
+          "boundary": "compact",
+          "depth": 0,
+          "files": 27
         },
         {
           "boundary": "ghost-on-the-menu",
@@ -10200,6 +10743,26 @@
           "path": "packages/cabinet-server/test/",
           "runKind": "executes",
           "via": "tsc packages/cabinet-server/tsconfig.json"
+        },
+        {
+          "job": "catalog",
+          "packed": true,
+          "path": "packages/compact/package.json",
+          "runKind": "checks",
+          "via": "docker build Dockerfile"
+        },
+        {
+          "job": "check",
+          "path": "packages/compact/src/play.ts",
+          "runKind": "checks"
+        },
+        {
+          "directory": true,
+          "job": "check",
+          "matched": true,
+          "path": "packages/compact/test/",
+          "runKind": "executes",
+          "via": "tsc packages/compact/tsconfig.json"
         },
         {
           "job": "catalog",
@@ -10487,7 +11050,7 @@
           "runKind": "checks"
         }
       ],
-      "runsCount": 55,
+      "runsCount": 58,
       "secrets": [],
       "sends": {
         "changesRepositories": true,
@@ -10505,7 +11068,7 @@
         {
           "config": "vitest.config.ts",
           "coverage": true,
-          "files": 73,
+          "files": 83,
           "job": "check",
           "runner": "vitest",
           "step": "Test",
@@ -10587,7 +11150,7 @@
       "usesWorkflowToken": false
     },
     {
-      "checksCount": 16,
+      "checksCount": 17,
       "commands": [
         {
           "dir": "",
@@ -10803,7 +11366,12 @@
         {
           "boundary": "cabinets",
           "depth": 0,
-          "files": 32
+          "files": 37
+        },
+        {
+          "boundary": "compact",
+          "depth": 0,
+          "files": 26
         },
         {
           "boundary": "ghost-on-the-menu",
@@ -10951,6 +11519,29 @@
           "path": "packages/cabinet-server/test/",
           "runKind": "executes",
           "via": "tsc packages/cabinet-server/tsconfig.json",
+          "when": {
+            "branches": [
+              "main"
+            ]
+          }
+        },
+        {
+          "job": "build",
+          "path": "packages/compact/src/play.ts",
+          "runKind": "checks",
+          "when": {
+            "branches": [
+              "main"
+            ]
+          }
+        },
+        {
+          "directory": true,
+          "job": "build",
+          "matched": true,
+          "path": "packages/compact/test/",
+          "runKind": "executes",
+          "via": "tsc packages/compact/tsconfig.json",
           "when": {
             "branches": [
               "main"
@@ -11357,7 +11948,7 @@
           }
         }
       ],
-      "runsCount": 44,
+      "runsCount": 46,
       "secrets": [],
       "sends": {
         "changesRepositories": true,
@@ -11374,7 +11965,7 @@
       "tests": [
         {
           "config": "vitest.config.ts",
-          "files": 73,
+          "files": 83,
           "job": "build",
           "runner": "vitest",
           "step": "Test",
@@ -11439,7 +12030,7 @@
       "usesWorkflowToken": false
     },
     {
-      "checksCount": 17,
+      "checksCount": 18,
       "commands": [
         {
           "dir": "",
@@ -11637,7 +12228,12 @@
         {
           "boundary": "cabinets",
           "depth": 0,
-          "files": 32
+          "files": 37
+        },
+        {
+          "boundary": "compact",
+          "depth": 0,
+          "files": 26
         },
         {
           "boundary": "ghost-on-the-menu",
@@ -11750,6 +12346,19 @@
           "path": "packages/cabinet-server/test/",
           "runKind": "executes",
           "via": "tsc packages/cabinet-server/tsconfig.json"
+        },
+        {
+          "job": "publish",
+          "path": "packages/compact/src/play.ts",
+          "runKind": "checks"
+        },
+        {
+          "directory": true,
+          "job": "publish",
+          "matched": true,
+          "path": "packages/compact/test/",
+          "runKind": "executes",
+          "via": "tsc packages/compact/tsconfig.json"
         },
         {
           "job": "publish",
@@ -11986,7 +12595,7 @@
           "via": "eslint eslint.config.js"
         }
       ],
-      "runsCount": 45,
+      "runsCount": 47,
       "secrets": [],
       "sends": {
         "changesRepositories": true,
@@ -12003,7 +12612,7 @@
       "tests": [
         {
           "config": "vitest.config.ts",
-          "files": 73,
+          "files": 83,
           "job": "publish",
           "runner": "vitest",
           "step": "Verify",
@@ -12230,6 +12839,11 @@
     {
       "from": "cabinets",
       "kind": "file",
+      "to": "compact"
+    },
+    {
+      "from": "cabinets",
+      "kind": "file",
       "to": "ghost-on-the-menu"
     },
     {
@@ -12288,8 +12902,8 @@
   ],
   "engine": "1.26.0",
   "generatedFrom": {
-    "commit": "db080ce25523073df46767f8be70a6aa3600d1f0",
-    "tracked": 757
+    "commit": "e69de952b68e456d5f416fb09bc03ae5992d9f69",
+    "tracked": 792
   },
   "landings": [
     {
@@ -14249,6 +14863,34 @@
     {
       "readers": [
         {
+          "by": "packages/compact/scripts/sweep-band.mjs",
+          "call": "existsSync",
+          "confidence": "ast"
+        }
+      ],
+      "target": "packages/compact",
+      "writers": []
+    },
+    {
+      "readers": [
+        {
+          "by": "packages/compact/scripts/sweep-band.mjs",
+          "call": "literal",
+          "confidence": "ast"
+        },
+        {
+          "by": "packages/compact/test/band.test.ts",
+          "call": "literal",
+          "confidence": "ast",
+          "fromTests": true
+        }
+      ],
+      "target": "packages/compact/src/play.ts",
+      "writers": []
+    },
+    {
+      "readers": [
+        {
           "by": "packages/ghost-on-the-menu/test/scaffold.test.ts",
           "call": "readFileSync",
           "confidence": "ast",
@@ -14267,6 +14909,18 @@
         }
       ],
       "target": "packages/ghost-on-the-menu/patterns/voice.json",
+      "writers": []
+    },
+    {
+      "readers": [
+        {
+          "by": "packages/compact/test/patterns.test.ts",
+          "call": "readFileSync",
+          "confidence": "ast",
+          "fromTests": true
+        }
+      ],
+      "target": "packages/ghost-on-the-menu/src/patterns.ts",
       "writers": []
     },
     {
@@ -15145,7 +15799,7 @@
   "overlaps": [],
   "submodules": [],
   "symlinks": [],
-  "testFiles": 76,
+  "testFiles": 86,
   "testsNotRun": [
     "voice/tests/test_worker.py"
   ],
@@ -15172,6 +15826,7 @@
   "workspaces": [
     "apps/cabinets",
     "packages/cabinet-server",
+    "packages/compact",
     "packages/ghost-on-the-menu",
     "packages/launcher",
     "packages/launcher-vibe-typer",

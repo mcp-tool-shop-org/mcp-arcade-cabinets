@@ -1,0 +1,1363 @@
+// COMPACT! in the browser: zero-digit Canvas renderer, offscreen tile atlas,
+// Glenn Fiedler rational integer accumulator (60 Hz sim over arbitrary display Hz),
+// anti-pause-scum opaque phosphor curtain + 90f three-ring resume countdown,
+// and Uint8 digital arcade touch controls.
+
+import {
+  BUFFER_ROWS,
+  COLS,
+  CellKind,
+  DEFAULT_PATTERNS,
+  FLOOR_ROW,
+  INPUT_COMPACT,
+  INPUT_HARD_DROP,
+  INPUT_LEFT,
+  INPUT_RIGHT,
+  INPUT_ROTATE_180,
+  INPUT_ROTATE_CCW,
+  INPUT_ROTATE_CW,
+  INPUT_SOFT_DROP,
+  ReplayRecorder,
+  TOTAL_ROWS,
+  cellKind,
+  cellSub,
+  createSim,
+  dropDistance,
+  getPreviewWindow,
+  highestOccupiedRow,
+  isCellPrimed,
+  normalizeCompactSeed,
+  parseCompactCode,
+  stepSim,
+  surgeRadixGlyphs,
+  tierMetaOf,
+  xmur3HashString,
+  type CompactPatterns,
+  type PieceClass,
+  type PieceShapeId,
+  type ReplayData,
+  type SimState,
+  type Tier,
+} from '@mcp-arcade-cabinets/compact';
+
+import {
+  COMPACT_MUSIC_MODES,
+  DEFAULT_COMPACT_MUSIC,
+  createCompactAudio,
+  isCompactMusicMode,
+  type AudioContextLike,
+  type CompactAudioEngine,
+  type CompactMusicMode,
+} from './compact-audio';
+import { coarsePointer } from './pointer';
+
+export type CompactVisualMode = 'phosphor' | 'crisp' | 'calm';
+export const COMPACT_VISUAL_MODES: readonly CompactVisualMode[] = ['phosphor', 'crisp', 'calm'];
+export const DEFAULT_VISUAL_MODE: CompactVisualMode = 'phosphor';
+
+export function isCompactVisualMode(v: unknown): v is CompactVisualMode {
+  return typeof v === 'string' && (COMPACT_VISUAL_MODES as readonly string[]).includes(v);
+}
+
+export type CompactDasPreset = 'epoch' | 'snappy' | 'arcade' | 'gentle';
+export const COMPACT_DAS_PRESETS: readonly CompactDasPreset[] = [
+  'epoch',
+  'snappy',
+  'arcade',
+  'gentle',
+];
+
+export function isCompactDasPreset(v: unknown): v is CompactDasPreset {
+  return typeof v === 'string' && (COMPACT_DAS_PRESETS as readonly string[]).includes(v);
+}
+
+export function dasTicksForPreset(preset: CompactDasPreset): number | null {
+  switch (preset) {
+    case 'snappy':
+      return 6;
+    case 'arcade':
+      return 9;
+    case 'gentle':
+      return 12;
+    case 'epoch':
+      return null;
+  }
+}
+
+export type CompactDropMode = 'firm' | 'sonic';
+export const COMPACT_DROP_MODES: readonly CompactDropMode[] = ['firm', 'sonic'];
+
+export function isCompactDropMode(v: unknown): v is CompactDropMode {
+  return typeof v === 'string' && (COMPACT_DROP_MODES as readonly string[]).includes(v);
+}
+
+const PREFS_KEY = 'compact.prefs';
+
+export interface CompactPrefs {
+  tier?: Tier;
+  mode?: CompactVisualMode;
+  das?: CompactDasPreset;
+  drop?: CompactDropMode;
+  muted?: 'on' | 'off';
+  music?: CompactMusicMode;
+  seed?: string;
+  lastSeed?: number;
+}
+
+export function readCompactPrefs(): CompactPrefs {
+  try {
+    const raw = localStorage.getItem(PREFS_KEY);
+    if (!raw) return {};
+    const p = JSON.parse(raw) as Record<string, unknown>;
+    const out: CompactPrefs = {};
+    if (p.tier === 0 || p.tier === 1 || p.tier === 2 || p.tier === 3) out.tier = p.tier;
+    if (isCompactVisualMode(p.mode)) out.mode = p.mode;
+    if (isCompactDasPreset(p.das)) out.das = p.das;
+    if (isCompactDropMode(p.drop)) out.drop = p.drop;
+    if (p.muted === 'on' || p.muted === 'off') out.muted = p.muted;
+    if (isCompactMusicMode(p.music)) out.music = p.music;
+    if (typeof p.seed === 'string') out.seed = p.seed.slice(0, 64);
+    if (typeof p.lastSeed === 'number' && Number.isInteger(p.lastSeed)) out.lastSeed = p.lastSeed;
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function writeCompactPrefs(patch: Partial<CompactPrefs>): void {
+  try {
+    const next = { ...readCompactPrefs(), ...patch };
+    localStorage.setItem(PREFS_KEY, JSON.stringify(next));
+  } catch {
+    /* private browsing or blocked storage */
+  }
+}
+
+export function forgetCompactPick(): void {
+  try {
+    const cur = readCompactPrefs();
+    delete cur.seed;
+    delete cur.lastSeed;
+    localStorage.setItem(PREFS_KEY, JSON.stringify(cur));
+  } catch {
+    /* ignore */
+  }
+}
+
+// Canvas geometry (4:3 arcade field matching sibling cabinets)
+export const COMPACT_CANVAS_W = 640;
+export const COMPACT_CANVAS_H = 480;
+const CELL_PX = 24;
+const WELL_W = COLS * CELL_PX; // 240
+const WELL_H = 16 * CELL_PX; // 384
+const WELL_X = 140;
+const WELL_Y = 52;
+
+/** 1.5s = 1500 ms (90 frames at 60 Hz) masked anti-pause-scum countdown. */
+export const RESUME_COUNTDOWN_MS = 1500;
+
+export interface MountCompactOptions {
+  tier?: Tier;
+  seed?: number;
+  code?: string;
+  mode?: CompactVisualMode;
+  das?: CompactDasPreset;
+  drop?: CompactDropMode;
+  muted?: boolean;
+  music?: CompactMusicMode;
+  onExit: () => void;
+  onPlayAgain?: (opts: { seed: number; tier: Tier }) => void;
+  startAudio?: boolean;
+  audioContextFactory?: () => AudioContextLike | null;
+}
+
+export interface CompactMount {
+  unmount: () => void;
+  /** Advance rational accumulator & render by `deltaMs` (for deterministic tests). */
+  tick: (deltaMs: number) => void;
+  pause: () => void;
+  beginResume: () => void;
+  getState: () => SimState;
+  getReplay: () => ReplayData;
+  isCurtainUp: () => boolean;
+  getResumeRemainingMs: () => number;
+  getVisualMode: () => CompactVisualMode;
+  audio: CompactAudioEngine;
+}
+
+type AtlasTileKey =
+  | 'signal'
+  | 'noise'
+  | 'noise_primed'
+  | 'hazard'
+  | 'summary_t1'
+  | 'summary_t2'
+  | 'slag'
+  | 'anchor_intact'
+  | 'anchor_cracked'
+  | 'anchor_shattered';
+
+const ATLAS_KEYS: readonly AtlasTileKey[] = [
+  'signal',
+  'noise',
+  'noise_primed',
+  'hazard',
+  'summary_t1',
+  'summary_t2',
+  'slag',
+  'anchor_intact',
+  'anchor_cracked',
+  'anchor_shattered',
+];
+
+interface TileAtlas {
+  canvas: HTMLCanvasElement;
+  mode: CompactVisualMode;
+  stride: number;
+  pad: number;
+}
+
+function drawNotchedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  notch: number,
+): void {
+  ctx.beginPath();
+  ctx.moveTo(x + 1, y + 1);
+  ctx.lineTo(x + size - 1 - notch, y + 1);
+  ctx.lineTo(x + size - 1, y + 1 + notch);
+  ctx.lineTo(x + size - 1, y + size - 1);
+  ctx.lineTo(x + 1, y + size - 1);
+  ctx.closePath();
+}
+
+function drawOctagon(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number): void {
+  const cut = r * 0.42;
+  ctx.beginPath();
+  ctx.moveTo(cx - r + cut, cy - r);
+  ctx.lineTo(cx + r - cut, cy - r);
+  ctx.lineTo(cx + r, cy - r + cut);
+  ctx.lineTo(cx + r, cy + r - cut);
+  ctx.lineTo(cx + r - cut, cy + r);
+  ctx.lineTo(cx - r + cut, cy + r);
+  ctx.lineTo(cx - r, cy + r - cut);
+  ctx.lineTo(cx - r, cy - r + cut);
+  ctx.closePath();
+}
+
+function buildTileAtlas(mode: CompactVisualMode): TileAtlas | null {
+  if (typeof document === 'undefined') return null;
+  const pad = 4;
+  const stride = CELL_PX + pad * 2;
+  const canvas = document.createElement('canvas');
+  canvas.width = stride * ATLAS_KEYS.length;
+  canvas.height = stride;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const bloom = mode === 'phosphor';
+
+  ATLAS_KEYS.forEach((key, index) => {
+    const ox = index * stride + pad;
+    const oy = pad;
+    ctx.save();
+
+    if (key === 'signal') {
+      if (bloom) {
+        ctx.fillStyle = 'rgba(72, 232, 218, 0.22)';
+        ctx.fillRect(ox - 2, oy - 2, CELL_PX + 4, CELL_PX + 4);
+      }
+      ctx.fillStyle = '#207a78';
+      ctx.fillRect(ox + 1, oy + 1, CELL_PX - 2, CELL_PX - 2);
+      ctx.strokeStyle = '#6cf5e8';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(ox + 2, oy + 2, CELL_PX - 4, CELL_PX - 4);
+      ctx.fillStyle = '#bffcf5';
+      ctx.fillRect(ox + 5, oy + 5, 4, 4);
+    } else if (key === 'noise') {
+      ctx.fillStyle = '#2b2f3c';
+      ctx.fillRect(ox + 1, oy + 1, CELL_PX - 2, CELL_PX - 2);
+      ctx.strokeStyle = '#5a6178';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(ox + 1.5, oy + 1.5, CELL_PX - 3, CELL_PX - 3);
+      // Matte diagonal hatch lines (still at rest, preattentively distinct from cyan Signal)
+      ctx.beginPath();
+      ctx.moveTo(ox + 4, oy + CELL_PX - 4);
+      ctx.lineTo(ox + CELL_PX - 4, oy + 4);
+      ctx.moveTo(ox + 4, oy + 11);
+      ctx.lineTo(ox + 11, oy + 4);
+      ctx.moveTo(ox + 13, oy + CELL_PX - 4);
+      ctx.lineTo(ox + CELL_PX - 4, oy + 13);
+      ctx.stroke();
+    } else if (key === 'noise_primed') {
+      if (bloom) {
+        ctx.fillStyle = 'rgba(232, 160, 74, 0.28)';
+        ctx.fillRect(ox - 2, oy - 2, CELL_PX + 4, CELL_PX + 4);
+      }
+      ctx.fillStyle = '#3d2d18';
+      ctx.fillRect(ox + 1, oy + 1, CELL_PX - 2, CELL_PX - 2);
+      ctx.strokeStyle = '#f2b84b';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(ox + 2, oy + 2, CELL_PX - 4, CELL_PX - 4);
+      // Ignited circuit trace cross + center node
+      ctx.beginPath();
+      ctx.moveTo(ox + 4, oy + CELL_PX / 2);
+      ctx.lineTo(ox + CELL_PX - 4, oy + CELL_PX / 2);
+      ctx.moveTo(ox + CELL_PX / 2, oy + 4);
+      ctx.lineTo(ox + CELL_PX / 2, oy + CELL_PX - 4);
+      ctx.stroke();
+      ctx.fillStyle = '#ffe59e';
+      ctx.fillRect(ox + CELL_PX / 2 - 2, oy + CELL_PX / 2 - 2, 4, 4);
+    } else if (key === 'hazard') {
+      // Redundant non-color cues: 45-degree top-right corner bite-notch + internal dot stipple!
+      ctx.fillStyle = '#5c2434';
+      drawNotchedRect(ctx, ox, oy, CELL_PX, 7);
+      ctx.fill();
+      ctx.strokeStyle = '#f07178';
+      ctx.lineWidth = 2;
+      drawNotchedRect(ctx, ox + 1, oy + 1, CELL_PX - 2, 6);
+      ctx.stroke();
+      ctx.fillStyle = '#ffb3b8';
+      for (const [dx, dy] of [
+        [6, 7],
+        [11, 12],
+        [6, 16],
+        [15, 16],
+      ] as const) {
+        ctx.fillRect(ox + dx, oy + dy, 2, 2);
+      }
+    } else if (key === 'summary_t1') {
+      if (bloom) {
+        ctx.fillStyle = 'rgba(232, 160, 74, 0.25)';
+        ctx.fillRect(ox - 2, oy - 2, CELL_PX + 4, CELL_PX + 4);
+      }
+      ctx.fillStyle = '#85531c';
+      ctx.fillRect(ox + 1, oy + 1, CELL_PX - 2, CELL_PX - 2);
+      ctx.strokeStyle = '#f4b958';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(ox + 2, oy + 2, CELL_PX - 4, CELL_PX - 4);
+      // Inner diamond core
+      ctx.fillStyle = '#ffe6b3';
+      ctx.beginPath();
+      ctx.moveTo(ox + CELL_PX / 2, oy + 5);
+      ctx.lineTo(ox + CELL_PX - 5, oy + CELL_PX / 2);
+      ctx.lineTo(ox + CELL_PX / 2, oy + CELL_PX - 5);
+      ctx.lineTo(ox + 5, oy + CELL_PX / 2);
+      ctx.closePath();
+      ctx.fill();
+    } else if (key === 'summary_t2') {
+      if (bloom) {
+        ctx.fillStyle = 'rgba(245, 250, 255, 0.34)';
+        ctx.fillRect(ox - 2, oy - 2, CELL_PX + 4, CELL_PX + 4);
+      }
+      ctx.fillStyle = '#4c688a';
+      ctx.fillRect(ox + 1, oy + 1, CELL_PX - 2, CELL_PX - 2);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(ox + 2, oy + 2, CELL_PX - 4, CELL_PX - 4);
+      ctx.strokeStyle = '#ffd580';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(ox + 5, oy + 5, CELL_PX - 10, CELL_PX - 10);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(ox + 8, oy + 8, CELL_PX - 16, CELL_PX - 16);
+    } else if (key === 'slag') {
+      ctx.fillStyle = '#221a24';
+      ctx.fillRect(ox + 1, oy + 1, CELL_PX - 2, CELL_PX - 2);
+      ctx.strokeStyle = '#5c435e';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(ox + 1.5, oy + 1.5, CELL_PX - 3, CELL_PX - 3);
+      // Cracked semantic drift fissure
+      ctx.strokeStyle = '#8f5d78';
+      ctx.beginPath();
+      ctx.moveTo(ox + 3, oy + 5);
+      ctx.lineTo(ox + 10, oy + 11);
+      ctx.lineTo(ox + 7, oy + 16);
+      ctx.lineTo(ox + 19, oy + 20);
+      ctx.stroke();
+    } else if (key === 'anchor_intact') {
+      if (bloom) {
+        ctx.fillStyle = 'rgba(91, 224, 158, 0.25)';
+        ctx.fillRect(ox - 2, oy - 2, CELL_PX + 4, CELL_PX + 4);
+      }
+      ctx.fillStyle = '#194d3c';
+      drawOctagon(ctx, ox + CELL_PX / 2, oy + CELL_PX / 2, CELL_PX / 2 - 1);
+      ctx.fill();
+      ctx.strokeStyle = '#6cf0b2';
+      ctx.lineWidth = 2;
+      drawOctagon(ctx, ox + CELL_PX / 2, oy + CELL_PX / 2, CELL_PX / 2 - 2);
+      ctx.stroke();
+      ctx.strokeRect(ox + 8, oy + 8, CELL_PX - 16, CELL_PX - 16);
+    } else if (key === 'anchor_cracked') {
+      ctx.fillStyle = '#4a3118';
+      drawOctagon(ctx, ox + CELL_PX / 2, oy + CELL_PX / 2, CELL_PX / 2 - 1);
+      ctx.fill();
+      ctx.strokeStyle = '#e8a04a';
+      ctx.lineWidth = 2;
+      drawOctagon(ctx, ox + CELL_PX / 2, oy + CELL_PX / 2, CELL_PX / 2 - 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(ox + 5, oy + 6);
+      ctx.lineTo(ox + 12, oy + 13);
+      ctx.lineTo(ox + 18, oy + 19);
+      ctx.stroke();
+    } else if (key === 'anchor_shattered') {
+      ctx.strokeStyle = '#3c3645';
+      ctx.lineWidth = 1;
+      drawOctagon(ctx, ox + CELL_PX / 2, oy + CELL_PX / 2, CELL_PX / 2 - 3);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  });
+
+  return { canvas, mode, stride, pad };
+}
+
+function drawAtlasTile(
+  ctx: CanvasRenderingContext2D,
+  atlas: TileAtlas | null,
+  key: AtlasTileKey,
+  dx: number,
+  dy: number,
+  scale = 1,
+): void {
+  const index = ATLAS_KEYS.indexOf(key);
+  if (atlas && index >= 0) {
+    const sx = index * atlas.stride;
+    const sw = atlas.stride;
+    const padScaled = atlas.pad * scale;
+    ctx.drawImage(
+      atlas.canvas,
+      sx,
+      0,
+      sw,
+      sw,
+      dx - padScaled,
+      dy - padScaled,
+      sw * scale,
+      sw * scale,
+    );
+    return;
+  }
+  ctx.fillStyle = key === 'hazard' ? '#f07178' : key === 'signal' ? '#6cf5e8' : '#888';
+  ctx.fillRect(dx + 1, dy + 1, CELL_PX * scale - 2, CELL_PX * scale - 2);
+}
+
+function keyForGridCell(cell: number): AtlasTileKey | null {
+  const k = cellKind(cell);
+  switch (k) {
+    case CellKind.EMPTY:
+      return null;
+    case CellKind.ANCHOR:
+      return cellSub(cell) === 1 ? 'anchor_cracked' : 'anchor_intact';
+    case CellKind.SIGNAL:
+      return 'signal';
+    case CellKind.NOISE:
+      return isCellPrimed(cell) ? 'noise_primed' : 'noise';
+    case CellKind.HAZARD:
+      return isCellPrimed(cell) ? 'noise_primed' : 'hazard';
+    case CellKind.SUMMARY_T1:
+      return 'summary_t1';
+    case CellKind.SUMMARY_T2:
+      return 'summary_t2';
+    case CellKind.SLAG:
+      return 'slag';
+  }
+}
+
+function keyForPieceClass(cls: PieceClass): AtlasTileKey {
+  return cls === 'HAZARD' ? 'hazard' : cls === 'NOISE' ? 'noise' : 'signal';
+}
+
+export function resolveSeedInput(
+  raw: string | undefined,
+  fallbackSeed: number,
+): {
+  seed: number;
+  code?: string;
+} {
+  const trimmed = (raw ?? '').trim();
+  if (trimmed === '') return { seed: normalizeCompactSeed(fallbackSeed) };
+  const asCode = parseCompactCode(trimmed);
+  if (asCode) return { seed: asCode.seed, code: trimmed };
+  if (/^\d+$/.test(trimmed)) return { seed: normalizeCompactSeed(Number(trimmed)) };
+  return { seed: normalizeCompactSeed(xmur3HashString(trimmed)) };
+}
+
+export function mountCompact(root: HTMLElement, opts: MountCompactOptions): CompactMount {
+  const patterns: CompactPatterns = DEFAULT_PATTERNS;
+  const words = patterns.cabinet.words;
+  const prefs = readCompactPrefs();
+
+  let visualMode: CompactVisualMode = opts.mode ?? prefs.mode ?? DEFAULT_VISUAL_MODE;
+  let dasPreset: CompactDasPreset = opts.das ?? prefs.das ?? 'epoch';
+  let dropMode: CompactDropMode = opts.drop ?? prefs.drop ?? 'firm';
+
+  const sim = createSim({
+    ...(opts.seed !== undefined ? { seed: opts.seed } : {}),
+    ...(opts.tier !== undefined ? { tier: opts.tier } : {}),
+    ...(opts.code !== undefined ? { code: opts.code } : {}),
+    dasOverride: dasTicksForPreset(dasPreset),
+  });
+
+  writeCompactPrefs({ lastSeed: sim.seed, tier: sim.tier });
+
+  const recorder = new ReplayRecorder(sim);
+  let finishedReplay: ReplayData | null = null;
+
+  const audio = createCompactAudio({
+    muted: opts.muted ?? prefs.muted === 'on',
+    music: opts.music ?? prefs.music ?? DEFAULT_COMPACT_MUSIC,
+    ...(opts.audioContextFactory ? { contextFactory: opts.audioContextFactory } : {}),
+  });
+  if (opts.startAudio) {
+    void audio.unlock();
+  }
+
+  let atlas = buildTileAtlas(visualMode);
+
+  // DOM structure
+  root.replaceChildren();
+  root.classList.add('playing');
+
+  const wrap = document.createElement('section');
+  wrap.className = 'column compact-shell';
+
+  const fieldBox = document.createElement('div');
+  fieldBox.className = 'field-box compact-field-box';
+
+  const canvas = document.createElement('canvas');
+  canvas.className = 'field compact-canvas';
+  canvas.width = COMPACT_CANVAS_W;
+  canvas.height = COMPACT_CANVAS_H;
+  canvas.tabIndex = 0;
+  canvas.setAttribute('aria-label', 'COMPACT! context window field');
+  fieldBox.append(canvas);
+
+  // Digital Uint8 touch arcade pad (coarse pointers & responsive play — zero column teleportation!)
+  const touchPad = document.createElement('div');
+  touchPad.className = 'compact-touch-pad';
+  if (!coarsePointer()) {
+    touchPad.hidden = true;
+  }
+
+  let keyMask = 0;
+  let touchMask = 0;
+
+  const padDefs: { label: string; bit: number; cls: string }[] = [
+    { label: 'left', bit: INPUT_LEFT, cls: 'cpad-left' },
+    { label: 'right', bit: INPUT_RIGHT, cls: 'cpad-right' },
+    { label: 'turn ccw', bit: INPUT_ROTATE_CCW, cls: 'cpad-ccw' },
+    { label: 'turn cw', bit: INPUT_ROTATE_CW, cls: 'cpad-cw' },
+    { label: 'flip', bit: INPUT_ROTATE_180, cls: 'cpad-flip' },
+    { label: 'drop', bit: INPUT_HARD_DROP, cls: 'cpad-drop' },
+    { label: 'compact', bit: INPUT_COMPACT, cls: 'cpad-compact commit' },
+  ];
+
+  for (const def of padDefs) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `cpad-btn ${def.cls}`;
+    btn.textContent = def.label;
+    btn.setAttribute('data-bit', String(def.bit));
+    const pressBit = (e: Event) => {
+      e.preventDefault();
+      void audio.unlock();
+      touchMask |= def.bit;
+    };
+    const releaseBit = (e: Event) => {
+      e.preventDefault();
+      touchMask &= ~def.bit;
+    };
+    btn.addEventListener('pointerdown', pressBit);
+    btn.addEventListener('pointerup', releaseBit);
+    btn.addEventListener('pointercancel', releaseBit);
+    btn.addEventListener('pointerleave', releaseBit);
+    touchPad.append(btn);
+  }
+
+  // Controls row beneath the field (persists every setting immediately in compact.prefs)
+  const controls = document.createElement('div');
+  controls.className = 'row compact-controls';
+
+  const modeBtn = document.createElement('button');
+  modeBtn.type = 'button';
+  const syncModeBtn = () => {
+    modeBtn.textContent = `look: ${visualMode}`;
+  };
+  syncModeBtn();
+  modeBtn.addEventListener('click', () => {
+    const idx = COMPACT_VISUAL_MODES.indexOf(visualMode);
+    visualMode = COMPACT_VISUAL_MODES[(idx + 1) % COMPACT_VISUAL_MODES.length]!;
+    writeCompactPrefs({ mode: visualMode });
+    atlas = buildTileAtlas(visualMode);
+    syncModeBtn();
+    canvas.focus();
+  });
+
+  const soundBtn = document.createElement('button');
+  soundBtn.type = 'button';
+  const syncSoundBtn = () => {
+    soundBtn.textContent = `sound: ${audio.isMuted() ? 'off' : 'on'}`;
+  };
+  syncSoundBtn();
+  soundBtn.addEventListener('click', () => {
+    const nextMuted = !audio.isMuted();
+    audio.setMuted(nextMuted);
+    writeCompactPrefs({ muted: nextMuted ? 'on' : 'off' });
+    syncSoundBtn();
+    canvas.focus();
+  });
+
+  const musicSelect = document.createElement('select');
+  musicSelect.setAttribute('aria-label', 'music');
+  for (const m of COMPACT_MUSIC_MODES) {
+    const o = document.createElement('option');
+    o.value = m;
+    o.textContent = `music: ${m}`;
+    musicSelect.append(o);
+  }
+  musicSelect.value = audio.getMusicMode();
+  musicSelect.addEventListener('change', () => {
+    const chosen = isCompactMusicMode(musicSelect.value)
+      ? musicSelect.value
+      : DEFAULT_COMPACT_MUSIC;
+    audio.setMusicMode(chosen);
+    writeCompactPrefs({ music: chosen });
+    canvas.focus();
+  });
+
+  const dasSelect = document.createElement('select');
+  dasSelect.setAttribute('aria-label', 'shift feel');
+  for (const preset of COMPACT_DAS_PRESETS) {
+    const o = document.createElement('option');
+    o.value = preset;
+    o.textContent = `shift: ${preset}`;
+    dasSelect.append(o);
+  }
+  dasSelect.value = dasPreset;
+  dasSelect.addEventListener('change', () => {
+    dasPreset = isCompactDasPreset(dasSelect.value) ? dasSelect.value : 'epoch';
+    sim.dasOverride = dasTicksForPreset(dasPreset);
+    writeCompactPrefs({ das: dasPreset });
+    canvas.focus();
+  });
+
+  const dropSelect = document.createElement('select');
+  dropSelect.setAttribute('aria-label', 'drop feel');
+  for (const dm of COMPACT_DROP_MODES) {
+    const o = document.createElement('option');
+    o.value = dm;
+    o.textContent = `drop: ${dm}`;
+    dropSelect.append(o);
+  }
+  dropSelect.value = dropMode;
+  dropSelect.addEventListener('change', () => {
+    dropMode = isCompactDropMode(dropSelect.value) ? dropSelect.value : 'firm';
+    writeCompactPrefs({ drop: dropMode });
+    canvas.focus();
+  });
+
+  const pauseBtn = document.createElement('button');
+  pauseBtn.type = 'button';
+  pauseBtn.textContent = 'Pause';
+
+  const backBtn = document.createElement('button');
+  backBtn.type = 'button';
+  backBtn.textContent = 'Back to the cabinets';
+
+  controls.append(modeBtn, soundBtn, musicSelect, dasSelect, dropSelect, pauseBtn, backBtn);
+
+  // Screen-reader polite status line (words only, zero digits)
+  const liveStatus = document.createElement('p');
+  liveStatus.className = 'offscreen';
+  liveStatus.setAttribute('role', 'status');
+  liveStatus.setAttribute('aria-live', 'polite');
+
+  // End-of-run zero-digit diegetic summary card (hidden until sim.phase === 'over')
+  const endCard = document.createElement('div');
+  endCard.className = 'column block compact-end-card';
+  endCard.hidden = true;
+
+  wrap.append(fieldBox, touchPad, controls, liveStatus, endCard);
+  root.append(wrap);
+  canvas.focus();
+
+  // Anti-pause-scum curtain & 1.5s non-numeric resume countdown state
+  let paused = false;
+  let resumeRemainingMs = 0;
+
+  function isCurtainUp(): boolean {
+    return (paused || resumeRemainingMs > 0) && sim.phase !== 'over';
+  }
+
+  function enterPause(): void {
+    if (sim.phase === 'over' || paused) return;
+    paused = true;
+    resumeRemainingMs = 0;
+    keyMask = 0;
+    touchMask = 0;
+    pauseBtn.textContent = 'Resume';
+    liveStatus.textContent = words.paused;
+    audio.pause();
+  }
+
+  function beginResume(): void {
+    if (!paused || sim.phase === 'over') return;
+    paused = false;
+    resumeRemainingMs = RESUME_COUNTDOWN_MS;
+    keyMask = 0;
+    touchMask = 0;
+    pauseBtn.textContent = 'Pause';
+    liveStatus.textContent = words.resuming;
+    void audio.resumeFromUser();
+    canvas.focus();
+  }
+
+  pauseBtn.addEventListener('click', () => {
+    if (paused) beginResume();
+    else enterPause();
+  });
+
+  // Keyboard mapping -> Uint8 input mask
+  function bitForKey(e: KeyboardEvent): number {
+    switch (e.key) {
+      case 'ArrowLeft':
+      case 'a':
+      case 'A':
+        return INPUT_LEFT;
+      case 'ArrowRight':
+      case 'd':
+      case 'D':
+        return INPUT_RIGHT;
+      case 'ArrowDown':
+      case 's':
+      case 'S':
+        return INPUT_SOFT_DROP;
+      case ' ':
+        return INPUT_HARD_DROP;
+      case 'ArrowUp':
+      case 'x':
+      case 'X':
+        return INPUT_ROTATE_CW;
+      case 'z':
+      case 'Z':
+      case 'Control':
+        return INPUT_ROTATE_CCW;
+      case 'Shift':
+      case 'v':
+      case 'V':
+        return INPUT_ROTATE_180;
+      case 'c':
+      case 'C':
+      case 'Enter':
+        return INPUT_COMPACT;
+      default:
+        return 0;
+    }
+  }
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    const activeEl = document.activeElement;
+    if (
+      activeEl &&
+      (activeEl.tagName === 'SELECT' ||
+        activeEl.tagName === 'INPUT' ||
+        (activeEl.tagName === 'BUTTON' && activeEl !== canvas))
+    ) {
+      if (e.key !== 'Escape') return;
+    }
+
+    if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
+      e.preventDefault();
+      if (sim.phase === 'over') return;
+      if (paused) beginResume();
+      else if (resumeRemainingMs === 0) enterPause();
+      return;
+    }
+
+    const bit = bitForKey(e);
+    if (bit !== 0) {
+      e.preventDefault();
+      void audio.unlock();
+      if (!isCurtainUp() && sim.phase !== 'over') {
+        keyMask |= bit;
+      }
+    }
+  };
+
+  const onKeyUp = (e: KeyboardEvent) => {
+    const bit = bitForKey(e);
+    if (bit !== 0) {
+      keyMask &= ~bit;
+    }
+  };
+
+  const onWindowBlur = () => {
+    enterPause();
+  };
+
+  const onVisibilityChange = () => {
+    if (document.visibilityState === 'hidden') {
+      enterPause();
+    }
+  };
+
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
+  window.addEventListener('blur', onWindowBlur);
+  document.addEventListener('visibilitychange', onVisibilityChange);
+
+  // Glenn Fiedler rational integer accumulator (accumScaled += clampedDeltaMs * 60; 1000 per step)
+  let accumScaled = 0;
+  let clockPerfMs = 0;
+  let chainFlashTicks = 0;
+  let lastChainDisplayed = 0;
+  let endCardRendered = false;
+
+  function populateEndCard(): void {
+    if (endCardRendered) return;
+    endCardRendered = true;
+    finishedReplay = recorder.finish(sim);
+    touchPad.hidden = true;
+    pauseBtn.disabled = true;
+    endCard.hidden = false;
+    endCard.replaceChildren();
+
+    const endTitle = document.createElement('h2');
+    endTitle.textContent =
+      sim.topOutCause === 'anchor_loss'
+        ? words.endedAnchorLoss
+        : sim.topOutCause === 'drift'
+          ? words.endedDrift
+          : words.endedOverflow;
+
+    const epochWord = patterns.epochs.epochs[sim.epochIndex]!.name;
+    const tierWord = tierMetaOf(sim.tier, patterns).name;
+    const anchorWords = sim.anchors
+      .map((a) => (a.hp === 2 ? 'intact' : a.hp === 1 ? 'cracked' : 'shattered'))
+      .join(' · ');
+
+    const metaLine = document.createElement('p');
+    metaLine.className = 'muted';
+    metaLine.textContent = `${words.epoch} ${epochWord} · difficulty ${tierWord} · ${words.anchors} ${anchorWords}`;
+
+    const codeLine = document.createElement('p');
+    codeLine.className = 'shift-code compact-replay-code';
+    codeLine.textContent = sim.code;
+
+    const actionRow = document.createElement('div');
+    actionRow.className = 'row';
+
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.textContent = 'Copy replay code';
+    copyBtn.addEventListener('click', () => {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        void navigator.clipboard.writeText(sim.code).then(
+          () => {
+            copyBtn.textContent = 'Copied replay code';
+          },
+          () => {
+            copyBtn.textContent = sim.code;
+          },
+        );
+      } else {
+        copyBtn.textContent = sim.code;
+      }
+    });
+
+    const againBtn = document.createElement('button');
+    againBtn.type = 'button';
+    againBtn.className = 'commit';
+    againBtn.textContent = 'Replay same window';
+    againBtn.addEventListener('click', () => {
+      unmount();
+      if (opts.onPlayAgain) {
+        opts.onPlayAgain({ seed: sim.seed, tier: sim.tier });
+      } else {
+        mountCompact(root, { ...opts, seed: sim.seed, tier: sim.tier, code: sim.code });
+      }
+    });
+
+    const freshBtn = document.createElement('button');
+    freshBtn.type = 'button';
+    freshBtn.textContent = 'Fresh window';
+    freshBtn.addEventListener('click', () => {
+      const nextSeed = normalizeCompactSeed(sim.seed + 1);
+      unmount();
+      if (opts.onPlayAgain) {
+        opts.onPlayAgain({ seed: nextSeed, tier: sim.tier });
+      } else {
+        const nextOpts: MountCompactOptions = { ...opts, seed: nextSeed, tier: sim.tier };
+        delete nextOpts.code;
+        mountCompact(root, nextOpts);
+      }
+    });
+
+    actionRow.append(againBtn, freshBtn, copyBtn);
+    endCard.append(endTitle, metaLine, codeLine, actionRow);
+    liveStatus.textContent = `${endTitle.textContent}. replay ${sim.code}`;
+  }
+
+  function renderFrame(): void {
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.fillStyle = '#090b10';
+    ctx.fillRect(0, 0, COMPACT_CANVAS_W, COMPACT_CANVAS_H);
+
+    // Anti-pause-scum opaque phosphor curtain: masks BOTH the well AND all 3 previews completely!
+    if (isCurtainUp()) {
+      ctx.fillStyle = '#0d111a';
+      ctx.fillRect(24, 24, COMPACT_CANVAS_W - 48, COMPACT_CANVAS_H - 48);
+      ctx.strokeStyle = '#3b6e6c';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(24, 24, COMPACT_CANVAS_W - 48, COMPACT_CANVAS_H - 48);
+
+      // Subtle phosphor weave lines
+      ctx.strokeStyle = 'rgba(108, 245, 232, 0.06)';
+      ctx.lineWidth = 1;
+      for (let y = 32; y < COMPACT_CANVAS_H - 32; y += 6) {
+        ctx.beginPath();
+        ctx.moveTo(28, y);
+        ctx.lineTo(COMPACT_CANVAS_W - 28, y);
+        ctx.stroke();
+      }
+
+      const cx = COMPACT_CANVAS_W / 2;
+      const cy = COMPACT_CANVAS_H / 2;
+      ctx.fillStyle = '#a8fff7';
+      ctx.font = '600 20px ui-monospace, monospace';
+      ctx.textAlign = 'center';
+
+      if (paused) {
+        ctx.fillText(words.paused, cx, cy - 12);
+        ctx.fillStyle = '#8b95a8';
+        ctx.font = '14px system-ui, sans-serif';
+        ctx.fillText('press resume or escape to realign', cx, cy + 18);
+      } else {
+        // Non-numeric 1.5s masked countdown: 3 shrinking concentric phosphor rings / pips (ZERO digits!)
+        ctx.fillText(words.resuming, cx, cy - 52);
+        const litRings = resumeRemainingMs > 1000 ? 3 : resumeRemainingMs > 500 ? 2 : 1;
+        for (let rIdx = 1; rIdx <= 3; rIdx++) {
+          const activeRing = rIdx <= litRings;
+          ctx.strokeStyle = activeRing ? '#6cf5e8' : 'rgba(108, 245, 232, 0.18)';
+          ctx.lineWidth = activeRing ? 3 : 1;
+          ctx.beginPath();
+          ctx.arc(cx, cy + 8, rIdx * 14, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+      ctx.textAlign = 'left';
+      return;
+    }
+
+    const epoch = patterns.epochs.epochs[sim.epochIndex]!;
+    const topOcc = highestOccupiedRow(sim.grid);
+    const visHeight = TOTAL_ROWS - topOcc;
+
+    // Off-beat 8th-note 2 px horizontal glitch-shear for Hazards (disabled in 'calm' reduced-motion mode!)
+    const scanPhase = audio.getScanlineRowPhase(clockPerfMs);
+    const offBeatWindow = visualMode !== 'calm' && (Math.floor(scanPhase * 2) & 3) === 2 ? 2 : 0;
+
+    // Well background
+    ctx.fillStyle = '#0e121b';
+    ctx.fillRect(WELL_X, WELL_Y, WELL_W, WELL_H);
+
+    // Subtle column grid lines & Anchor column vertical rails [1, 4, 8]
+    for (let c = 0; c <= COLS; c++) {
+      ctx.strokeStyle = 'rgba(94, 108, 138, 0.14)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(WELL_X + c * CELL_PX, WELL_Y);
+      ctx.lineTo(WELL_X + c * CELL_PX, WELL_Y + WELL_H);
+      ctx.stroke();
+    }
+    for (const a of sim.anchors) {
+      if (a.hp === 0) continue;
+      ctx.fillStyle =
+        a.quarantineLocks > 0 ? 'rgba(240, 113, 120, 0.09)' : 'rgba(108, 240, 178, 0.035)';
+      ctx.fillRect(WELL_X + a.col * CELL_PX, WELL_Y, CELL_PX, WELL_H);
+    }
+
+    // 16th-note vertical phosphor scanline (1 row per 16th note across 16 visible rows)
+    if (visualMode !== 'calm') {
+      const scanY = WELL_Y + (scanPhase % 16) * CELL_PX;
+      ctx.fillStyle =
+        visualMode === 'phosphor' ? 'rgba(108, 245, 232, 0.08)' : 'rgba(108, 245, 232, 0.035)';
+      ctx.fillRect(WELL_X, scanY, WELL_W, 3);
+    }
+
+    // Ceiling danger crosshair on spawn columns [3, 4, 5, 6] + rising danger escalation!
+    for (const dc of patterns.physics.spawnDangerCols) {
+      const cx = WELL_X + dc * CELL_PX + CELL_PX / 2;
+      const cy = WELL_Y + 10;
+      ctx.strokeStyle = visHeight >= 13 ? 'rgba(240, 113, 120, 0.85)' : 'rgba(154, 164, 188, 0.35)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(cx - 5, cy);
+      ctx.lineTo(cx + 5, cy);
+      ctx.moveTo(cx, cy - 5);
+      ctx.lineTo(cx, cy + 5);
+      ctx.stroke();
+    }
+
+    // Danger embers (>= 65% = 10+ rows), buzz border (>= 80% = 13+ rows), top clamps (>= 90% = 14+ rows)
+    if (visHeight >= 10) {
+      ctx.fillStyle = 'rgba(232, 160, 74, 0.16)';
+      ctx.fillRect(WELL_X, WELL_Y, WELL_W, 6);
+    }
+    if (visHeight >= 13) {
+      ctx.strokeStyle = 'rgba(240, 113, 120, 0.65)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(WELL_X - 2, WELL_Y - 2, WELL_W + 4, WELL_H + 4);
+    }
+    if (visHeight >= 14) {
+      ctx.fillStyle = '#f07178';
+      ctx.fillRect(WELL_X + 3 * CELL_PX, WELL_Y - 4, 4 * CELL_PX, 4);
+    }
+
+    // Draw settled visible grid rows (rows 4..19 -> visible 0..15)
+    const primedRowFlags = new Uint8Array(16);
+    for (let r = BUFFER_ROWS; r < TOTAL_ROWS; r++) {
+      const vr = r - BUFFER_ROWS;
+      const py = WELL_Y + vr * CELL_PX;
+      for (let c = 0; c < COLS; c++) {
+        const px = WELL_X + c * CELL_PX;
+        // Draw shattered crater socket if floor Anchor is 0 HP and cell is empty
+        const cell = sim.grid[r * COLS + c] ?? 0;
+        if (r === FLOOR_ROW && cellKind(cell) === CellKind.EMPTY) {
+          const deadAnchor = sim.anchors.find((a) => a.col === c && a.hp === 0);
+          if (deadAnchor) {
+            drawAtlasTile(ctx, atlas, 'anchor_shattered', px, py);
+            continue;
+          }
+        }
+        const tileKey = keyForGridCell(cell);
+        if (!tileKey) continue;
+        if (isCellPrimed(cell)) primedRowFlags[vr] = 1;
+        const shear = tileKey === 'hazard' ? offBeatWindow : 0;
+        drawAtlasTile(ctx, atlas, tileKey, px + shear, py);
+      }
+    }
+
+    // Quarantine warning diamond ring over threatened live Anchors
+    for (const a of sim.anchors) {
+      if (a.hp > 0 && a.quarantineLocks > 0) {
+        const ax = WELL_X + a.col * CELL_PX + CELL_PX / 2;
+        const ay = WELL_Y + 15 * CELL_PX + CELL_PX / 2;
+        ctx.strokeStyle = a.quarantineLocks === 1 ? '#ff6b72' : '#f2b84b';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(ax - 11, ay - 11, 22, 22);
+      }
+    }
+
+    // Primed chamber side-rail chevrons (`>>` left, `<<` right)
+    ctx.fillStyle = '#f2b84b';
+    ctx.font = 'bold 12px ui-monospace, monospace';
+    for (let vr = 0; vr < 16; vr++) {
+      if (primedRowFlags[vr]) {
+        const ry = WELL_Y + vr * CELL_PX + 16;
+        ctx.fillText('>>', WELL_X - 22, ry);
+        ctx.fillText('<<', WELL_X + WELL_W + 6, ry);
+      }
+    }
+
+    // Active falling piece + subtle ghost landing outline
+    if (sim.active && sim.phase === 'active') {
+      const act = sim.active;
+      const cells = patterns.pieces.shapes[act.shape].rotations[act.rot];
+      const ghostDist = dropDistance(sim.grid, patterns.pieces, act.shape, act.x, act.y, act.rot);
+      const ghostY = act.y + ghostDist;
+
+      // Ghost outline
+      if (ghostDist > 0) {
+        ctx.strokeStyle =
+          act.pieceClass === 'HAZARD' ? 'rgba(240, 113, 120, 0.4)' : 'rgba(108, 245, 232, 0.28)';
+        ctx.lineWidth = 1.5;
+        for (const [dx, dy] of cells) {
+          const gr = ghostY + dy;
+          const gc = act.x + dx;
+          if (gr >= BUFFER_ROWS && gr < TOTAL_ROWS && gc >= 0 && gc < COLS) {
+            ctx.strokeRect(
+              WELL_X + gc * CELL_PX + 3,
+              WELL_Y + (gr - BUFFER_ROWS) * CELL_PX + 3,
+              CELL_PX - 6,
+              CELL_PX - 6,
+            );
+          }
+        }
+      }
+
+      // Active piece (interpolated smoothly by integer subY / 65536 on renderer side only!)
+      const subOffsetPx = visualMode === 'calm' ? 0 : (act.subY / 65536) * CELL_PX;
+      const tKey = keyForPieceClass(act.pieceClass);
+      const shear = act.pieceClass === 'HAZARD' ? offBeatWindow : 0;
+      for (const [dx, dy] of cells) {
+        const r = act.y + dy;
+        const c = act.x + dx;
+        if (r >= BUFFER_ROWS && r < TOTAL_ROWS && c >= 0 && c < COLS) {
+          const px = WELL_X + c * CELL_PX + shear;
+          const py = Math.min(
+            WELL_Y + 15 * CELL_PX,
+            WELL_Y + (r - BUFFER_ROWS) * CELL_PX + (ghostDist > 0 ? subOffsetPx : 0),
+          );
+          drawAtlasTile(ctx, atlas, tKey, px, py);
+        }
+      }
+    }
+
+    // Well outer bezel + clockwise 1-px Epoch progress filament (white at 99% gate!)
+    ctx.strokeStyle = '#3b4256';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(WELL_X - 1, WELL_Y - 1, WELL_W + 2, WELL_H + 2);
+
+    const progressRatio = Math.min(1, sim.epochPoints / Math.max(1, epoch.pointsNeeded));
+    const perim = (WELL_W + 6) * 2 + (WELL_H + 6) * 2;
+    let remainingLen = perim * progressRatio;
+    ctx.strokeStyle = sim.epochGateReached ? '#ffffff' : '#6cf5e8';
+    ctx.lineWidth = sim.epochGateReached ? 2 : 1.5;
+    ctx.beginPath();
+    const bx = WELL_X - 3;
+    const by = WELL_Y - 3;
+    const bw = WELL_W + 6;
+    const bh = WELL_H + 6;
+    ctx.moveTo(bx, by);
+    // Top edge
+    const seg1 = Math.min(bw, remainingLen);
+    ctx.lineTo(bx + seg1, by);
+    remainingLen -= seg1;
+    // Right edge
+    if (remainingLen > 0) {
+      const seg2 = Math.min(bh, remainingLen);
+      ctx.lineTo(bx + bw, by + seg2);
+      remainingLen -= seg2;
+    }
+    // Bottom edge
+    if (remainingLen > 0) {
+      const seg3 = Math.min(bw, remainingLen);
+      ctx.lineTo(bx + bw - seg3, by + bh);
+      remainingLen -= seg3;
+    }
+    // Left edge
+    if (remainingLen > 0) {
+      const seg4 = Math.min(bh, remainingLen);
+      ctx.lineTo(bx, by + bh - seg4);
+    }
+    ctx.stroke();
+
+    // Top-of-well Puyo radix surge glyphs (Slab=6, Bar=3, Dot=1 — zero digits!)
+    const surge = surgeRadixGlyphs(sim, patterns);
+    let gx = WELL_X;
+    const gy = WELL_Y - 22;
+    ctx.fillStyle = surge.imminent ? '#f07178' : '#9aa4bc';
+    for (let i = 0; i < surge.slabs; i++) {
+      ctx.fillRect(gx, gy, 18, 10);
+      gx += 22;
+    }
+    for (let i = 0; i < surge.bars; i++) {
+      ctx.fillRect(gx, gy + 2, 12, 6);
+      gx += 16;
+    }
+    for (let i = 0; i < surge.dots; i++) {
+      ctx.beginPath();
+      ctx.arc(gx + 3, gy + 5, 3, 0, Math.PI * 2);
+      ctx.fill();
+      gx += 10;
+    }
+
+    // Left panel: Cabinet title, current Epoch word, Primed indicator, and Chain harmonic bars
+    ctx.fillStyle = '#e6edf7';
+    ctx.font = '700 18px ui-monospace, monospace';
+    ctx.fillText(patterns.cabinet.name, 20, WELL_Y + 18);
+
+    ctx.fillStyle = '#8b95a8';
+    ctx.font = '12px ui-monospace, monospace';
+    ctx.fillText(words.epoch, 20, WELL_Y + 52);
+    ctx.fillStyle = sim.epochGateReached ? '#ffffff' : '#6cf5e8';
+    ctx.font = '600 15px ui-monospace, monospace';
+    ctx.fillText(epoch.name, 20, WELL_Y + 70);
+
+    if (sim.primed.chamberCount > 0) {
+      ctx.fillStyle = '#f2b84b';
+      ctx.font = '600 13px ui-monospace, monospace';
+      ctx.fillText(words.primed, 20, WELL_Y + 106);
+    }
+
+    // Chain 1..4+ non-numeric harmonic bars
+    if (chainFlashTicks > 0 && lastChainDisplayed > 0) {
+      ctx.fillStyle = '#8b95a8';
+      ctx.font = '12px ui-monospace, monospace';
+      ctx.fillText(words.chain, 20, WELL_Y + 144);
+      const bars = Math.min(4, lastChainDisplayed);
+      for (let b = 0; b < 4; b++) {
+        ctx.fillStyle =
+          b < bars ? (bars >= 4 ? '#ffffff' : bars >= 2 ? '#f4b958' : '#6cf5e8') : '#1e2433';
+        ctx.fillRect(20 + b * 22, WELL_Y + 152, 18, 8);
+      }
+    }
+
+    // Right panel: NEXT (100% scale, Hazards unmasked) + NEXT+1 & NEXT+2 (65% scale, Hazards masked!)
+    const previews = getPreviewWindow(sim);
+    const pxBase = WELL_X + WELL_W + 38;
+    ctx.fillStyle = '#8b95a8';
+    ctx.font = '12px ui-monospace, monospace';
+    ctx.fillText(words.next, pxBase, WELL_Y + 14);
+
+    previews.forEach((p, idx) => {
+      const scale = idx === 0 ? 1 : 0.65;
+      const boxY = WELL_Y + 26 + idx * 96;
+      ctx.save();
+      ctx.globalAlpha = idx === 0 ? 1 : 0.65;
+      ctx.strokeStyle = idx === 0 && p.visibleClass === 'HAZARD' ? '#f07178' : '#2a3142';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(pxBase, boxY, 108 * scale, 76 * scale);
+
+      const pCells = patterns.pieces.shapes[p.shape].rotations[0];
+      const pKey = keyForPieceClass(p.visibleClass);
+      const shear = idx === 0 && p.visibleClass === 'HAZARD' ? offBeatWindow : 0;
+      const offsetX = pxBase + 12 * scale;
+      const offsetY = boxY + 10 * scale;
+      for (const [dx, dy] of pCells) {
+        drawAtlasTile(
+          ctx,
+          atlas,
+          pKey,
+          offsetX + dx * CELL_PX * scale + shear,
+          offsetY + dy * CELL_PX * scale,
+          scale,
+        );
+      }
+      ctx.restore();
+    });
+
+    // Anchor integrity pips on right panel (diegetic octagons, zero digits!)
+    ctx.fillStyle = '#8b95a8';
+    ctx.font = '12px ui-monospace, monospace';
+    ctx.fillText(words.anchors, pxBase, WELL_Y + 332);
+    sim.anchors.forEach((a, idx) => {
+      const aKey: AtlasTileKey =
+        a.hp === 2 ? 'anchor_intact' : a.hp === 1 ? 'anchor_cracked' : 'anchor_shattered';
+      drawAtlasTile(ctx, atlas, aKey, pxBase + idx * 34, WELL_Y + 344, 0.9);
+    });
+  }
+
+  function advanceBy(deltaMs: number): void {
+    const clamped = Math.min(100, Math.max(0, deltaMs));
+    clockPerfMs += clamped;
+
+    if (paused) {
+      renderFrame();
+      return;
+    }
+
+    if (resumeRemainingMs > 0) {
+      resumeRemainingMs = Math.max(0, resumeRemainingMs - clamped);
+      if (resumeRemainingMs === 0) {
+        liveStatus.textContent = '';
+      }
+      renderFrame();
+      return;
+    }
+
+    const isLive = () => sim.phase !== 'over';
+    if (isLive()) {
+      accumScaled += Math.round(clamped * 60);
+      while (accumScaled >= 1000 && isLive()) {
+        accumScaled -= 1000;
+        let combined = (keyMask | touchMask) & 0xff;
+        // Sonic drop option converts soft-drop into instant non-locking surface drop
+        if (dropMode === 'sonic' && (combined & INPUT_SOFT_DROP) !== 0 && sim.active) {
+          const d = dropDistance(
+            sim.grid,
+            patterns.pieces,
+            sim.active.shape,
+            sim.active.x,
+            sim.active.y,
+            sim.active.rot,
+          );
+          if (d > 0) sim.active.y += d;
+          combined &= ~INPUT_SOFT_DROP;
+        }
+        recorder.recordTick(combined);
+        stepSim(sim, combined, patterns);
+
+        for (const ev of sim.events) {
+          if (ev.kind === 'line_clear') {
+            lastChainDisplayed = ev.chain;
+            chainFlashTicks = 90;
+          }
+        }
+        if (chainFlashTicks > 0) chainFlashTicks -= 1;
+
+        audio.syncSimState(sim);
+        audio.emitEvents(sim.events);
+      }
+
+      if (!isLive()) {
+        populateEndCard();
+      }
+    }
+
+    renderFrame();
+  }
+
+  let rafId: number | null = null;
+  let lastRafAt: number | null = null;
+  let unmounted = false;
+
+  const frameLoop = (now: number) => {
+    if (unmounted) return;
+    const dt = lastRafAt === null ? 16.6667 : now - lastRafAt;
+    lastRafAt = now;
+    advanceBy(dt);
+    rafId = requestAnimationFrame(frameLoop);
+  };
+
+  renderFrame();
+  if (typeof requestAnimationFrame === 'function') {
+    rafId = requestAnimationFrame(frameLoop);
+  }
+
+  function unmount(): void {
+    if (unmounted) return;
+    unmounted = true;
+    if (rafId !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    window.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener('keyup', onKeyUp);
+    window.removeEventListener('blur', onWindowBlur);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    root.classList.remove('playing');
+    audio.dispose();
+  }
+
+  backBtn.addEventListener('click', () => {
+    unmount();
+    opts.onExit();
+  });
+
+  return {
+    unmount,
+    tick: (deltaMs: number) => {
+      if (!unmounted) advanceBy(deltaMs);
+    },
+    pause: enterPause,
+    beginResume,
+    getState: () => sim,
+    getReplay: () => finishedReplay ?? recorder.finish(sim),
+    isCurtainUp,
+    getResumeRemainingMs: () => resumeRemainingMs,
+    getVisualMode: () => visualMode,
+    audio,
+  };
+}
+
+export function shapePreviewLabel(shape: PieceShapeId): string {
+  return shape;
+}

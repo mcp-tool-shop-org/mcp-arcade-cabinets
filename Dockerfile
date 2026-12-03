@@ -55,6 +55,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY packages/tape-core/package.json packages/tape-core/
 COPY packages/ghost-on-the-menu/package.json packages/ghost-on-the-menu/
 COPY packages/vibe-typer/package.json packages/vibe-typer/
+COPY packages/compact/package.json packages/compact/
 COPY packages/cabinet-server/package.json packages/cabinet-server/
 COPY packages/launcher/package.json packages/launcher/
 COPY packages/launcher-vibe-typer/package.json packages/launcher-vibe-typer/

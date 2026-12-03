@@ -523,7 +523,7 @@ function cabinetEndless(): Plugin {
  * silent `all`: a typo in a pack script would otherwise ship both cabinets
  * inside a package named for one.
  */
-const CABINETS = ['all', 'ghost', 'vibe'] as const;
+const CABINETS = ['all', 'ghost', 'vibe', 'compact'] as const;
 const cabinet = process.env.VITE_CABINET ?? 'all';
 if (!(CABINETS as readonly string[]).includes(cabinet)) {
   throw new Error(

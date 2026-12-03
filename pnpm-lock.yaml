@@ -54,6 +54,9 @@ importers:
       '@mcp-arcade-cabinets/cabinet-server':
         specifier: workspace:*
         version: link:../../packages/cabinet-server
+      '@mcp-arcade-cabinets/compact':
+        specifier: workspace:*
+        version: link:../../packages/compact
       '@mcp-arcade-cabinets/ghost-on-the-menu':
         specifier: workspace:*
         version: link:../../packages/ghost-on-the-menu
@@ -88,6 +91,8 @@ importers:
       zod:
         specifier: ^4.6.7
         version: 4.6.7
+
+  packages/compact: {}
 
   packages/ghost-on-the-menu:
     dependencies:
