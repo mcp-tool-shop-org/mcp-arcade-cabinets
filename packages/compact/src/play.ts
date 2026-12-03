@@ -78,15 +78,19 @@ function anchorWord(hp: 0 | 1 | 2): string {
 }
 
 function cellGlyph(cell: number, row: number, col: number, state: SimState): string {
+  const k = cellKind(cell);
   if (row === FLOOR_ROW) {
     for (let i = 0; i < 3; i++) {
       const a = state.anchors[i as 0 | 1 | 2];
       if (a.col === col) {
-        return a.hp === 2 ? 'O' : a.hp === 1 ? 'o' : '_';
+        if (a.hp === 0) {
+          if (k === CellKind.EMPTY) return '_';
+          break;
+        }
+        return a.hp === 2 ? 'O' : 'o';
       }
     }
   }
-  const k = cellKind(cell);
   switch (k) {
     case CellKind.EMPTY:
       return '.';
@@ -150,6 +154,19 @@ function failTranscript(text: string, why: string): CompactTranscript {
 }
 
 export function play(args: PlayCompactArgs = {}): CompactTranscript {
+  if (
+    args.tier !== undefined &&
+    (typeof args.tier !== 'number' ||
+      !Number.isInteger(args.tier) ||
+      args.tier < 0 ||
+      args.tier > 3)
+  ) {
+    return failTranscript(
+      `tier must be 0..3 (got ${String(args.tier)})`,
+      `tier must be an integer in 0..3 (got ${String(args.tier)})`,
+    );
+  }
+
   const botName = (args.bot ?? 'tactical').trim() as BotName;
   if (!(BOT_NAMES as readonly string[]).includes(botName)) {
     return failTranscript(

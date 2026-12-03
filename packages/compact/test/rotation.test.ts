@@ -124,4 +124,50 @@ describe('Class-Split Rotation', () => {
     const emptyGrid = new Uint16Array(200);
     expect(dropDistance(emptyGrid, DEFAULT_PATTERNS.pieces, 'O', 2, 2, 0)).toBe(FLOOR_ROW - 3);
   });
+
+  it('applies ARS wall nudges and single-use upward floor kick for N4x2 slabs', () => {
+    const grid = new Uint16Array(200);
+    // N4x2 upright rot 1 (dx 1..2, dy 0..3) at x = 7 occupies cols 8..9.
+    // Rotate CW -> flat rot 2 (dx 0..3) nudges -1 to x = 6 (cols 6..9)!
+    const n4Wall = makePiece('N4x2', 7, 10, 1);
+    const wallRes = tryRotateActive(grid, DEFAULT_PATTERNS.pieces, n4Wall, 1);
+    expect(wallRes).toEqual({ rotated: true, kicked: true });
+    expect(n4Wall.x).toBe(6);
+    expect(n4Wall.rot).toBe(2);
+
+    // Block row 18 cols 2..7 so flat->upright (dy=3) at y=15 needs upward floor kick (0, -1) -> y=14!
+    const fkGrid = new Uint16Array(200);
+    for (let c = 2; c <= 7; c++) {
+      fkGrid[18 * COLS + c] = packCell(CellKind.SIGNAL);
+    }
+    const n4Floor = makePiece('N4x2', 3, 15, 0);
+    const fk1 = tryRotateActive(fkGrid, DEFAULT_PATTERNS.pieces, n4Floor, 1);
+    expect(fk1).toEqual({ rotated: true, kicked: true });
+    expect(n4Floor.y).toBe(14);
+    expect(n4Floor.floorKickUsed).toBe(true);
+
+    // Block row 17 across cols 2..7 so rotating back requires a second floor kick -> refused!
+    for (let c = 2; c <= 7; c++) {
+      fkGrid[17 * COLS + c] = packCell(CellKind.SIGNAL);
+    }
+    const fk2 = tryRotateActive(fkGrid, DEFAULT_PATTERNS.pieces, n4Floor, -1);
+    expect(fk2.rotated).toBe(false);
+  });
+
+  it('applies SRS 5-test wall kicks for J, L, S, Z, and T polyominoes', () => {
+    for (const shape of ['J', 'L', 'S', 'Z', 'T'] as const) {
+      const grid = new Uint16Array(200);
+      // rot 3 has cells in dx 0..1; at x = 0 occupies cols 0..1, and with col 2 blocked at y=10..12,
+      // rotating 3 -> 0 (cells in dx 0..2) kicks left/up via SRS offset!
+      // Test left wall kick: put piece in rot 1 (dx 1..2) at x = -1 (col 0..1);
+      // rotating 1 -> 2 (dx 0..2) kicks +1 to x = 0!
+      const piece = makePiece(shape, -1, 8, 1);
+      expect(canPlace(grid, DEFAULT_PATTERNS.pieces, shape, -1, 8, 1)).toBe(true);
+      const res = tryRotateActive(grid, DEFAULT_PATTERNS.pieces, piece, 1);
+      expect(res.rotated, `${shape} 1->2 kick`).toBe(true);
+      expect(res.kicked, `${shape} kicked flag`).toBe(true);
+      expect(piece.rot).toBe(2);
+      expect(piece.x).toBe(0);
+    }
+  });
 });

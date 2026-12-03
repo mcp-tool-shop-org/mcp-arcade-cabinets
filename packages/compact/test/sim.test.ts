@@ -9,15 +9,20 @@ import {
   INPUT_COMPACT,
   INPUT_HARD_DROP,
   INPUT_LEFT,
+  INPUT_RIGHT,
   INPUT_ROTATE_CW,
   INPUT_SOFT_DROP,
   applyDynamicFairnessGuards,
   cellKind,
+  computeStateHash,
   createSim,
+  fillQueue,
   getPreviewWindow,
   packCell,
+  refreshPrimedState,
   stepSim,
   surgeRadixGlyphs,
+  type Tier,
 } from '../src/index';
 
 describe('Dual-Stream Quota Scheduler & 4 Fairness Invariants', () => {
@@ -230,5 +235,192 @@ describe('60 Hz Intra-Frame Timing, DAS/IRS Preservation, Quarantine & TGM 99% G
     state.surgePending = false;
     expect(surgeRadixGlyphs(state)).toEqual({ slabs: 1, bars: 1, dots: 2, imminent: false });
     expect(cellKind(state.grid[BUFFER_ROWS * COLS] ?? 0)).toBeDefined();
+  });
+
+  it('enforces DCD delay when arrOverride=0 and caps lateral move-resets for Signal (14) and Slabs (7)', () => {
+    // 1. arrOverride=0 DCD timing: hold LEFT across ARE so DAS charges to 6, spawn has dcdTimer=1
+    const dcdSim = createSim({ seed: 401, tier: 0, dasOverride: 6, arrOverride: 0 });
+    stepSim(dcdSim, INPUT_HARD_DROP);
+    while (dcdSim.phase === 'are' && dcdSim.areTimer > 1) {
+      stepSim(dcdSim, INPUT_LEFT);
+    }
+    expect(dcdSim.dasCharge).toBe(6);
+    // Spawn tick: dcdTimer initialized to 1, horizontal shift suppressed on frame 0
+    stepSim(dcdSim, INPUT_LEFT);
+    expect(dcdSim.phase).toBe('active');
+    expect(dcdSim.dcdTimer).toBe(1);
+    const spawnX = dcdSim.active!.x;
+    // Frame 1 with arrOverride=0 & full DAS: DCD consumes 1 tick without teleporting!
+    stepSim(dcdSim, INPUT_LEFT);
+    expect(dcdSim.dcdTimer).toBe(0);
+    expect(dcdSim.active!.x).toBe(spawnX);
+    // Frame 2: DCD expired -> arrOverride=0 snaps across COLS to the left wall!
+    stepSim(dcdSim, INPUT_LEFT);
+    expect(dcdSim.active!.x).toBe(0);
+
+    // 2. Move-reset caps: Signal = 14, Noise Slab = 7
+    const sigSim = createSim({ seed: 402, tier: 0 });
+    sigSim.active = {
+      shape: 'O',
+      pieceClass: 'SIGNAL',
+      x: 4,
+      y: 17,
+      subY: 0,
+      rot: 0,
+      internalRot: 0,
+      subTag: 0,
+      lockTimer: 0,
+      resetsUsed: 0,
+      lowestY: 17,
+      floorKickUsed: false,
+    };
+    const maxSigResets = DEFAULT_PATTERNS.physics.signalMoveResets;
+    for (let m = 0; m < maxSigResets; m++) {
+      sigSim.active!.lockTimer = 10;
+      sigSim.prevMask = 0;
+      stepSim(sigSim, m % 2 === 0 ? INPUT_LEFT : INPUT_RIGHT);
+      expect(sigSim.active!.resetsUsed).toBe(m + 1);
+      // Reset to 0 in Step 3 then incremented to 1 in Step 5
+      expect(sigSim.active!.lockTimer).toBe(1);
+    }
+    // 15th grounded move does NOT increment resetsUsed or reset lockTimer!
+    sigSim.active!.lockTimer = 10;
+    sigSim.prevMask = 0;
+    stepSim(sigSim, INPUT_LEFT);
+    expect(sigSim.active!.resetsUsed).toBe(maxSigResets);
+    expect(sigSim.active!.lockTimer).toBe(11);
+
+    const slabSim = createSim({ seed: 403, tier: 0 });
+    slabSim.active = {
+      shape: 'N2x2',
+      pieceClass: 'NOISE',
+      x: 4,
+      y: 17,
+      subY: 0,
+      rot: 0,
+      internalRot: 0,
+      subTag: 0,
+      lockTimer: 0,
+      resetsUsed: 0,
+      lowestY: 17,
+      floorKickUsed: false,
+    };
+    const maxSlabResets = DEFAULT_PATTERNS.physics.slabMoveResets;
+    for (let m = 0; m < maxSlabResets; m++) {
+      slabSim.active!.lockTimer = 10;
+      slabSim.prevMask = 0;
+      stepSim(slabSim, m % 2 === 0 ? INPUT_LEFT : INPUT_RIGHT);
+      expect(slabSim.active!.resetsUsed).toBe(m + 1);
+      expect(slabSim.active!.lockTimer).toBe(1);
+    }
+    slabSim.active!.lockTimer = 10;
+    slabSim.prevMask = 0;
+    stepSim(slabSim, INPUT_LEFT);
+    expect(slabSim.active!.resetsUsed).toBe(maxSlabResets);
+    expect(slabSim.active!.lockTimer).toBe(11);
+  });
+
+  it('caps consecutive NOISE at 2 across heavy Epoch 9 bag boundaries and preserves queue integrity in Invariant 4', () => {
+    // Test cross-bag boundary tail repair in Epoch 9 (6 NOISE + 6 non-NOISE) when trailingNoiseRun is 2 or 1
+    for (let seed = 1; seed <= 40; seed++) {
+      for (const initialRun of [1, 2]) {
+        const s = createSim({ seed, tier: 3 });
+        s.epochIndex = DEFAULT_PATTERNS.epochs.epochs.length - 1;
+        s.drawsTotal = 10;
+        s.queue = [];
+        s.pacingBag = [];
+        s.noiseSlabBag = [];
+        s.trailingNoiseRun = initialRun;
+        s.lastWasWideSlab = false;
+
+        fillQueue(s, DEFAULT_PATTERNS, 24);
+        let run = initialRun;
+        for (const piece of s.queue) {
+          if (piece.pieceClass === 'NOISE') {
+            run += 1;
+            expect(run, `seed=${seed}, initialRun=${initialRun}`).toBeLessThanOrEqual(2);
+          } else {
+            run = 0;
+          }
+        }
+      }
+    }
+
+    // Invariant 4 when queue[1] is NOISE and queue[foundIdx] is wide SIGNAL: draws fresh wide SIGNAL without aliasing
+    const inv4 = createSim({ seed: 505, tier: 0 });
+    inv4.grid[7 * COLS + 0] = packCell(CellKind.SIGNAL);
+    for (let c = 0; c < 6; c++) {
+      inv4.grid[18 * COLS + c] = packCell(CellKind.NOISE);
+    }
+    const existingWide = { shape: 'I' as const, pieceClass: 'SIGNAL' as const, subTag: 0 };
+    inv4.queue[0] = { shape: 'O', pieceClass: 'SIGNAL', subTag: 1 };
+    inv4.queue[1] = { shape: 'N2x2', pieceClass: 'NOISE', subTag: 0 };
+    inv4.queue[2] = existingWide;
+
+    applyDynamicFairnessGuards(inv4, DEFAULT_PATTERNS);
+    expect(inv4.queue[1]!.pieceClass).toBe('SIGNAL');
+    expect(DEFAULT_PATTERNS.pieces.wideReliefPool).toContain(inv4.queue[1]!.shape);
+    expect(inv4.queue[1]).not.toBe(existingWide);
+    expect(inv4.queue[2]).toBe(existingWide);
+  });
+
+  it('updates stateHash on every 60-tick boundary including early returns and validates tier in createSim', () => {
+    // 1. Post-Compact clear early return at tick 60
+    const clearSim = createSim({ seed: 601, tier: 0 });
+    clearSim.grid.fill(0);
+    for (const a of clearSim.anchors) {
+      clearSim.grid[FLOOR_ROW * COLS + a.col] = packCell(CellKind.ANCHOR, 2);
+    }
+    for (const c of [0, 1, 4, 5, 6, 7, 8, 9]) {
+      clearSim.grid[18 * COLS + c] = packCell(CellKind.SIGNAL);
+    }
+    for (const r of [17, 18]) {
+      for (const c of [2, 3]) clearSim.grid[r * COLS + c] = packCell(CellKind.NOISE);
+    }
+    clearSim.grid[16 * COLS + 2] = packCell(CellKind.SIGNAL);
+    clearSim.grid[16 * COLS + 3] = packCell(CellKind.SIGNAL);
+    refreshPrimedState(clearSim, DEFAULT_PATTERNS);
+    clearSim.tick = 59;
+    const hashBeforeClear = clearSim.stateHash;
+    clearSim.prevMask = 0;
+    stepSim(clearSim, INPUT_COMPACT, DEFAULT_PATTERNS);
+    expect(clearSim.tick).toBe(60);
+    expect(clearSim.phase).toBe('clear');
+    expect(clearSim.stateHash).not.toBe(hashBeforeClear);
+    expect(clearSim.stateHash).toBe(computeStateHash({ ...clearSim, stateHash: hashBeforeClear }));
+
+    // 2. Anchor fracture top-out early return at tick 60
+    const overSim = createSim({ seed: 602, tier: 0 });
+    overSim.grid.fill(0);
+    overSim.anchors[0].hp = 0;
+    overSim.anchors[1].hp = 0;
+    overSim.anchors[2].hp = 1;
+    overSim.grid[FLOOR_ROW * COLS + 8] = packCell(CellKind.ANCHOR, 1);
+    overSim.grid[18 * COLS + 8] = packCell(CellKind.HAZARD);
+    refreshPrimedState(overSim, DEFAULT_PATTERNS);
+    overSim.tick = 59;
+    const hashBeforeOver = overSim.stateHash;
+    overSim.prevMask = 0;
+    stepSim(overSim, INPUT_COMPACT, DEFAULT_PATTERNS);
+    expect(overSim.tick).toBe(60);
+    expect(overSim.phase).toBe('over');
+    expect(overSim.stateHash).not.toBe(hashBeforeOver);
+    expect(overSim.stateHash).toBe(computeStateHash({ ...overSim, stateHash: hashBeforeOver }));
+
+    // 3. Null active early return at tick 60
+    const nullSim = createSim({ seed: 603, tier: 0 });
+    nullSim.active = null;
+    nullSim.tick = 59;
+    const hashBeforeNull = nullSim.stateHash;
+    stepSim(nullSim, 0, DEFAULT_PATTERNS);
+    expect(nullSim.tick).toBe(60);
+    expect(nullSim.stateHash).not.toBe(hashBeforeNull);
+    expect(nullSim.stateHash).toBe(computeStateHash({ ...nullSim, stateHash: hashBeforeNull }));
+
+    // 4. createSim runtime tier validation
+    expect(() => createSim({ tier: -1 as Tier })).toThrow(RangeError);
+    expect(() => createSim({ tier: 4 as Tier })).toThrow(RangeError);
+    expect(() => createSim({ tier: 1.5 as Tier })).toThrow(RangeError);
+    expect(() => createSim({ tier: '2' as unknown as Tier })).toThrow(RangeError);
   });
 });

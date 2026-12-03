@@ -33,16 +33,26 @@ function parseSeedsFlag(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--seeds') {
-      const n = Number(argv[++i]);
+      if (i + 1 >= argv.length) {
+        console.error('--seeds requires a positive integer');
+        process.exit(2);
+      }
+      const raw = argv[++i];
+      const n = /^\d+$/.test(raw) ? Number(raw) : NaN;
       if (!Number.isInteger(n) || n < 1) {
-        console.error(`--seeds wants a positive integer (got ${argv[i]})`);
+        console.error(`--seeds wants a positive integer (got ${raw})`);
         process.exit(2);
       }
       seeds = n;
     } else if (a === '--tier') {
-      const t = Number(argv[++i]);
+      if (i + 1 >= argv.length) {
+        console.error('--tier requires 0..3');
+        process.exit(2);
+      }
+      const raw = argv[++i];
+      const t = /^\d+$/.test(raw) ? Number(raw) : NaN;
       if (!Number.isInteger(t) || t < 0 || t > 3) {
-        console.error(`--tier wants 0..3 (got ${argv[i]})`);
+        console.error(`--tier wants 0..3 (got ${raw})`);
         process.exit(2);
       }
       tier = t;
@@ -175,8 +185,11 @@ if (!isMainThread) {
   }
 
   // 2. greedy: median survival >= 35% lower than tactical, > 25% of top-outs caused by SLAG drift
-  const greedyDropPct = (1 - stats.greedy.medPieces / stats.tactical.medPieces) * 100;
-  if (greedyDropPct < 35) {
+  const greedyDropPct =
+    stats.tactical.medPieces > 0
+      ? (1 - stats.greedy.medPieces / stats.tactical.medPieces) * 100
+      : 0;
+  if (stats.tactical.medPieces <= 0 || greedyDropPct < 35) {
     failures.push(
       `greedy median (${stats.greedy.medPieces.toFixed(1)}) is only ${greedyDropPct.toFixed(1)}% lower than tactical (${stats.tactical.medPieces.toFixed(1)}); need >= 35%`,
     );
@@ -192,8 +205,9 @@ if (!isMainThread) {
       `tactical median survival ${stats.tactical.medPieces.toFixed(1)} outside [380, 550]`,
     );
   }
-  const tacVsNaive = stats.tactical.medPieces / stats.naive.medPieces;
-  if (tacVsNaive < 3.5) {
+  const tacVsNaive =
+    stats.naive.medPieces > 0 ? stats.tactical.medPieces / stats.naive.medPieces : Infinity;
+  if (stats.naive.medPieces <= 0 || tacVsNaive < 3.5) {
     failures.push(`tactical/naive median ratio ${tacVsNaive.toFixed(2)}x < 3.5x`);
   }
   if (stats.tactical.piecesPerCompact < 14 || stats.tactical.piecesPerCompact > 20) {

@@ -1,8 +1,15 @@
 // RLE Uint8 input bitmask replay encoder, decoder, and bit-exact verifier.
 
 import { DEFAULT_PATTERNS, type CompactPatterns } from '../patterns';
+import { parseCompactCode } from './code';
 import { computeStateHash, createSim, stepSim } from './sim';
 import type { ReplayData, ReplayFrame, SimState } from './types';
+
+export const MAX_REPLAY_TICKS = 60 * 60 * 25;
+
+const BASE36_RE = /^[0-9a-z]+$/i;
+const HEX_HASH_RE = /^[0-9a-f]{1,8}$/i;
+const HEX_BYTE_RE = /^[0-9a-f]{1,2}$/i;
 
 export class ReplayRecorder {
   private readonly code: string;
@@ -54,7 +61,10 @@ export function encodeReplayPacket(data: ReplayData): string {
   return `${header}|${body}`;
 }
 
-export function decodeReplayPacket(packet: string): ReplayData | null {
+export function decodeReplayPacket(
+  packet: string,
+  patterns: CompactPatterns = DEFAULT_PATTERNS,
+): ReplayData | null {
   if (typeof packet !== 'string') return null;
   const bar = packet.indexOf('|');
   if (bar <= 0) return null;
@@ -62,37 +72,73 @@ export function decodeReplayPacket(packet: string): ReplayData | null {
   if (headParts.length !== 5) return null;
 
   const code = headParts[0]!;
+  if (parseCompactCode(code, patterns.words) === null) return null;
+
   const dasRaw = headParts[1]!;
   const arrRaw = headParts[2]!;
-  const totalTicks = parseInt(headParts[3]!, 36);
-  const finalStateHash = parseInt(headParts[4]!, 16) >>> 0;
-  if (Number.isNaN(totalTicks) || totalTicks < 0 || Number.isNaN(finalStateHash)) return null;
+  const totalTicksRaw = headParts[3]!;
+  const hashRaw = headParts[4]!;
 
-  const dasOverride = dasRaw === '-' ? null : parseInt(dasRaw, 36);
-  const arrOverride = arrRaw === '-' ? null : parseInt(arrRaw, 36);
+  if (!BASE36_RE.test(totalTicksRaw) || !HEX_HASH_RE.test(hashRaw)) return null;
+  const totalTicks = parseInt(totalTicksRaw, 36);
+  const parsedHash = parseInt(hashRaw, 16);
   if (
-    (dasOverride !== null && Number.isNaN(dasOverride)) ||
-    (arrOverride !== null && Number.isNaN(arrOverride))
+    Number.isNaN(totalTicks) ||
+    totalTicks < 0 ||
+    totalTicks > MAX_REPLAY_TICKS ||
+    Number.isNaN(parsedHash)
   ) {
     return null;
+  }
+  const finalStateHash = parsedHash >>> 0;
+
+  let dasOverride: number | null = null;
+  if (dasRaw !== '-') {
+    if (!BASE36_RE.test(dasRaw)) return null;
+    dasOverride = parseInt(dasRaw, 36);
+    if (
+      Number.isNaN(dasOverride) ||
+      dasOverride < patterns.physics.dasMinTicks ||
+      dasOverride > patterns.physics.dasMaxTicks
+    ) {
+      return null;
+    }
+  }
+
+  let arrOverride: number | null = null;
+  if (arrRaw !== '-') {
+    if (!BASE36_RE.test(arrRaw)) return null;
+    arrOverride = parseInt(arrRaw, 36);
+    if (Number.isNaN(arrOverride) || arrOverride < 0 || arrOverride > 10) {
+      return null;
+    }
   }
 
   const body = packet.slice(bar + 1);
   const frames: ReplayFrame[] = [];
   let sumTicks = 0;
-  if (body.length > 0) {
+  if (body.length === 0) {
+    if (totalTicks !== 0) return null;
+  } else {
+    if (totalTicks === 0) return null;
     const tokens = body.split(',');
+    if (tokens.length > totalTicks) return null;
     for (let i = 0; i < tokens.length; i++) {
       const pair = tokens[i]!.split('.');
       if (pair.length !== 2) return null;
-      const deltaTicks = parseInt(pair[0]!, 36);
-      const mask = parseInt(pair[1]!, 16);
+      const deltaRaw = pair[0]!;
+      const maskRaw = pair[1]!;
+      if (!BASE36_RE.test(deltaRaw) || !HEX_BYTE_RE.test(maskRaw)) return null;
+      const deltaTicks = parseInt(deltaRaw, 36);
+      const mask = parseInt(maskRaw, 16);
       if (
         Number.isNaN(deltaTicks) ||
         deltaTicks < 1 ||
+        deltaTicks > MAX_REPLAY_TICKS ||
         Number.isNaN(mask) ||
         mask < 0 ||
-        mask > 255
+        mask > 255 ||
+        sumTicks + deltaTicks > totalTicks
       ) {
         return null;
       }
@@ -122,10 +168,14 @@ export function runReplay(
     arrOverride: data.arrOverride,
     patterns,
   });
-  for (let i = 0; i < data.frames.length; i++) {
+  let ticksExecuted = 0;
+  const isOver = () => state.phase === 'over';
+  for (let i = 0; i < data.frames.length && !isOver() && ticksExecuted < MAX_REPLAY_TICKS; i++) {
     const f = data.frames[i]!;
-    for (let t = 0; t < f.deltaTicks; t++) {
+    const count = Math.min(f.deltaTicks, MAX_REPLAY_TICKS - ticksExecuted);
+    for (let t = 0; t < count && !isOver(); t++) {
       stepSim(state, f.mask, patterns);
+      ticksExecuted += 1;
     }
   }
   const actualHash = computeStateHash(state);

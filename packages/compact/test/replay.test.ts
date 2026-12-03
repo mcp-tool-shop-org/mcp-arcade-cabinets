@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  COLS,
+  CellKind,
+  FLOOR_ROW,
   INPUT_COMPACT,
   INPUT_HARD_DROP,
   INPUT_LEFT,
@@ -9,14 +12,18 @@ import {
   INPUT_ROTATE_CCW,
   INPUT_ROTATE_CW,
   INPUT_SOFT_DROP,
+  MAX_REPLAY_TICKS,
   ReplayRecorder,
   createSim,
   decodeReplayPacket,
+  encodeCompactCode,
   encodeReplayPacket,
+  packCell,
   runReplay,
   stepSim,
+  type Tier,
 } from '../src/index';
-import { COMPACT_FOOTER, SCREEN_FORBIDDEN, play } from '../src/play';
+import { COMPACT_FOOTER, SCREEN_FORBIDDEN, play, renderDiegeticScreen } from '../src/play';
 
 describe('Uint8 RLE replay & CLI play-through screen gate', () => {
   it('compresses held inputs into RLE deltaTicks and preserves all 8 input bits', () => {
@@ -72,8 +79,77 @@ describe('Uint8 RLE replay & CLI play-through screen gate', () => {
     expect(byCode.ok).toBe(true);
     expect(byCode.pieces).toBe(out.pieces);
 
-    // Rejects unknown bot or bad code cleanly without throwing
+    // Rejects unknown bot, bad code, or out-of-range tier cleanly without throwing
     expect(play({ bot: 'unknown' }).ok).toBe(false);
     expect(play({ code: 'bad-code' }).ok).toBe(false);
+    expect(play({ tier: 9 as Tier }).ok).toBe(false);
+    expect(play({ tier: 1.5 as Tier }).ok).toBe(false);
+  });
+
+  it('rejects non-hex hashes, trailing garbage, invalid overrides/codes, and CPU DoS tick counts in decodeReplayPacket', () => {
+    const code = encodeCompactCode(123, 0);
+    // Non-hex finalStateHash must be rejected (not coerced to 0 via NaN >>> 0)
+    expect(decodeReplayPacket(`${code}:-:-:0:zzzz|`)).toBeNull();
+    expect(decodeReplayPacket(`${code}:-:-:0:deadbeef!|`)).toBeNull();
+    expect(decodeReplayPacket(`${code}:-:-:0:123456789|`)).toBeNull();
+
+    // Trailing garbage in base-36/hex header or frame tokens
+    expect(decodeReplayPacket(`${code}:-:-:1!z:0|1.0`)).toBeNull();
+    expect(decodeReplayPacket(`${code}:-:-:1:0|1!.0`)).toBeNull();
+    expect(decodeReplayPacket(`${code}:-:-:1:0|1.0z`)).toBeNull();
+    expect(decodeReplayPacket(`${code}:6!:1:1:0|1.0`)).toBeNull();
+
+    // Negative or out-of-range dasOverride / arrOverride
+    expect(decodeReplayPacket(`${code}:-1:-:1:0|1.0`)).toBeNull();
+    expect(decodeReplayPacket(`${code}:2:-:1:0|1.0`)).toBeNull();
+    expect(decodeReplayPacket(`${code}:15:-:1:0|1.0`)).toBeNull();
+    expect(decodeReplayPacket(`${code}:-:-1:1:0|1.0`)).toBeNull();
+    expect(decodeReplayPacket(`${code}:-:b:1:0|1.0`)).toBeNull();
+
+    // Invalid compact code
+    expect(decodeReplayPacket('notaword-vector-latch:-:-:1:0|1.0')).toBeNull();
+
+    // CPU DoS upper bounds on totalTicks / deltaTicks / token count
+    expect(decodeReplayPacket(`${code}:-:-:zzzzzz:0|zzzzzz.0`)).toBeNull();
+    const overCap = (MAX_REPLAY_TICKS + 1).toString(36);
+    expect(decodeReplayPacket(`${code}:-:-:${overCap}:0|${overCap}.0`)).toBeNull();
+    expect(decodeReplayPacket(`${code}:-:-:0:0|1.0`)).toBeNull();
+
+    // runReplay exits immediately on state.phase === 'over' even if ReplayData holds huge deltaTicks
+    const idle = createSim({ code });
+    const rec = new ReplayRecorder(idle);
+    while (idle.phase !== 'over') {
+      rec.recordTick(0);
+      stepSim(idle, 0);
+    }
+    const crafted = rec.finish(idle);
+    crafted.frames.push({ deltaTicks: 1_000_000_000, mask: 0 });
+    const replayed = runReplay(crafted);
+    expect(replayed.state.phase).toBe('over');
+    expect(replayed.hashMatches).toBe(true);
+  });
+
+  it('renders live tiles inside shattered Anchor craters on FLOOR_ROW instead of masking with _', () => {
+    const state = createSim({ seed: 17, tier: 0 });
+    state.anchors[1].hp = 0;
+    state.grid[FLOOR_ROW * COLS + 4] = 0;
+
+    // Empty crater renders '_'
+    let lines = renderDiegeticScreen(state);
+    const floorLineIdx = 1 + 15; // header epoch line + 16 visible rows (row 19 is last)
+    expect(lines[floorLineIdx]![1 + 4]).toBe('_');
+
+    // Occupied crater renders the occupying tile glyph ('#' for SIGNAL, '%' for NOISE, '!' for HAZARD)
+    state.grid[FLOOR_ROW * COLS + 4] = packCell(CellKind.SIGNAL);
+    lines = renderDiegeticScreen(state);
+    expect(lines[floorLineIdx]![1 + 4]).toBe('#');
+
+    state.grid[FLOOR_ROW * COLS + 4] = packCell(CellKind.NOISE);
+    lines = renderDiegeticScreen(state);
+    expect(lines[floorLineIdx]![1 + 4]).toBe('%');
+
+    state.grid[FLOOR_ROW * COLS + 4] = packCell(CellKind.HAZARD);
+    lines = renderDiegeticScreen(state);
+    expect(lines[floorLineIdx]![1 + 4]).toBe('!');
   });
 });

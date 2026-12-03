@@ -125,7 +125,13 @@ export {
   type CreateSimOptions,
 } from './sim/sim';
 
-export { ReplayRecorder, decodeReplayPacket, encodeReplayPacket, runReplay } from './sim/replay';
+export {
+  MAX_REPLAY_TICKS,
+  ReplayRecorder,
+  decodeReplayPacket,
+  encodeReplayPacket,
+  runReplay,
+} from './sim/replay';
 
 export {
   BOT_NAMES,

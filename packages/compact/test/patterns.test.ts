@@ -43,6 +43,12 @@ describe('VOICE_FORBIDDEN and text gates', () => {
     expect(unique.has('phosphor')).toBe(true);
     expect(unique.has('vector')).toBe(true);
     expect(unique.has('latch')).toBe(true);
+    expect(unique.has('petal')).toBe(true);
+    expect(unique.has('cosmos')).toBe(true);
+    expect(unique.has('ketch')).toBe(true);
+    expect(unique.has('petalpollen')).toBe(false);
+    expect(unique.has('cosmosnova')).toBe(false);
+    expect(unique.has('cutteretch')).toBe(false);
   });
 
   it('rejects digits, padded text, non-ASCII, and forbidden tokens in textFault', () => {
@@ -110,5 +116,61 @@ describe('loadPatterns halting validation', () => {
     expect(() => loadPatterns({ words: { words: badWords } })).toThrow(
       'patterns/words.json: words.10',
     );
+
+    // Duplicate cell offsets in piece rotations
+    const dupPieces = structuredClone(DEFAULT_PATTERNS.pieces);
+    const dupRot0 = [
+      [0, 1],
+      [0, 1],
+      [2, 1],
+      [3, 1],
+    ];
+    expect(() =>
+      loadPatterns({
+        pieces: {
+          ...dupPieces,
+          shapes: {
+            ...dupPieces.shapes,
+            I: {
+              ...dupPieces.shapes.I,
+              rotations: [
+                dupRot0,
+                dupPieces.shapes.I.rotations[1],
+                dupPieces.shapes.I.rotations[2],
+                dupPieces.shapes.I.rotations[3],
+              ],
+            },
+          },
+        },
+      }),
+    ).toThrow('patterns/pieces.json: shapes.I.rotations.0.1');
+
+    // Out-of-bounds spawnX + dx in piece rotations
+    const oobPieces = structuredClone(DEFAULT_PATTERNS.pieces);
+    oobPieces.shapes.I.spawnX = 8;
+    expect(() => loadPatterns({ pieces: oobPieces })).toThrow(
+      'patterns/pieces.json: shapes.I.rotations.0.2',
+    );
+
+    // Cross-field ordering in physics and compaction
+    expect(() =>
+      loadPatterns({
+        physics: {
+          ...DEFAULT_PATTERNS.physics,
+          cascadeStepTicks: 4,
+          cascadeFastTicks: 5,
+        },
+      }),
+    ).toThrow('patterns/physics.json: cascadeFastTicks');
+
+    expect(() =>
+      loadPatterns({
+        compaction: {
+          ...DEFAULT_PATTERNS.compaction,
+          compactHeatThrashThreshold: 35,
+          compactHeatMax: 30,
+        },
+      }),
+    ).toThrow('patterns/compaction.json: compactHeatThrashThreshold');
   });
 });

@@ -78,15 +78,33 @@ function refillPacingBuffers(state: SimState, patterns: CompactPatterns): void {
           }
         }
         if (!swapped) {
-          for (let j = 0; j < i; j++) {
-            const prevNoise = j > 0 && classes[j - 1] === 'NOISE';
-            const nextNoise = j + 1 < i && classes[j + 1] === 'NOISE';
-            if (classes[j] !== 'NOISE' && !prevNoise && !nextNoise) {
-              const tmp = classes[j]!;
-              classes[j] = 'NOISE';
-              classes[i] = tmp;
-              noiseRun = 0;
-              break;
+          // Pass 1: prefer an isolated slot (zero adjacent NOISE, respecting bag boundary).
+          // Pass 2: if none exist, allow a safe run of at most 2 NOISE.
+          for (let maxRun = 1; maxRun <= 2 && !swapped; maxRun++) {
+            for (let j = 0; j < i; j++) {
+              if (classes[j] === 'NOISE') continue;
+              if (j === 0 && state.trailingNoiseRun >= 2) continue;
+              if (j === 0 && state.trailingNoiseRun === 1 && classes[1] === 'NOISE') continue;
+
+              let leftRun = 0;
+              for (let k = j - 1; k >= 0 && classes[k] === 'NOISE'; k--) {
+                leftRun += 1;
+              }
+              if (leftRun === j) leftRun += state.trailingNoiseRun;
+
+              let rightRun = 0;
+              for (let k = j + 1; k < i && classes[k] === 'NOISE'; k++) {
+                rightRun += 1;
+              }
+
+              if (leftRun + 1 + rightRun <= maxRun) {
+                const tmp = classes[j]!;
+                classes[j] = 'NOISE';
+                classes[i] = tmp;
+                noiseRun = 0;
+                swapped = true;
+                break;
+              }
             }
           }
         }
@@ -240,6 +258,16 @@ function shouldActivateAnchorShield(state: SimState, patterns: CompactPatterns):
   return liveAnchors > 0;
 }
 
+function drawWideReliefSignal(state: SimState, patterns: CompactPatterns): QueuedPiece {
+  const pool = patterns.pieces.wideReliefPool;
+  const shape = pool[nextInt(state, pool.length)]!;
+  return {
+    shape,
+    pieceClass: 'SIGNAL',
+    subTag: patterns.pieces.signalBag.indexOf(shape) & 7,
+  };
+}
+
 /**
  * Enforce dynamic board-dependent fairness invariants (Invariants 3 & 4)
  * right before popping NEXT (`queue[0]`).
@@ -295,25 +323,14 @@ export function applyDynamicFairnessGuards(state: SimState, patterns: CompactPat
             break;
           }
         }
-        if (foundIdx >= 0) {
-          // Verify swapping doesn't create > 2 consecutive NOISE around queue[1] / foundIdx.
+        if (foundIdx >= 0 && state.queue[1]!.pieceClass !== 'NOISE') {
           const candidate = state.queue[foundIdx]!;
-          const displaced = state.queue[1]!;
-          if (displaced.pieceClass !== 'NOISE') {
-            state.queue[1] = candidate;
-            state.queue[foundIdx] = displaced;
-          } else {
-            // Safe replacement with a drawn wide Signal so Noise anti-flood stays intact.
-            state.queue[1] = candidate;
-          }
+          state.queue[foundIdx] = state.queue[1]!;
+          state.queue[1] = candidate;
         } else {
-          const pool = patterns.pieces.wideReliefPool;
-          const shape = pool[nextInt(state, pool.length)]!;
-          state.queue[1] = {
-            shape,
-            pieceClass: 'SIGNAL',
-            subTag: patterns.pieces.signalBag.indexOf(shape) & 7,
-          };
+          // Draw a fresh wide Signal when queue[1] is NOISE or no relief piece is queued,
+          // keeping queue[foundIdx] and Noise anti-flood ordering intact.
+          state.queue[1] = drawWideReliefSignal(state, patterns);
         }
       }
     }

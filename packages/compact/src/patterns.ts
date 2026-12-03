@@ -347,6 +347,21 @@ function loadPhysics(raw: unknown): PhysicsLever {
     dasMaxTicks,
   );
 
+  const cascadeStepTicks = asInt(
+    req(obj, 'cascadeStepTicks', file, 'cascadeStepTicks'),
+    file,
+    'cascadeStepTicks',
+    1,
+    60,
+  );
+  const cascadeFastTicks = asInt(
+    req(obj, 'cascadeFastTicks', file, 'cascadeFastTicks'),
+    file,
+    'cascadeFastTicks',
+    1,
+    cascadeStepTicks,
+  );
+
   return {
     cols,
     visibleRows,
@@ -396,20 +411,8 @@ function loadPhysics(raw: unknown): PhysicsLever {
       1,
       60,
     ),
-    cascadeStepTicks: asInt(
-      req(obj, 'cascadeStepTicks', file, 'cascadeStepTicks'),
-      file,
-      'cascadeStepTicks',
-      1,
-      60,
-    ),
-    cascadeFastTicks: asInt(
-      req(obj, 'cascadeFastTicks', file, 'cascadeFastTicks'),
-      file,
-      'cascadeFastTicks',
-      1,
-      60,
-    ),
+    cascadeStepTicks,
+    cascadeFastTicks,
     cascadeFastChain: asInt(
       req(obj, 'cascadeFastChain', file, 'cascadeFastChain'),
       file,
@@ -646,9 +649,22 @@ function loadPieces(raw: unknown): PiecesLever {
     );
     if (rotsRaw.length !== 4) fail(file, `shapes.${id}.rotations`);
     const rots = rotsRaw.map((r, ri) => {
-      const cells = asArray(r, file, `shapes.${id}.rotations.${ri}`);
-      if (cells.length < 4 || cells.length > 8) fail(file, `shapes.${id}.rotations.${ri}`);
-      return cells.map((c, ci) => asOffset(c, file, `shapes.${id}.rotations.${ri}.${ci}`));
+      const rotKey = `shapes.${id}.rotations.${ri}`;
+      const cells = asArray(r, file, rotKey);
+      if (cells.length < 4 || cells.length > 8) fail(file, rotKey);
+      const seenOffsets = new Set<string>();
+      return cells.map((c, ci) => {
+        const off = asOffset(c, file, `${rotKey}.${ci}`);
+        const tag = `${off[0]},${off[1]}`;
+        if (seenOffsets.has(tag)) fail(file, `${rotKey}.${ci}`);
+        seenOffsets.add(tag);
+        const sx = spawnX + off[0];
+        const sy = spawnY + off[1];
+        if (sx < 0 || sx >= 10 || sy < 0 || sy >= 20) {
+          fail(file, `${rotKey}.${ci}`);
+        }
+        return off;
+      });
     });
     shapes[id] = {
       spawnX,
@@ -757,6 +773,21 @@ function loadCompaction(raw: unknown): CompactionLever {
     8,
   );
 
+  const compactHeatMax = asInt(
+    req(obj, 'compactHeatMax', file, 'compactHeatMax'),
+    file,
+    'compactHeatMax',
+    4,
+    60,
+  );
+  const compactHeatThrashThreshold = asInt(
+    req(obj, 'compactHeatThrashThreshold', file, 'compactHeatThrashThreshold'),
+    file,
+    'compactHeatThrashThreshold',
+    2,
+    Math.min(40, compactHeatMax),
+  );
+
   return {
     minChamberCells,
     yieldBrackets,
@@ -803,20 +834,8 @@ function loadCompaction(raw: unknown): CompactionLever {
       1,
       10,
     ),
-    compactHeatThrashThreshold: asInt(
-      req(obj, 'compactHeatThrashThreshold', file, 'compactHeatThrashThreshold'),
-      file,
-      'compactHeatThrashThreshold',
-      2,
-      40,
-    ),
-    compactHeatMax: asInt(
-      req(obj, 'compactHeatMax', file, 'compactHeatMax'),
-      file,
-      'compactHeatMax',
-      4,
-      60,
-    ),
+    compactHeatThrashThreshold,
+    compactHeatMax,
   };
 }
 

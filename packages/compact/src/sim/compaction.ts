@@ -327,7 +327,7 @@ export function applyAnchorDamage(
  * cells reaching down to the Anchor at row 19). Returns row 0..18, or -1 if none.
  */
 export function findCoupledHazardRow(grid: Uint16Array, col: number): number {
-  for (let r = FLOOR_ROW - 1; r >= BUFFER_ROW_CONST; r--) {
+  for (let r = FLOOR_ROW - 1; r >= 0; r--) {
     const k = cellKind(grid[r * COLS + col] ?? 0);
     if (k === CellKind.HAZARD) return r;
     if (k === CellKind.SIGNAL || k === CellKind.SUMMARY_T1 || k === CellKind.SUMMARY_T2) {
@@ -490,19 +490,26 @@ export function executeCompaction(state: SimState, patterns: CompactPatterns): b
   let totalSanitized = 0;
 
   // Clear all primed chamber cells first and record per-chamber column footprints.
-  const placements: { cols: number[]; bottomByCol: Int8Array; tiles: MintedTile[] }[] = [];
+  const placements: {
+    cols: number[];
+    bottomByCol: Int8Array;
+    colRowMask: Int32Array;
+    tiles: MintedTile[];
+  }[] = [];
 
   for (let ci = 0; ci < chambers.length; ci++) {
     const ch = chambers[ci]!;
     collapsedCells += ch.cells.length;
     const bottomByCol = new Int8Array(COLS);
     bottomByCol.fill(-1);
+    const colRowMask = new Int32Array(COLS);
 
     for (let i = 0; i < ch.cells.length; i++) {
       const idx = ch.cells[i]!;
       const r = IDX_ROW[idx] ?? 0;
       const c = IDX_COL[idx] ?? 0;
       state.grid[idx] = 0;
+      colRowMask[c] = (colRowMask[c] ?? 0) | (1 << r);
       if (r > (bottomByCol[c] ?? -1)) bottomByCol[c] = r;
       if (r > (colMaxRow[c] ?? -1)) colMaxRow[c] = r;
     }
@@ -515,7 +522,7 @@ export function executeCompaction(state: SimState, patterns: CompactPatterns): b
     const res = computeChamberOutput(ch, thrashDrift, patterns);
     totalSanitized += res.sanitized;
 
-    placements.push({ cols, bottomByCol, tiles: res.minted });
+    placements.push({ cols, bottomByCol, colRowMask, tiles: res.minted });
   }
 
   // Re-compacting while context heat is still active (before cooling via piece locks)
@@ -550,7 +557,7 @@ export function executeCompaction(state: SimState, patterns: CompactPatterns): b
     }
   }
 
-  // Place minted Summary / Slag tiles at the bottom of each chamber's footprint.
+  // Place minted Summary / Slag tiles at the bottom of each chamber's cleared footprint.
   for (let pi = 0; pi < placements.length; pi++) {
     const p = placements[pi]!;
     let cursor = 0;
@@ -560,8 +567,17 @@ export function executeCompaction(state: SimState, patterns: CompactPatterns): b
         const col = p.cols[cursor]!;
         cursor += 1;
         if (cursor >= p.cols.length) cursor = 0;
-        const row = p.bottomByCol[col] ?? -1;
-        if (row >= 0 && cellKind(state.grid[row * COLS + col] ?? 0) === CellKind.EMPTY) {
+        const mask = p.colRowMask[col] ?? 0;
+        let row = p.bottomByCol[col] ?? -1;
+        while (
+          row >= 0 &&
+          ((mask & (1 << row)) === 0 ||
+            cellKind(state.grid[row * COLS + col] ?? 0) !== CellKind.EMPTY)
+        ) {
+          row -= 1;
+        }
+        p.bottomByCol[col] = row;
+        if (row >= 0) {
           state.grid[row * COLS + col] = packCell(tile.kind, 0, tile.gen, false);
           if (tile.kind === CellKind.SUMMARY_T1) totalT1 += 1;
           else if (tile.kind === CellKind.SUMMARY_T2) totalT2 += 1;
