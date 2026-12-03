@@ -73,6 +73,38 @@ export const config: SiteConfig = {
     },
     {
       kind: 'features',
+      id: 'ghost',
+      title: 'Inside Ghost on the Menu',
+      subtitle: 'The instrument scored the wire. This game lets you read it with a ship.',
+      features: [
+        {
+          title: 'Take a shift',
+          desc: 'The rig draws four calls from the roster, never the same four twice running. Each call is a different room: pressure, area-deny, a rest, then a peak. A card between them names the next server, the policy, the tools, and the fight in words. The lamps refill at every call.',
+        },
+        {
+          title: 'The climb is data',
+          desc: 'Bursts of honest copies and hotter fire climb wave by wave, and across a shift call by call. Every number is tuned on a band of scripted players.',
+        },
+        {
+          title: 'A shift has a name',
+          desc: 'Four words at the end, like frost robin chalk garden. Type them on the menu to take the same shift again, or hand them to someone. No digit, no count, no ranking.',
+        },
+        {
+          title: 'Lies reveal on the hit',
+          desc: 'They share a look, a path and a timing with their honest twins. Nothing about a lie differs before contact. Hit one and it parks as a trophy.',
+        },
+        {
+          title: 'The boss can be a model',
+          desc: 'An Ollama model sits in the boss through the cabinet’s own tools: one verb a beat, the next few legal verbs off the beat, a line of its own through a gate. A hung answer is the script.',
+        },
+        {
+          title: 'No score, ever',
+          desc: 'Three lamps, words on the wave card, an end scene that names the tape, the server and the policy. No count, no digit, no verdict.',
+        },
+      ],
+    },
+    {
+      kind: 'features',
       id: 'vibe-typer',
       title: 'Inside Vibe Typer',
       subtitle: 'A real scoreboard, a context window for a clock, sixteen stories, and code you can learn from.',
@@ -104,38 +136,6 @@ export const config: SiteConfig = {
         {
           title: 'Scope creep, check-ins, quick sync, Copilot',
           desc: '“Oh also can it…” grows a request by a line, shown before it is typeable. “Is it live yet” lands while you type and costs nothing but a reply. A meeting of three short chat lines is a breather where the bar does not drain. Hold a streak and the editor offers the rest of the line; Tab takes it at a discount.',
-        },
-      ],
-    },
-    {
-      kind: 'features',
-      id: 'ghost',
-      title: 'Inside Ghost on the Menu',
-      subtitle: 'The instrument scored the wire. This game lets you read it with a ship.',
-      features: [
-        {
-          title: 'Take a shift',
-          desc: 'The rig draws four calls from the roster, never the same four twice running. Each call is a different room: pressure, area-deny, a rest, then a peak. A card between them names the next server, the policy, the tools, and the fight in words. The lamps refill at every call.',
-        },
-        {
-          title: 'The climb is data',
-          desc: 'Bursts of honest copies and hotter fire climb wave by wave, and across a shift call by call. Every number is tuned on a band of scripted players.',
-        },
-        {
-          title: 'A shift has a name',
-          desc: 'Four words at the end, like frost robin chalk garden. Type them on the menu to take the same shift again, or hand them to someone. No digit, no count, no ranking.',
-        },
-        {
-          title: 'Lies reveal on the hit',
-          desc: 'They share a look, a path and a timing with their honest twins. Nothing about a lie differs before contact. Hit one and it parks as a trophy.',
-        },
-        {
-          title: 'The boss can be a model',
-          desc: 'An Ollama model sits in the boss through the cabinet’s own tools: one verb a beat, the next few legal verbs off the beat, a line of its own through a gate. A hung answer is the script.',
-        },
-        {
-          title: 'No score, ever',
-          desc: 'Three lamps, words on the wave card, an end scene that names the tape, the server and the policy. No count, no digit, no verdict.',
         },
       ],
     },
@@ -174,7 +174,12 @@ export const config: SiteConfig = {
       cards: [
         {
           title: 'In a browser',
-          code: 'https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/play/\n\n# Direct hash routes:\n# .../play/#ghost   (Ghost on the Menu)\n# .../play/#vibe    (Vibe Typer)\n# .../play/#compact (COMPACT! — browser only, no npm launcher)',
+          code: [
+            'https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/play/',
+            'https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/play/#ghost',
+            'https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/play/#vibe',
+            'https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/play/#compact',
+          ].join('\n'),
         },
         {
           title: 'Ghost on the Menu, seats lit',

@@ -1,11 +1,11 @@
 ---
-title: Reading a round
-description: The tells, the bosses, and what each wave looks like on the wire.
+title: 'Ghost: Reading a round'
+description: Ghost on the Menu — the tells, the bosses, and what each wave looks like on the wire.
 sidebar:
   order: 2
 ---
 
-The cabinet is for learning to read a tape by playing it. This page is the part a first round does not tell you.
+This page covers **Ghost on the Menu**. The cabinet is for learning to read a tape by playing it; this is the part a first round does not tell you.
 
 ## The four waves
 

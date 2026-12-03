@@ -1,3 +1,22 @@
 @import 'tailwindcss';
 @import '@mcptoolshop/site-theme/styles/theme.css';
 @source "../../node_modules/@mcptoolshop/site-theme";
+
+:focus-visible {
+  outline: 2px solid #f59e0b;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

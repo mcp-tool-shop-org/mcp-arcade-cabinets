@@ -33,9 +33,13 @@ pnpm install
 pnpm -F @mcp-arcade-cabinets/cabinets dev
 ```
 
-Open the address Vite prints. The tape list shows a difficulty label (fixture, seat, or live) derived from the tape's header and wire shape. Hover the **i** for the why: how the server was reached, how many waves and bosses, how dense the wire is. The why never mentions a fact. Press **Play**. The published site serves all three cabinets on one switch at [Play](/mcp-arcade-cabinets/play/) — directly reachable at [`/mcp-arcade-cabinets/play/#ghost`](/mcp-arcade-cabinets/play/#ghost) (Ghost on the Menu), [`/mcp-arcade-cabinets/play/#vibe`](/mcp-arcade-cabinets/play/#vibe) (Vibe Typer), and [`/mcp-arcade-cabinets/play/#compact`](/mcp-arcade-cabinets/play/#compact) (COMPACT!) — with every tape bundled. The landing page header **Play** link goes there too.
+Open the address Vite prints. On Ghost on the Menu, the tape list shows a difficulty label (`fixture`, `seat`, or `live`) derived from the tape's header and wire shape; hover, focus with the keyboard, or tap the **i** control for the why (how the server was reached, how many waves and bosses, and how dense the wire is — never a fact), then press **Play**. The published site serves all three cabinets on one switch at [Play](/mcp-arcade-cabinets/play/) — directly reachable at [`/mcp-arcade-cabinets/play/#ghost`](/mcp-arcade-cabinets/play/#ghost) (Ghost on the Menu), [`/mcp-arcade-cabinets/play/#vibe`](/mcp-arcade-cabinets/play/#vibe) (Vibe Typer), and [`/mcp-arcade-cabinets/play/#compact`](/mcp-arcade-cabinets/play/#compact) (COMPACT!) — with every tape bundled. The landing page header **Play** link goes there too.
 
-### Controls
+- **Ghost on the Menu:** controls, difficulties, and shifts are below (see also [Ghost: Reading a round](./reading-a-round/)).
+- **Vibe Typer:** see [Vibe Typer](./vibe-typer/) for the three-pane layout, typing rules, Copilot, and endless mode.
+- **COMPACT!:** see [COMPACT!](./compact/) for the keyboard bindings table, Signal-framed containment, and replay codes.
+
+### Ghost on the Menu controls
 
 | Key or control               | Does                                                       |
 | ---------------------------- | ---------------------------------------------------------- |
@@ -58,7 +62,7 @@ Open the address Vite prints. The tape list shows a difficulty label (fixture, s
 | Voice                        | The boss speaks its lines in its own preset voice through the local voice worker (`pnpm voice` in another terminal). Every take is heard back and receipted by fx-dub before it plays; a failed receipt is never played; a take that misses its beat waits for the breather. Enabled only when the worker answers; Pages never has one. |
 | (voice status)               | `voice ready`, `voice speaking ahead`, `voice: receipt ok`, `voice: spoke on the beat`, `voice: held for the breather`, `voice: receipt failed, not played`, `voice: no worker`. Words only. |
 
-### Difficulties
+### Ghost on the Menu difficulties
 
 A tape carries the tier it was recorded at: a fixture is tier 0, a seated run on a lab server tier 1, a live server tier 2. **As recorded** plays the tape at its own tier. **Seat** and **live** force the tier, so any tape can be played harder. Seat is the default: at tier 0 the formations neither fire nor dive, which is honest to the recording but not much of a fight.
 
@@ -73,7 +77,7 @@ The music is a playlist: a piece runs from its first bar to its last, the next i
 
 A downed boss drops a lamp that falls **straight down**; a cleared formation drops a spread the same way. Move under them. The wave card carries a dry line in the voice of an agent, and the boss enters with another. Short asides keep talking during the wave.
 
-### The shift
+### Ghost on the Menu shifts
 
 A shift is a run of four tapes as one agent session: the rig has a task list and you are the one it sends. The draw is seeded from the clock, never from anything on a tape, and it stays fresh against the last two shifts your browser took. Each call is a different room (pressure, area-deny, trough, peak), authored in `patterns/shift.json` beside the climb list. Between calls a card names the next tape, its server, its policy, the tools the agent was asked to run, and the fight in words. The difficulty is the shift's, fixed by its code. The climb is still heat data (`copiesShift` and `intensityShift` in `parallelism.json` are the reach the last call ends on): the last call's bursts start where a tape played alone would end. Measured on the band: as the last call at live, the scripted mover dies on nine tapes of twenty against five alone, and still survives half the roster with half the lies found. Picker-alone inspect has no Archivist; a shift inspect does.
 

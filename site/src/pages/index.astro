@@ -21,7 +21,8 @@ import { config } from '../site-config';
   footerText={config.footerText}
   nav={[
     { href: '/mcp-arcade-cabinets/play/', label: 'Play' },
-    ...config.sections.map((s) => ({ href: `#${s.id}`, label: s.title })),
+    { href: '#cabinets', label: 'Cabinets' },
+    { href: '#usage', label: 'Play it' },
     { href: '/mcp-arcade-cabinets/handbook/', label: 'Handbook' },
   ]}
 >

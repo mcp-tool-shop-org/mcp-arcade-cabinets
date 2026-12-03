@@ -24,6 +24,22 @@ A `10 × 16` visible phosphor well (`160` visible cells backed by `4` hidden spa
 - **Semantic Drift (`Slag`):** Re-compacting an enclosed `Tier-2` Summary a third time — or spamming rapid-fire compactions before context heat cools across piece locks — calcifies into inert, non-conductive **Slag** until blasted away by an adjacent Summary shockwave.
 - **Quarantine & Shatter Relief:** Landing a Hazard on an exposed Anchor rail starts a two-piece quarantine countdown. Clearing its row or compacting an adjacent primed chamber neutralizes it; pressing `Compact` with an unsanitized Hazard on an Anchor, or letting quarantine expire, fractures the Anchor (`-1 HP`). When an Anchor shatters (`1 -> 0 HP`), a `3 × 3` relief blast clears suffocating blocks directly above its socket.
 
+## Controls
+
+| Key | Action |
+| --- | ------ |
+| `Left Arrow` / `A` | Move piece left |
+| `Right Arrow` / `D` | Move piece right |
+| `Down Arrow` / `S` | Soft drop (or non-locking sonic drop when `drop: sonic` is active) |
+| `Space` | Hard drop (instant lock) |
+| `Up Arrow` / `X` | Rotate clockwise (`CW`) |
+| `Z` / `Control` | Rotate counter-clockwise (`CCW`) |
+| `Shift` / `V` | Rotate `180°` (1-wide shaft flip) |
+| `C` / `Enter` | **Compact** (collapse all primed chambers board-wide) |
+| `Escape` / `P` | Pause and mask the well (or trigger the three-ring resume countdown) |
+
+On touch devices, virtual digital arcade buttons feed the exact same `Uint8` input bitmask as keyboard play.
+
 ## Fair play, visual modes, and drift-free audio
 
 - **Four scheduler fairness invariants:** Clean Opening Quartet (draws `1–4` flat-bottom Signal), Anti-Flood Slab Guard (never more than two consecutive Noise slabs across `12`-piece pacing bags and never back-to-back wide slabs), High-Gravity Anchor Shield (`>= 1G` swaps scheduled Hazards forward when all live Anchor rails have two or fewer open air rows), and Height-Triggered Signal Relief (`>= 75%` stack height with unframed Noise guarantees a wide horizontal Signal piece within two draws).

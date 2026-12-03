@@ -1,11 +1,11 @@
 ---
-title: The pattern data
-description: Every number that shapes threat lives in JSON under packages/ghost-on-the-menu/patterns/.
+title: 'Ghost: The pattern data'
+description: Ghost on the Menu — every number that shapes threat lives in JSON under packages/ghost-on-the-menu/patterns/.
 sidebar:
   order: 3
 ---
 
-Tuning never changes code. The sim reads a **pattern set** of ten JSON files, validated at load; a missing or mistyped key fails with `patterns/<file>: <key>`, and a rung whose pools cover no path for a class is a load error, never a silent upgrade.
+This page covers **Ghost on the Menu** (`packages/ghost-on-the-menu/patterns/`). Tuning never changes code. The sim reads a **pattern set** of eleven JSON files, validated at load; a missing or mistyped key fails with `patterns/<file>: <key>`, and a rung whose pools cover no path for a class is a load error, never a silent upgrade.
 
 | File              | Holds                                                                                                   |
 | ----------------- | ------------------------------------------------------------------------------------------------------- |
