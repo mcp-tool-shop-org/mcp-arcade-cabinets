@@ -38,8 +38,12 @@ import {
 
 interface CanvasRecord {
   texts: string[];
+  textPositions: { text: string; x: number; y: number }[];
   arcs: number;
   draws: number;
+  drawCoords: { dx: number; dy: number }[];
+  strokeRects: { x: number; y: number; w: number; h: number; stroke: string; alpha: number }[];
+  strokes: number;
 }
 
 function recordingContext(rec: CanvasRecord): CanvasRenderingContext2D {
@@ -55,9 +59,29 @@ function recordingContext(rec: CanvasRecord): CanvasRenderingContext2D {
     get(obj, prop: string) {
       if (prop in obj) return obj[prop];
       return (...args: unknown[]) => {
-        if (prop === 'fillText') rec.texts.push(String(args[0] ?? ''));
+        if (prop === 'fillText') {
+          const text = String(args[0] ?? '');
+          rec.texts.push(text);
+          rec.textPositions.push({ text, x: Number(args[1] ?? 0), y: Number(args[2] ?? 0) });
+        }
         if (prop === 'arc') rec.arcs += 1;
-        if (prop === 'drawImage') rec.draws += 1;
+        if (prop === 'drawImage') {
+          rec.draws += 1;
+          if (args.length >= 9) {
+            rec.drawCoords.push({ dx: Number(args[5]), dy: Number(args[6]) });
+          }
+        }
+        if (prop === 'strokeRect') {
+          rec.strokeRects.push({
+            x: Number(args[0]),
+            y: Number(args[1]),
+            w: Number(args[2]),
+            h: Number(args[3]),
+            stroke: String(obj.strokeStyle ?? ''),
+            alpha: Number(obj.globalAlpha ?? 1),
+          });
+        }
+        if (prop === 'stroke') rec.strokes += 1;
         return undefined;
       };
     },
@@ -74,7 +98,15 @@ let canvasRec: CanvasRecord;
 
 beforeEach(() => {
   localStorage.clear();
-  canvasRec = { texts: [], arcs: 0, draws: 0 };
+  canvasRec = {
+    texts: [],
+    textPositions: [],
+    arcs: 0,
+    draws: 0,
+    drawCoords: [],
+    strokeRects: [],
+    strokes: 0,
+  };
   root = document.createElement('main');
   document.body.replaceChildren(root);
   HTMLCanvasElement.prototype.getContext = vi.fn(() =>
@@ -980,5 +1012,64 @@ describe('COMPACT! mounted cabinet', () => {
       if (origWidth) Object.defineProperty(window, 'innerWidth', origWidth);
       else Reflect.deleteProperty(window, 'innerWidth');
     }
+  });
+
+  it('centers the 3-column canvas symmetrically, aligns preview spacing & contrast, omits curtain weave in crisp/calm modes, and matches sibling chrome hierarchy', () => {
+    mount = mountCompact(root, {
+      seed: 17,
+      tier: 0,
+      mode: 'phosphor',
+      onExit: () => undefined,
+      startAudio: false,
+      audioContextFactory: () => null,
+    });
+
+    // 1. Chrome hierarchy matches Ghost/Vibe Typer (actions, settings, hint.prose, Back last)
+    const wrap = root.querySelector('.compact-shell')!;
+    const controls = wrap.querySelector('.compact-controls')!;
+    const settings = wrap.querySelector('.compact-settings')!;
+    const hint = wrap.querySelector('#compact-hint')!;
+    expect([...controls.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Pause']);
+    expect(settings.querySelectorAll('button, select')).toHaveLength(5);
+    expect(hint.classList.contains('prose')).toBe(true);
+    expect((wrap.lastElementChild as HTMLElement).textContent).toBe('Back to the cabinets');
+
+    // 2. Canvas symmetric margins (HUD_LEFT_X = 56, WELL_X = 200..440, pxBase = 476..584)
+    const titlePos = canvasRec.textPositions.find((p) => p.text === 'COMPACT!')!;
+    expect(titlePos.x).toBe(56);
+    const wellBezel = canvasRec.strokeRects.find((r) => r.w === 242 && r.h === 386)!;
+    expect(wellBezel.x).toBe(199);
+    expect(wellBezel.stroke).toBe('#5c6784');
+
+    // Three preview boxes start at x=476 with uniform 20px vertical gaps and >=3:1 opaque frames
+    const nextBoxes = canvasRec.strokeRects.filter((r) => r.x === 476);
+    expect(nextBoxes).toHaveLength(3);
+    expect(
+      nextBoxes.every((b) => b.alpha === 1 && (b.stroke === '#5c6784' || b.stroke === '#f07178')),
+    ).toBe(true);
+    const gap01 = nextBoxes[1]!.y - (nextBoxes[0]!.y + nextBoxes[0]!.h);
+    const gap12 = nextBoxes[2]!.y - (nextBoxes[1]!.y + nextBoxes[1]!.h);
+    expect(gap01).toBeCloseTo(20, 5);
+    expect(gap12).toBeCloseTo(20, 5);
+
+    // 3. Pause curtain omits phosphor weave lines in crisp and calm modes
+    mount.pause();
+    canvasRec.strokes = 0;
+    mount.tick(16.6667);
+    const phosphorCurtainStrokes = canvasRec.strokes;
+    expect(phosphorCurtainStrokes).toBeGreaterThan(20);
+
+    const lookBtn = [...root.querySelectorAll('button')].find((b) =>
+      (b.textContent ?? '').startsWith('look:'),
+    ) as HTMLButtonElement;
+    lookBtn.click(); // 'crisp'
+    canvasRec.strokes = 0;
+    mount.tick(16.6667);
+    expect(canvasRec.strokes).toBe(0);
+
+    lookBtn.click(); // 'calm'
+    canvasRec.strokes = 0;
+    mount.tick(16.6667);
+    expect(canvasRec.strokes).toBe(0);
   });
 });

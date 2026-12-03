@@ -1,8 +1,8 @@
-// The browser shell. Two cabinets sit at the top of the menu: Ghost on the
-// Menu, which opens selected, and Vibe Typer beside it. The switch remembers
-// which one this browser played last, so a returning player lands on their
-// game; each cabinet paints its own menu below the switch and owns its own
-// prefs (`ghost.prefs`, `vibe.prefs`).
+// The browser shell. Three cabinets sit on the arcade switch: Ghost on the
+// Menu, which opens selected by default, Vibe Typer, and COMPACT!. The switch
+// remembers which one this browser played last, so a returning player lands on
+// their game; each cabinet paints its own menu below the switch and owns its
+// own prefs (`ghost.prefs`, `vibe.prefs`, `compact.prefs`).
 //
 // Ghost, unchanged below the switch. Pick a tape and Ghost on the Menu takes the page; or
 // take a shift (slice 7): four calls drawn from the roster and played back
@@ -182,12 +182,12 @@ function clearCodeValidationError(input: HTMLInputElement, status: HTMLElement):
 }
 
 /**
- * What a cabinet asks for on glass, said before the player presses Play.
+ * What each cabinet asks for on glass, said before the player presses Play.
  *
- * Both cabinets are dressed for a phone and neither said a word about what
- * playing one there is like, so a player found out by pressing Play. The line
- * is gated on a coarse pointer, so a mouse never reads it, and it names the
- * affordance that cabinet grew rather than only warning them off.
+ * All three cabinets are dressed for a phone and none used to say a word about
+ * what playing one there is like, so a player found out by pressing Play. The
+ * line is gated on a coarse pointer, so a mouse never reads it, and it names
+ * the affordance that cabinet grew rather than only warning them off.
  */
 function phoneLine(text: string): HTMLParagraphElement {
   const p = muted(text);
@@ -357,9 +357,9 @@ function cabinetCards(): { id: CabinetId; name: string; line: string; phone: str
 }
 
 /**
- * Both cabinets: the switch, and the picked one's menu under it.
+ * All three cabinets: the switch, and the picked one's menu under it.
  *
- * The two cards are a tab list. Activating one replaces everything below the
+ * The three cards are a tab list. Activating one replaces everything below the
  * switch and moved no focus and said nothing, so a reader's software was
  * told nothing at all about a whole new page; as tabs, the selection itself
  * is what is announced, and focus stays on the card the player pressed.

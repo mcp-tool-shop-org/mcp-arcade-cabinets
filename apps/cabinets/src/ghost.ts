@@ -973,7 +973,7 @@ export function mountGhost(
   statusRow.append(seat, sayStat, voiceStat, chrome);
 
   const hint = document.createElement('p');
-  hint.className = 'muted';
+  hint.className = 'muted prose';
   hint.id = 'ghost-hint';
   /*
     The hint is built from the clauses that apply rather than written out

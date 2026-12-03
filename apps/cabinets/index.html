@@ -3,8 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#09090b" media="(prefers-color-scheme: dark)" />
-    <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#09090b" />
     <meta
       name="description"
       content="Ghost on the Menu, Vibe Typer, and COMPACT! — arcade games built from MCP tapes."
@@ -59,8 +58,9 @@
           old pair -- a #3a3a4a edge and a #1a1a24 body -- measured 1.76:1 and
           1.14:1 on the page's #0b0b0f: the menu read as a page of unmarked
           text until the pointer was over it. The edge is 3.12:1 now and the
-          body 1.27:1, both measured against the page. `button.commit` and
-          `button.picked` are untouched; both already cleared the bar.
+          body 1.27:1, both measured against the page. `button.commit` uses
+          #3a6639 fill (#e6e6e6 text at 5.41:1) with #5b8c5a border (4.89:1),
+          and `button.picked` clears 4.5:1 as well.
         */
         --edge: #5e5e76;
         --body: #23232f;
@@ -107,6 +107,10 @@
         align-items: center;
         gap: 0.5rem;
       }
+      .row p,
+      .compact-status {
+        margin: 0;
+      }
       .seat {
         flex: 1 1 12rem;
       }
@@ -129,7 +133,8 @@
         paragraphs ran to about eighty characters a line. This is the prose
         alone; the rows keep the column's width.
       */
-      .prose {
+      .prose,
+      #vibe-hint {
         max-width: 34rem;
       }
       .muted {
@@ -173,15 +178,32 @@
         padding: 0.5rem 0.9rem;
         font: inherit;
         cursor: pointer;
+        transition:
+          border-color 120ms ease,
+          background-color 120ms ease,
+          color 120ms ease;
+      }
+      button:hover:not(:disabled),
+      select:hover:not(:disabled) {
+        border-color: #8484a3;
+        background: #2c2c3b;
       }
       button.picked {
         border-color: #e8a04a;
         color: #e8a04a;
       }
+      button.picked:hover:not(:disabled) {
+        border-color: #f0b469;
+        color: #f0b469;
+      }
       button.commit {
         border-color: #5b8c5a;
-        background: #5b8c5a;
+        background: #3a6639;
         color: #e6e6e6;
+      }
+      button.commit:hover:not(:disabled) {
+        border-color: #72a571;
+        background: #2f572e;
       }
       button:disabled {
         opacity: 0.4;
@@ -253,6 +275,9 @@
         border: 1px solid var(--edge);
         padding: 0.5rem 0.9rem;
         font: inherit;
+        max-width: 100%;
+        min-width: 0;
+        box-sizing: border-box;
       }
       .shift-code {
         font-family: ui-monospace, monospace;
@@ -292,17 +317,30 @@
         flex-shrink: 0;
       }
       button.tape-info {
-        width: 1.25rem;
-        height: 1.25rem;
+        position: relative;
+        width: 1.5rem;
+        height: 1.5rem;
         padding: 0;
         background: transparent;
         border: 1px solid var(--edge);
         border-radius: 50%;
-        font-size: 0.75rem;
-        line-height: 1.2rem;
+        font-size: 0.8rem;
+        line-height: 1.45rem;
         text-align: center;
         color: #9a9aa6;
         cursor: pointer;
+      }
+      button.tape-info:hover:not(:disabled) {
+        border-color: #e8a04a;
+        color: #e8a04a;
+        background: #2c2c3b;
+      }
+      @media (pointer: coarse) {
+        button.tape-info::after {
+          content: '';
+          position: absolute;
+          inset: -0.5rem;
+        }
       }
       button.tape-info[aria-expanded='true'] {
         border-color: #e8a04a;
@@ -793,6 +831,10 @@
         color: #9a9aa6;
         padding-left: 0;
       }
+      button.linky:hover:not(:disabled) {
+        border-color: var(--edge);
+        color: #e6e6e6;
+      }
       .vibe-retro {
         border-top: 1px solid var(--rule);
         padding-top: 0.5rem;
@@ -849,9 +891,8 @@
         background: #3b6e6c;
         color: #fff;
       }
-      .compact-controls {
-        max-width: 640px;
-      }
+      .compact-controls,
+      .compact-settings,
       .compact-end-card {
         max-width: 640px;
       }
@@ -878,6 +919,14 @@
         1031 is the last width that overflows, so it is the last width that
         collapses.
       */
+      @media (max-width: 1080px) {
+        .tape-why {
+          left: auto;
+          right: 0;
+          top: calc(100% + 0.25rem);
+          width: min(22rem, calc(100vw - 2.5rem));
+        }
+      }
       @media (max-width: 1031px) {
         .vibe-panes {
           grid-template-columns: 1fr;
@@ -909,9 +958,8 @@
           height: min(calc(100vh - var(--field-chrome)), calc((100vw - 1.5rem) * 3 / 4));
           height: min(calc(100dvh - var(--field-chrome)), calc((100vw - 1.5rem) * 3 / 4));
         }
-        .tape-why {
-          left: auto;
-          right: 0;
+        .cabinet-card .tape-name {
+          flex: 1 1 100%;
         }
       }
     </style>

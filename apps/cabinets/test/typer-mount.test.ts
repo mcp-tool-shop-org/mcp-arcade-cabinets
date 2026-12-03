@@ -2358,6 +2358,8 @@ describe('Escape focus bypass, blur reset, closed audio, and standup/seat cleanu
     expect(keys.some((k) => k.getAttribute('aria-label')?.includes('space'))).toBe(true);
     for (const k of keys) {
       expect(k.getAttribute('aria-label')).not.toContain('␣');
+      expect(k.style.opacity).toBe('');
+      expect(k.style.borderColor).not.toBe('');
     }
 
     retroBtn.click();

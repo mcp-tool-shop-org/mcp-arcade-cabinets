@@ -961,9 +961,9 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
   panes.append(chatPane, editorPane, previewPane);
 
   const controls = el('div', 'row');
-  // One convention across both cabinets and the menu's own select: the button
-  // says the state in the select's words. 'Sound on' read as a promise and
-  // turned the sound off.
+  // One convention across all three cabinets and the menu's own select: the
+  // button says the state in the select's words. 'Sound on' read as a
+  // promise and turned the sound off.
   const soundWords = (off: boolean) => (off ? 'sound: off' : 'sound: on');
   const mute = el('button', undefined, soundWords(false));
   mute.type = 'button';
@@ -1074,6 +1074,7 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
     'muted',
     'Type what you see. Enter sends a line, Tab takes the rest when the faded text appears, hold Escape to leave.',
   );
+  hint.id = 'vibe-hint';
 
   wrap.append(board, panes, controls, statusRow, hint, back);
   root.append(wrap);
@@ -2685,7 +2686,13 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
           ? [...pair].map((c) => (c === ' ' ? 'space' : c)).join(' ')
           : pair;
         key.setAttribute('aria-label', spoken);
-        key.style.opacity = String(top > 0 ? 0.35 + 0.65 * (count / top) : 1);
+        const ratio = top > 0 ? count / top : 1;
+        // Scale border emphasis without dropping whole-element opacity so
+        // low-frequency keys keep >= 4.5:1 text contrast on #23232f.
+        const r = Math.round(94 + (232 - 94) * ratio);
+        const g = Math.round(94 + (160 - 94) * ratio);
+        const b = Math.round(118 + (74 - 118) * ratio);
+        key.style.borderColor = `rgb(${r}, ${g}, ${b})`;
         key.title = 'a pair worth another pass';
         map.append(key);
       }

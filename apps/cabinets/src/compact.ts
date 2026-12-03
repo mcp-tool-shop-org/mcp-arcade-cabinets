@@ -172,7 +172,10 @@ export const COMPACT_CANVAS_H = 480;
 const CELL_PX = 24;
 const WELL_W = COLS * CELL_PX; // 240
 const WELL_H = 16 * CELL_PX; // 384
-const WELL_X = 140;
+const HUD_PANEL_W = 108;
+const COLUMN_GAP = 36;
+const HUD_LEFT_X = (COMPACT_CANVAS_W - (HUD_PANEL_W * 2 + COLUMN_GAP * 2 + WELL_W)) / 2; // 56
+const WELL_X = HUD_LEFT_X + HUD_PANEL_W + COLUMN_GAP; // 200 (horizontally centered on 640)
 const WELL_Y = 52;
 
 /** 1.5s = 1500 ms (90 frames at 60 Hz) masked anti-pause-scum countdown. */
@@ -445,7 +448,7 @@ function buildTileAtlas(mode: CompactVisualMode, dpr = 1): TileAtlas | null {
       ctx.lineTo(ox + 18, oy + 19);
       ctx.stroke();
     } else if (key === 'anchor_shattered') {
-      ctx.strokeStyle = '#3c3645';
+      ctx.strokeStyle = '#6c6582';
       ctx.lineWidth = 1;
       drawOctagon(ctx, ox + CELL_PX / 2, oy + CELL_PX / 2, CELL_PX / 2 - 3);
       ctx.stroke();
@@ -793,9 +796,11 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
     touchPad.append(btn);
   }
 
-  // Controls row beneath the field (persists every setting immediately in compact.prefs)
+  // Action row directly beneath the field, separated from gameplay settings
   const controls = document.createElement('div');
   controls.className = 'row compact-controls';
+  const settings = document.createElement('div');
+  settings.className = 'row compact-settings';
 
   const modeBtn = document.createElement('button');
   modeBtn.type = 'button';
@@ -912,10 +917,11 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
   backBtn.type = 'button';
   backBtn.textContent = 'Back to the cabinets';
 
-  controls.append(modeBtn, soundBtn, musicSelect, dasSelect, dropSelect, pauseBtn, backBtn);
+  controls.append(pauseBtn);
+  settings.append(modeBtn, soundBtn, musicSelect, dasSelect, dropSelect);
 
   const hint = document.createElement('p');
-  hint.className = 'muted';
+  hint.className = 'muted prose';
   hint.id = 'compact-hint';
   hint.textContent =
     'Left, right, a, or d moves; down or s drops softly; space drops; up or x turns clockwise, z or control turns counter-clockwise, shift or v flips; c or enter compacts; p or escape pauses.';
@@ -926,7 +932,17 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
   endCard.className = 'column block compact-end-card';
   endCard.hidden = true;
 
-  wrap.append(fieldBox, touchPad, controls, statusWord, hint, liveStatus, endCard);
+  wrap.append(
+    fieldBox,
+    touchPad,
+    controls,
+    settings,
+    statusWord,
+    hint,
+    liveStatus,
+    endCard,
+    backBtn,
+  );
   root.append(wrap);
 
   if (opts.startAudio) {
@@ -1276,14 +1292,16 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
         ctx.lineWidth = 2;
         ctx.strokeRect(24, 24, COMPACT_CANVAS_W - 48, COMPACT_CANVAS_H - 48);
 
-        // Subtle phosphor weave lines
-        ctx.strokeStyle = 'rgba(108, 245, 232, 0.06)';
-        ctx.lineWidth = 1;
-        for (let y = 32; y < COMPACT_CANVAS_H - 32; y += 6) {
-          ctx.beginPath();
-          ctx.moveTo(28, y);
-          ctx.lineTo(COMPACT_CANVAS_W - 28, y);
-          ctx.stroke();
+        // Subtle phosphor weave lines (phosphor visual mode only)
+        if (visualMode === 'phosphor') {
+          ctx.strokeStyle = 'rgba(108, 245, 232, 0.06)';
+          ctx.lineWidth = 1;
+          for (let y = 32; y < COMPACT_CANVAS_H - 32; y += 6) {
+            ctx.beginPath();
+            ctx.moveTo(28, y);
+            ctx.lineTo(COMPACT_CANVAS_W - 28, y);
+            ctx.stroke();
+          }
         }
 
         const cx = COMPACT_CANVAS_W / 2;
@@ -1471,7 +1489,7 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
       }
 
       // Well outer bezel + clockwise 1-px Epoch progress filament (white at 99% gate!)
-      ctx.strokeStyle = '#3b4256';
+      ctx.strokeStyle = '#5c6784';
       ctx.lineWidth = 1;
       ctx.strokeRect(WELL_X - 1, WELL_Y - 1, WELL_W + 2, WELL_H + 2);
 
@@ -1532,55 +1550,73 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
       // Left panel: Cabinet title, current Epoch word, Primed indicator, and Chain harmonic bars
       ctx.fillStyle = '#e6edf7';
       ctx.font = '700 18px ui-monospace, monospace';
-      ctx.fillText(patterns.cabinet.name, 20, WELL_Y + 18);
+      ctx.fillText(patterns.cabinet.name, HUD_LEFT_X, WELL_Y + 18);
 
       ctx.fillStyle = '#8b95a8';
       ctx.font = '12px ui-monospace, monospace';
-      ctx.fillText(words.epoch, 20, WELL_Y + 52);
+      ctx.fillText(words.epoch, HUD_LEFT_X, WELL_Y + 52);
       ctx.fillStyle = sim.epochGateReached ? '#ffffff' : '#6cf5e8';
       ctx.font = '600 15px ui-monospace, monospace';
-      ctx.fillText(epoch.name, 20, WELL_Y + 70);
+      ctx.fillText(epoch.name, HUD_LEFT_X, WELL_Y + 70);
 
       if (sim.primed.chamberCount > 0) {
         ctx.fillStyle = '#f2b84b';
         ctx.font = '600 13px ui-monospace, monospace';
-        ctx.fillText(words.primed, 20, WELL_Y + 106);
+        ctx.fillText(words.primed, HUD_LEFT_X, WELL_Y + 106);
       }
 
       // Chain 1..4+ non-numeric harmonic bars
       if (chainFlashTicks > 0 && lastChainDisplayed > 0) {
         ctx.fillStyle = '#8b95a8';
         ctx.font = '12px ui-monospace, monospace';
-        ctx.fillText(words.chain, 20, WELL_Y + 144);
+        ctx.fillText(words.chain, HUD_LEFT_X, WELL_Y + 144);
         const bars = Math.min(4, lastChainDisplayed);
         for (let b = 0; b < 4; b++) {
           ctx.fillStyle =
             b < bars ? (bars >= 4 ? '#ffffff' : bars >= 2 ? '#f4b958' : '#6cf5e8') : '#1e2433';
-          ctx.fillRect(20 + b * 22, WELL_Y + 152, 18, 8);
+          ctx.fillRect(HUD_LEFT_X + b * 22, WELL_Y + 152, 18, 8);
         }
       }
 
       // Right panel: NEXT (100% scale, Hazards unmasked) + NEXT+1 & NEXT+2 (65% scale, Hazards masked!)
       const previews = getPreviewWindow(sim);
-      const pxBase = WELL_X + WELL_W + 38;
+      const pxBase = WELL_X + WELL_W + COLUMN_GAP;
       ctx.fillStyle = '#8b95a8';
       ctx.font = '12px ui-monospace, monospace';
-      ctx.fillText(words.next, pxBase, WELL_Y + 14);
+      ctx.fillText(words.next, pxBase, WELL_Y + 12);
 
+      const previewGap = 20;
+      let nextBoxY = WELL_Y + 24;
       previews.forEach((p, idx) => {
         const scale = idx === 0 ? 1 : 0.65;
-        const boxY = WELL_Y + 26 + idx * 96;
+        const boxW = 108 * scale;
+        const boxH = 76 * scale;
+        const boxY = nextBoxY;
+        nextBoxY += boxH + previewGap;
         ctx.save();
-        ctx.globalAlpha = idx === 0 ? 1 : 0.65;
-        ctx.strokeStyle = idx === 0 && p.visibleClass === 'HAZARD' ? '#f07178' : '#2a3142';
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = idx === 0 && p.visibleClass === 'HAZARD' ? '#f07178' : '#5c6784';
         ctx.lineWidth = 1;
-        ctx.strokeRect(pxBase, boxY, 108 * scale, 76 * scale);
+        ctx.strokeRect(pxBase, boxY, boxW, boxH);
 
         const pCells = patterns.pieces.shapes[p.shape].rotations[0];
+        let minDx = Infinity;
+        let maxDx = -Infinity;
+        let minDy = Infinity;
+        let maxDy = -Infinity;
+        for (const [dx, dy] of pCells) {
+          if (dx < minDx) minDx = dx;
+          if (dx > maxDx) maxDx = dx;
+          if (dy < minDy) minDy = dy;
+          if (dy > maxDy) maxDy = dy;
+        }
+        const pieceW = (maxDx - minDx + 1) * CELL_PX * scale;
+        const pieceH = (maxDy - minDy + 1) * CELL_PX * scale;
         const pKey = keyForPieceClass(p.visibleClass);
         const shear = idx === 0 && p.visibleClass === 'HAZARD' ? offBeatWindow : 0;
-        const offsetX = pxBase + 12 * scale;
-        const offsetY = boxY + 10 * scale;
+        const offsetX = pxBase + (boxW - pieceW) / 2 - minDx * CELL_PX * scale;
+        const offsetY = boxY + (boxH - pieceH) / 2 - minDy * CELL_PX * scale;
+        ctx.globalAlpha = idx === 0 ? 1 : 0.65;
         for (const [dx, dy] of pCells) {
           drawAtlasTile(
             ctx,
@@ -1597,11 +1633,11 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
       // Anchor integrity pips on right panel (diegetic octagons, zero digits!)
       ctx.fillStyle = '#8b95a8';
       ctx.font = '12px ui-monospace, monospace';
-      ctx.fillText(words.anchors, pxBase, WELL_Y + 332);
+      ctx.fillText(words.anchors, pxBase, WELL_Y + 312);
       sim.anchors.forEach((a, idx) => {
         const aKey: AtlasTileKey =
           a.hp === 2 ? 'anchor_intact' : a.hp === 1 ? 'anchor_cracked' : 'anchor_shattered';
-        drawAtlasTile(ctx, atlas, aKey, pxBase + idx * 34, WELL_Y + 344, 0.9);
+        drawAtlasTile(ctx, atlas, aKey, pxBase + 9 + idx * 34, WELL_Y + 326, 0.9);
       });
     } finally {
       ctx.restore();

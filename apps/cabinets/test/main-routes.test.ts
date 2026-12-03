@@ -343,6 +343,29 @@ describe('shared arcade shell routing & active-cabinet teardown', () => {
       expect(body, `${label} names COMPACT!`).toContain('COMPACT!');
       expect(body, `${label} no longer claims Two cabinets`).not.toMatch(/two cabinets/i);
     }
+
+    // Stage D PWA & social brand contrast/subpath alignment checks
+    const manifestJson = JSON.parse(manifest) as {
+      start_url: string;
+      icons: { src: string }[];
+    };
+    expect(manifestJson.start_url).toBe('.');
+    expect(manifestJson.icons[0]!.src).toBe('favicon.svg');
+
+    expect(cardSvg).not.toContain('#71717a');
+    expect(cardSvg).toContain('fill="#a1a1aa"');
+    expect((cardSvg.match(/<circle\b/g) ?? []).length).toBeGreaterThanOrEqual(3);
+
+    expect(indexHtml).toContain('<meta name="theme-color" content="#09090b" />');
+    expect(indexHtml).not.toContain('content="#fafafa"');
+    expect(indexHtml).toMatch(/button\.commit[\s\S]*?background:\s*#3a6639;/);
+    expect(indexHtml).toContain('button:hover:not(:disabled)');
+    expect(indexHtml).toMatch(/button\.tape-info[\s\S]*?width:\s*1\.5rem;\s*height:\s*1\.5rem;/);
+    expect(indexHtml).toMatch(/@media \(max-width:\s*1080px\)[\s\S]*?\.tape-why/);
+    expect(indexHtml).toMatch(
+      /input\[type='text'\][\s\S]*?max-width:\s*100%;\s*min-width:\s*0;\s*box-sizing:\s*border-box;/,
+    );
+    expect(indexHtml).toMatch(/@media \(max-width:\s*640px\)[\s\S]*?\.cabinet-card \.tape-name/);
   });
 
   it('supports roving tabIndex, aria-labelledby, Arrow/Home/End navigation, and menu() return-focus restoration', async () => {
