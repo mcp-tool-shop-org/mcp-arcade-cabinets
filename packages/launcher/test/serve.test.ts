@@ -8,13 +8,16 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
+  ceilingLine,
   checkSeatUrl,
+  CLAUDE_CALL_CEILING,
   createCabinetServer,
   DARK,
   faultLine,
   listenFrom,
   listenLines,
   ListenTrouble,
+  ownFetchSite,
   ownHost,
   ownOrigin,
   parseEndlessView,
@@ -646,11 +649,22 @@ describe('a request addressed to somebody else', () => {
 describe('reading a request body', () => {
   function fakeRequest() {
     const handlers = new Map<string, ((value?: unknown) => void)[]>();
-    const state = { destroyed: false };
+    const state = { destroyed: false, paused: false };
     const req = {
+      complete: false,
       on(event: string, handler: (value?: unknown) => void) {
         handlers.set(event, [...(handlers.get(event) ?? []), handler]);
         return req;
+      },
+      off(event: string, handler: (value?: unknown) => void) {
+        handlers.set(
+          event,
+          (handlers.get(event) ?? []).filter((h) => h !== handler),
+        );
+        return req;
+      },
+      pause() {
+        state.paused = true;
       },
       destroy() {
         state.destroyed = true;
@@ -659,7 +673,7 @@ describe('reading a request body', () => {
     return {
       req: req as unknown as Parameters<typeof readBody>[0],
       emit: (event: string, value?: unknown) => {
-        for (const handler of handlers.get(event) ?? []) handler(value);
+        for (const handler of [...(handlers.get(event) ?? [])]) handler(value);
       },
       state,
     };
@@ -674,12 +688,13 @@ describe('reading a request body', () => {
     expect(await read).toEqual({ ok: Buffer.from('half a body') });
   });
 
-  it('says the cap was passed, and stops reading', async () => {
+  it('says the cap was passed, pauses reading, and leaves the socket open for 413', async () => {
     const fake = fakeRequest();
     const read = readBody(fake.req, 4);
     fake.emit('data', Buffer.from('too much'));
     expect(await read).toEqual({ tooLarge: true });
-    expect(fake.state.destroyed).toBe(true);
+    expect(fake.state.paused).toBe(true);
+    expect(fake.state.destroyed).toBe(false);
   });
 
   it('says the request went away, which is not the same as too large', async () => {
@@ -693,6 +708,18 @@ describe('reading a request body', () => {
     const second = readBody(gone.req, 1024);
     gone.emit('aborted');
     expect(await second).toEqual({ broken: true });
+
+    const closed = fakeRequest();
+    const third = readBody(closed.req, 1024);
+    closed.emit('close');
+    expect(await third).toEqual({ broken: true });
+  });
+
+  it('times out a stalled body cleanly', async () => {
+    const slow = fakeRequest();
+    const read = readBody(slow.req, 1024, 25);
+    expect(await read).toEqual({ timedOut: true });
+    expect(slow.state.paused).toBe(true);
   });
 });
 
@@ -1231,6 +1258,219 @@ describe('the shape every halt takes', () => {
     ]) {
       expect(lines[lines.length - 2]).toBe('');
       expect(lines[lines.length - 1]?.startsWith('next: ')).toBe(true);
+    }
+  });
+});
+
+describe('CSRF, chunked 413, status probes, file guards, and endless ceiling', () => {
+  it('enforces Sec-Fetch-Site and Content-Type on proxied POSTs', async () => {
+    expect(ownFetchSite(undefined)).toBe(true);
+    expect(ownFetchSite('same-origin')).toBe(true);
+    expect(ownFetchSite('none')).toBe(true);
+    for (const bad of ['cross-site', 'same-site', ['same-origin', 'cross-site']]) {
+      expect(ownFetchSite(bad as string | string[]), String(bad)).toBe(false);
+    }
+
+    seen.length = 0;
+    const crossSite = await fetch(`${base}/cabinet/say`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'sec-fetch-site': 'cross-site' },
+      body: '{}',
+    });
+    expect(crossSite.status).toBe(403);
+    expect(await crossSite.json()).toEqual({ error: 'wrong origin' });
+
+    const formPost = await fetch(`${base}/ollama/api/chat`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: 'model=x',
+    });
+    expect(formPost.status).toBe(415);
+    expect(await formPost.json()).toEqual({ error: 'json only' });
+
+    const voiceForm = await fetch(`${base}/voice/speak`, {
+      method: 'POST',
+      headers: { 'content-type': 'text/plain' },
+      body: 'hi',
+    });
+    expect(voiceForm.status).toBe(415);
+    expect(seen).toEqual([]);
+  });
+
+  it('answers chunked oversized POSTs with 413 JSON rather than dropping the socket', async () => {
+    const moduleDir = await mkdtemp(path.join(os.tmpdir(), 'chunked-413-'));
+    await writeFile(
+      path.join(moduleDir, 'seat.mjs'),
+      'export async function askEndlessFor() { return {}; }\n',
+      'utf8',
+    );
+    const srv = createCabinetServer({
+      playDir: play,
+      sayModule: DARK,
+      endlessModule: path.join(moduleDir, 'seat.mjs'),
+      ollamaUrl: upstreamBase,
+      voiceUrl: null,
+      voiceToken: null,
+      anthropicKey: null,
+    });
+    const port = await listenFrom(srv, 25_461);
+    const body = JSON.stringify({ filler: 'x'.repeat(40 * 1024) });
+    try {
+      const raw = await new Promise<string>((resolve, reject) => {
+        const socket = connect(port, '127.0.0.1', () => {
+          socket.write(
+            `POST /cabinet/endless HTTP/1.1\r\n` +
+              `Host: 127.0.0.1:${port}\r\n` +
+              `Content-Type: application/json\r\n` +
+              `Connection: close\r\n` +
+              `Transfer-Encoding: chunked\r\n\r\n`,
+          );
+          socket.write(`${body.length.toString(16)}\r\n${body}\r\n0\r\n\r\n`);
+        });
+        const chunks: Buffer[] = [];
+        socket.on('data', (c: Buffer) => chunks.push(c));
+        socket.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+        socket.on('error', reject);
+        socket.setTimeout(5000, () => {
+          socket.destroy();
+          reject(new Error('timeout'));
+        });
+      });
+      expect(raw.split('\r\n')[0]).toMatch(/^HTTP\/1\.1 413 /);
+      expect(raw).toContain('"error":"too large"');
+      expect(raw).toContain('"at most 32 KB"');
+    } finally {
+      await new Promise<void>((r) => srv.close(() => r()));
+      await rm(moduleDir, { recursive: true, force: true });
+    }
+  });
+
+  it('checks res.ok in statusRoute probes', async () => {
+    const failing = createServer((_req, res) => {
+      res.statusCode = 500;
+      res.end('nope');
+    });
+    const failPort = await listenFrom(failing, 25_511);
+    const srv = createCabinetServer({
+      playDir: play,
+      sayModule: null,
+      endlessModule: null,
+      ollamaUrl: `http://127.0.0.1:${failPort}`,
+      voiceUrl: `http://127.0.0.1:${failPort}`,
+      voiceToken: null,
+      anthropicKey: null,
+    });
+    const port = await listenFrom(srv, 25_611);
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/status`);
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as {
+        ollama: { ok: boolean; error?: string };
+        voice: { ok: boolean; error?: string };
+      };
+      expect(body.ollama.ok).toBe(false);
+      expect(body.ollama.error).toBe('HTTP 500');
+      expect(body.voice.ok).toBe(false);
+      expect(body.voice.error).toBe('HTTP 500');
+
+      const badHost = await rawGet(port, '/status', ['Host: evil.example.com']);
+      expect(badHost.split('\r\n')[0]).toMatch(/^HTTP\/1\.1 403 /);
+      expect(badHost).toContain('application/json');
+      expect(badHost).toContain('"wrong host"');
+    } finally {
+      await new Promise<void>((r) => srv.close(() => r()));
+      await new Promise<void>((r) => failing.close(() => r()));
+    }
+  });
+
+  it('returns text/plain 404 for a directory without index.html and empty body for HEAD', async () => {
+    const res = await fetch(`${base}/sprites`);
+    expect(res.status).toBe(404);
+    expect(res.headers.get('content-type')).toBe('text/plain; charset=utf-8');
+    expect(await res.text()).toContain('this cabinet has nothing at /sprites');
+
+    const head = await fetch(`${base}/`, { method: 'HEAD' });
+    expect(head.status).toBe(200);
+    expect(head.headers.get('content-type')).toBe('text/html; charset=utf-8');
+    expect(await head.text()).toBe('');
+  });
+
+  it('enforces CLAUDE_CALL_CEILING and passes AbortSignal on endlessRoute', async () => {
+    const moduleDir = await mkdtemp(path.join(os.tmpdir(), 'endless-ceiling-'));
+    const seenKeys: (string | null)[] = [];
+    let sawSignal = false;
+    await writeFile(
+      path.join(moduleDir, 'seat.mjs'),
+      [
+        'export async function askEndlessFor(_view, opts) {',
+        '  globalThis.__endlessCheck?.(opts);',
+        '  return { request: { ask: "ok", code: "x = 1", title: "t", notes: [] }, tier: "local", model: "m", ms: 1, suppressed: false };',
+        '}',
+      ].join('\n'),
+      'utf8',
+    );
+    (globalThis as Record<string, unknown>).__endlessCheck = (o: {
+      anthropicKey: string | null;
+      signal?: AbortSignal;
+    }) => {
+      seenKeys.push(o.anthropicKey);
+      if (o.signal instanceof AbortSignal) sawSignal = true;
+    };
+    const trouble: string[] = [];
+    const srv = createCabinetServer({
+      playDir: play,
+      sayModule: DARK,
+      endlessModule: path.join(moduleDir, 'seat.mjs'),
+      ollamaUrl: upstreamBase,
+      voiceUrl: null,
+      voiceToken: null,
+      anthropicKey: 'sk-test-ceiling',
+      onTrouble: (line) => trouble.push(line),
+    });
+    expect(srv.headersTimeout).toBe(10_000);
+    expect(srv.requestTimeout).toBe(135_000);
+    const port = await listenFrom(srv, 25_711);
+    const view = {
+      product: 'a diary for houseplants',
+      stack: 'python',
+      bandMin: 1,
+      bandMax: 2,
+      recent: [],
+      weak: [],
+      newLevel: false,
+    };
+    try {
+      // Wait out SAY_MIN_INTERVAL_MS between calls using fake timers? No, test a few? Wait: 42 * 400ms = 16.8s!
+      // Use vi.useFakeTimers? Careful with real socket I/O under fake timers!
+      // Instead of sleeping 16.8s, test Date.now spy so we stay fast (<50ms)!
+      let fakeNow = 1_000_000;
+      const origNow = Date.now;
+      Date.now = () => {
+        fakeNow += 500;
+        return fakeNow;
+      };
+      try {
+        for (let i = 0; i < CLAUDE_CALL_CEILING + 2; i += 1) {
+          const r = await fetch(`http://127.0.0.1:${port}/cabinet/endless`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ view }),
+          });
+          expect(r.status).toBe(200);
+        }
+      } finally {
+        Date.now = origNow;
+      }
+      expect(sawSignal).toBe(true);
+      expect(seenKeys.slice(0, CLAUDE_CALL_CEILING).every((k) => k === 'sk-test-ceiling')).toBe(
+        true,
+      );
+      expect(seenKeys.slice(CLAUDE_CALL_CEILING)).toEqual([null, null]);
+      expect(trouble).toEqual([ceilingLine(CLAUDE_CALL_CEILING)]);
+    } finally {
+      delete (globalThis as Record<string, unknown>).__endlessCheck;
+      await new Promise<void>((r) => srv.close(() => r()));
+      await rm(moduleDir, { recursive: true, force: true });
     }
   });
 });

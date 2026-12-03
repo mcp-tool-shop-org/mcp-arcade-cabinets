@@ -615,3 +615,33 @@ describe('what --version leaves with', () => {
     expect(process.exitCode).toBe(before);
   });
 });
+
+describe('what --check does when the cabinet server is missing', () => {
+  it('parses --check and halts cleanly without touching stdout', async () => {
+    expect(parseArgs(['--check']).mode).toBe('check');
+    const before = process.exitCode;
+    let said = '';
+    let stdout = '';
+    const err = process.stderr.write.bind(process.stderr);
+    const out = process.stdout.write.bind(process.stdout);
+    process.stderr.write = ((chunk: string) => {
+      said += String(chunk);
+      return true;
+    }) as typeof process.stderr.write;
+    process.stdout.write = ((chunk: string) => {
+      stdout += String(chunk);
+      return true;
+    }) as typeof process.stdout.write;
+    try {
+      await main(['--check']);
+    } finally {
+      process.stderr.write = err;
+      process.stdout.write = out;
+    }
+    expect(process.exitCode).toBe(1);
+    process.exitCode = before;
+    expect(said).toContain('cabinet server missing from this package');
+    expect(said).toContain('- expected: dist/cabinet-stdio.js');
+    expect(stdout).toBe('');
+  });
+});

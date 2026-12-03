@@ -30,6 +30,7 @@ import {
   versionExit,
   versionIn,
 } from '../src/cli';
+import { browserCommand, safeBrowserUrl } from '../src/core';
 import { CABINET_VARS } from '../src/levers';
 import { ceilingLine, CLAUDE_CALL_CEILING, DARK } from '../src/serve';
 
@@ -804,5 +805,67 @@ describe('what --version leaves with', () => {
     }
     expect(stdout).toBe(`${DECLARED}\n`);
     expect(process.exitCode).toBe(before);
+  });
+});
+
+describe('the --check mode and safe browser opening', () => {
+  it('parses --check and halts cleanly when cabinet-stdio.js is missing', async () => {
+    expect(parseArgs(['--check']).mode).toBe('check');
+    const before = process.exitCode;
+    let said = '';
+    let stdout = '';
+    const err = process.stderr.write.bind(process.stderr);
+    const out = process.stdout.write.bind(process.stdout);
+    process.stderr.write = ((chunk: string) => {
+      said += String(chunk);
+      return true;
+    }) as typeof process.stderr.write;
+    process.stdout.write = ((chunk: string) => {
+      stdout += String(chunk);
+      return true;
+    }) as typeof process.stdout.write;
+    try {
+      await main(['--check']);
+    } finally {
+      process.stderr.write = err;
+      process.stdout.write = out;
+    }
+    expect(process.exitCode).toBe(1);
+    process.exitCode = before;
+    expect(said).toContain('cabinet server missing from this package');
+    expect(said).toContain('- expected: dist/cabinet-stdio.js');
+    expect(stdout).toBe('');
+  });
+
+  it('validates browser URLs and avoids cmd.exe shell parsing on Windows', () => {
+    expect(safeBrowserUrl('http://127.0.0.1:7777/')).toBe('http://127.0.0.1:7777/');
+    expect(safeBrowserUrl('https://example.com/play')).toBe('https://example.com/play');
+    for (const bad of [
+      'file:///etc/passwd',
+      'javascript:alert(1)',
+      '-a',
+      'http://127.0.0.1:7777/?a=1&calc.exe',
+      'http://127.0.0.1:7777/"&whoami',
+      'http://127.0.0.1:7777/%PATH%',
+      'http://127.0.0.1:7777/|whoami',
+      'http://127.0.0.1:7777/^whoami',
+      'http://127.0.0.1:7777/\nwhoami',
+      'http://user:pass@127.0.0.1:7777/',
+    ]) {
+      expect(safeBrowserUrl(bad), bad).toBeNull();
+      expect(browserCommand(bad, 'win32'), bad).toBeNull();
+    }
+    expect(browserCommand('http://127.0.0.1:7777/', 'win32')).toEqual([
+      'rundll32.exe',
+      ['url.dll,FileProtocolHandler', 'http://127.0.0.1:7777/'],
+    ]);
+    expect(browserCommand('http://127.0.0.1:7777/', 'darwin')).toEqual([
+      'open',
+      ['http://127.0.0.1:7777/'],
+    ]);
+    expect(browserCommand('http://127.0.0.1:7777/', 'linux')).toEqual([
+      'xdg-open',
+      ['http://127.0.0.1:7777/'],
+    ]);
   });
 });

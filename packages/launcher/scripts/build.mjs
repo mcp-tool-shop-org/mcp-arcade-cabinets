@@ -108,7 +108,7 @@ export const VIBE_TRACK_KEYS = [
  * as the Vibe list above and checked the same way. It was a directory-only
  * requirement until the music pass made each bed a two-minute piece: at 38
  * seconds a missing bed cost the player a loop, and at two minutes it costs
- * them the piece the Director asked for, so the tarball now names all eight.
+ * them the piece the Director asked for, so the tarball now names all seven.
  * `apps/cabinets/test/bed-length.test.ts` fails the build if the two lists
  * ever disagree, and `packages/launcher/test/pack-gate.test.ts` watches the
  * halt go red with one of them left out.
@@ -170,7 +170,13 @@ const CABINETS = {
       ['/ollama/api/generate', 'the next-verb seat'],
       ['Ollama bosses', 'the Ollama checkbox'],
     ],
-    absent: [['data-vibe-seat', "the typing cabinet's seat mount mark"]],
+    absent: [
+      ['data-vibe-seat', "the typing cabinet's seat mount mark"],
+      ['/cabinet/endless', "the typing cabinet's endless seat"],
+      ['data-vibe-voice', "the typing cabinet's voice mount mark"],
+      ['compact.prefs', "COMPACT!'s prefs key"],
+      ['COMPACT!', "COMPACT!'s title"],
+    ],
   },
   vibe: {
     pkgDir: path.join(repo, 'packages', 'launcher-vibe-typer'),
@@ -190,7 +196,13 @@ const CABINETS = {
       // that anything is missing — so the mark is checked like the seat's.
       ['data-vibe-voice', 'the voice mount mark'],
     ],
-    absent: [['Ollama bosses', "the shooter's Ollama checkbox"]],
+    absent: [
+      ['Ollama bosses', "the shooter's Ollama checkbox"],
+      ['data-local-seats', "the shooter's seats mount mark"],
+      ['/ollama/api/generate', "the shooter's next-verb seat"],
+      ['compact.prefs', "COMPACT!'s prefs key"],
+      ['COMPACT!', "COMPACT!'s title"],
+    ],
   },
 };
 

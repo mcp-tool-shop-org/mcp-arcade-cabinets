@@ -46,7 +46,7 @@ import {
 const BEDS = VIBE_TRACK_KEYS;
 
 /**
- * The shooter's eight, read off the gate the same way. The shooter's beds were
+ * The shooter's seven, read off the gate the same way. The shooter's beds were
  * a directory-only requirement until the music pass made each one a
  * two-minute piece; the requirement is per file now, and a gate nobody has
  * watched go red is a gate nobody knows the shape of.
@@ -83,10 +83,10 @@ const NEEDLES: Record<Cabinet, string[]> = {
   vibe: ['data-vibe-seat', '/cabinet/endless', '/ollama/api/tags', 'data-vibe-voice'],
 };
 
-/** The other cabinet's mark, which must NOT be in this cabinet's bundle. */
-const ABSENT: Record<Cabinet, string> = {
-  ghost: 'data-vibe-seat',
-  vibe: 'Ollama bosses',
+/** Needles that must NOT appear in each cabinet's bundle (other cabinets + COMPACT!). */
+const ABSENT_ALL: Record<Cabinet, string[]> = {
+  ghost: ['data-vibe-seat', '/cabinet/endless', 'data-vibe-voice', 'compact.prefs', 'COMPACT!'],
+  vibe: ['Ollama bosses', 'data-local-seats', '/ollama/api/generate', 'compact.prefs', 'COMPACT!'],
 };
 
 /** The name each cabinet's stdio server answers `initialize` with. */
@@ -273,12 +273,16 @@ describe('the play bundle the gate will accept', () => {
       expect(said).toContain(`VITE_CABINET=${cabinet}`);
     });
 
-    it(`halts when the ${cabinet} bundle still carries the other cabinet`, async () => {
-      const pkg = await fakePackage({ cabinet, plant: ABSENT[cabinet] });
-      const { halted, said } = await runGate(pkg, cabinet);
-      expect(halted).toBe(true);
-      expect(said).toContain('is carrying the other cabinet');
-      expect(said).toContain('still in the bundle');
+    it(`halts when the ${cabinet} bundle still carries another cabinet or COMPACT!`, async () => {
+      for (const planted of ABSENT_ALL[cabinet]) {
+        const pkg = await fakePackage({ cabinet, plant: planted });
+        const { halted, said } = await runGate(pkg, cabinet);
+        expect(halted, planted).toBe(true);
+        expect(said, planted).toContain('is carrying the other cabinet');
+        expect(said, planted).toContain('still in the bundle');
+        await rm(pkg, { recursive: true, force: true });
+        dir = null;
+      }
     });
   }
 });

@@ -45,9 +45,11 @@ no weights, no GPU and no model download are needed.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import hmac
 import json
+import math
 import os
 import re
 import sys
@@ -75,13 +77,15 @@ TAKE_ID = re.compile(r'[0-9a-f]{20}')
 # endpoint that carries counters, is itself behind the bearer, which is
 # exactly the thing an operator with a wrong token cannot read.
 SAID: set[str] = set()
+STATE_LOCK = threading.Lock()
 
 
 def _note(key: str, line: str) -> None:
     """One stderr line the first time a class of miss happens, then quiet."""
-    if key in SAID:
-        return
-    SAID.add(key)
+    with STATE_LOCK:
+        if key in SAID:
+            return
+        SAID.add(key)
     sys.stderr.write(line)
 
 
@@ -151,7 +155,7 @@ class Voice:
         self.tts_load_s = round(time.time() - t0, 2)
         self.cache = cache
         self.cache.mkdir(parents=True, exist_ok=True)
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()
         self.asr_name = asr_name
         self.device = self._load_asr(device)
 
@@ -229,71 +233,92 @@ class Voice:
         samples = np.clip(samples * gain, -1.0, 1.0)
         tts_s = round(time.time() - t0, 3)
         duration = round(len(samples) / sr, 3)
-        sf.write(str(wav), samples, sr)
+        tmp_wav = self.cache / f'{lid}.tmp.wav'
+        tmp_rec = self.cache / f'{lid}.tmp.receipt.json'
+        try:
+            sf.write(str(tmp_wav), samples, sr)
 
-        t1 = time.time()
-        # The cast's proper nouns as a vocabulary hint, so the ASR spells the
-        # boss names the way the script does (measured: without it "Doorman"
-        # came back as "dorman" and the receipt refused the take). A hint to
-        # the listener, never a change to the check.
-        segments, _ = self.asr.transcribe(
-            str(wav), word_timestamps=True, language='en', beam_size=1, initial_prompt=CAST_HINT,
-        )
-        words = []
-        for seg in segments:
-            for w in seg.words or []:
-                words.append({'text': w.word.strip(), 'type': 'word', 'start': float(w.start),
-                              'end': float(w.end), 'speaker_id': 'BOSS'})
-        asr_s = round(time.time() - t1, 3)
+            t1 = time.time()
+            # The cast's proper nouns as a vocabulary hint, so the ASR spells the
+            # boss names the way the script does (measured: without it "Doorman"
+            # came back as "dorman" and the receipt refused the take). A hint to
+            # the listener, never a change to the check.
+            segments, _ = self.asr.transcribe(
+                str(tmp_wav), word_timestamps=True, language='en', beam_size=1, initial_prompt=CAST_HINT,
+            )
+            words = []
+            for seg in segments:
+                for w in seg.words or []:
+                    words.append({'text': w.word.strip(), 'type': 'word', 'start': float(w.start),
+                                  'end': float(w.end), 'speaker_id': 'BOSS'})
+            asr_s = round(time.time() - t1, 3)
 
-        scene = {
-            'name': kind,
-            'clip_duration_s': round(duration + 0.05, 3),
-            # The bark's timing budget is authored data (personas.json → voice.maxGap);
-            # the caller sends it, the worker never tunes it.
-            'max_gap_within_line_s': float(max_gap),
-            'cast': {'BOSS': {'description': kind, 'on_frame': True}},
-            'lines': [{'speaker': 'BOSS', 'text': text}],
-        }
-        result = check_dialogue(scene, words, only_speaker='BOSS')
-        checks = [{'check': c['check'], 'ok': c['ok'], 'detail': c['detail']} for c in result['checks']]
-        ok = all(c['ok'] for c in checks)
-        receipt = {
-            'id': lid,
-            'ok': ok,
-            'kind': kind,
-            'preset': preset,
-            'rate': rate,
-            'loudness': loudness,
-            'text': text,
-            'max_gap_s': float(max_gap),
-            'heard': ' '.join(w['text'] for w in words),
-            'duration_s': duration,
-            'tts_s': tts_s,
-            'asr_s': asr_s,
-            'engine': 'kokoro-onnx',
-            'asr': f'faster-whisper {self.asr_name} ({self.device})',
-            'verifier': 'fxdub-dialogue',
-            'checks': checks,
-            'cached': False,
-        }
-        rec.write_text(json.dumps(receipt, indent=2), encoding='utf-8')
-        if not ok:
-            # A failed receipt is a finding: the take is kept for the record and never served.
-            wav.rename(wav.with_suffix('.failed.wav'))
-        self._evict()
-        return receipt
+            scene = {
+                'name': kind,
+                'clip_duration_s': round(duration + 0.05, 3),
+                # The bark's timing budget is authored data (personas.json → voice.maxGap);
+                # the caller sends it, the worker never tunes it.
+                'max_gap_within_line_s': float(max_gap),
+                'cast': {'BOSS': {'description': kind, 'on_frame': True}},
+                'lines': [{'speaker': 'BOSS', 'text': text}],
+            }
+            result = check_dialogue(scene, words, only_speaker='BOSS')
+            checks = [{'check': c['check'], 'ok': c['ok'], 'detail': c['detail']} for c in result['checks']]
+            ok = all(c['ok'] for c in checks)
+            receipt = {
+                'id': lid,
+                'ok': ok,
+                'kind': kind,
+                'preset': preset,
+                'rate': rate,
+                'loudness': loudness,
+                'text': text,
+                'max_gap_s': float(max_gap),
+                'heard': ' '.join(w['text'] for w in words),
+                'duration_s': duration,
+                'tts_s': tts_s,
+                'asr_s': asr_s,
+                'engine': 'kokoro-onnx',
+                'asr': f'faster-whisper {self.asr_name} ({self.device})',
+                'verifier': 'fxdub-dialogue',
+                'checks': checks,
+                'cached': False,
+            }
+            tmp_rec.write_text(json.dumps(receipt, indent=2), encoding='utf-8')
+            os.replace(tmp_rec, rec)
+            if ok:
+                os.replace(tmp_wav, wav)
+            else:
+                # A failed receipt is a finding: the take is kept for the record and never served.
+                os.replace(tmp_wav, wav.with_suffix('.failed.wav'))
+            self._evict()
+            return receipt
+        finally:
+            for tmp in (tmp_wav, tmp_rec):
+                try:
+                    tmp.unlink()
+                except FileNotFoundError:
+                    pass
 
     def _evict(self) -> None:
         """Keep the cache to `cache_takes` receipts; the oldest take goes first, with its audio."""
-        recs = sorted(self.cache.glob('*.receipt.json'), key=lambda p: p.stat().st_mtime)
-        for old in recs[:-self.cache_takes] if len(recs) > self.cache_takes else []:
-            lid = old.name[: -len('.receipt.json')]
-            for f in (old, self.cache / f'{lid}.wav', self.cache / f'{lid}.failed.wav'):
+        lock = getattr(self, 'lock', contextlib.nullcontext())
+        with lock:
+            entries: list[tuple[float, Path]] = []
+            for p in self.cache.glob('*.receipt.json'):
                 try:
-                    f.unlink()
+                    entries.append((p.stat().st_mtime, p))
                 except FileNotFoundError:
-                    pass
+                    continue
+            entries.sort(key=lambda item: item[0])
+            recs = [item[1] for item in entries]
+            for old in recs[:-self.cache_takes] if len(recs) > self.cache_takes else []:
+                lid = old.name[: -len('.receipt.json')]
+                for f in (old, self.cache / f'{lid}.wav', self.cache / f'{lid}.failed.wav'):
+                    try:
+                        f.unlink()
+                    except FileNotFoundError:
+                        pass
 
 
 VOICE: Voice | None = None
@@ -348,10 +373,12 @@ class Handler(BaseHTTPRequestHandler):
         the counters, for the operator whose bearer does work.
         """
         if code == 401:
-            STATS['auth'] += 1
+            with STATE_LOCK:
+                STATS['auth'] += 1
             _note('auth', 'voice: a request arrived without a usable bearer token\n')
         elif code == 400:
-            STATS['bad_request'] += 1
+            with STATE_LOCK:
+                STATS['bad_request'] += 1
             _note('bad_request', 'voice: a job was refused as malformed; nothing was spoken\n')
         return self._json(code, {'error': error})
 
@@ -377,14 +404,19 @@ class Handler(BaseHTTPRequestHandler):
         if path == '/stats':
             if not self._allowed():
                 return self._refuse(401, 'a bearer token is required')
+            voice_lock = getattr(VOICE, 'lock', contextlib.nullcontext())
+            with voice_lock:
+                cached_count = len(list(VOICE.cache.glob('*.receipt.json')))
+            with STATE_LOCK:
+                stats_snap = {k: v for k, v in STATS.items() if k != 'started'}
             return self._json(200, {
                 'ok': True,
                 'engine': 'kokoro-onnx',
                 'asr': f'faster-whisper {VOICE.asr_name}',
                 'device': VOICE.device,
                 'voices': VOICE.voices,
-                'cached': len(list(VOICE.cache.glob('*.receipt.json'))),
-                'stats': {k: v for k, v in STATS.items() if k != 'started'},
+                'cached': cached_count,
+                'stats': stats_snap,
             })
         if path.startswith('/audio/') and path.endswith('.wav'):
             if not self._allowed():
@@ -397,14 +429,16 @@ class Handler(BaseHTTPRequestHandler):
             # A take is served only with its receipt beside it, and only when
             # the receipt passed (Grok, slice-4 review): the file on disk is
             # not the proof, the receipt is.
-            if not wav.exists() or not rec.exists():
-                return self._json(404, {'error': 'no such take'})
-            try:
-                if not json.loads(rec.read_text(encoding='utf-8')).get('ok'):
+            voice_lock = getattr(VOICE, 'lock', contextlib.nullcontext())
+            with voice_lock:
+                if not wav.exists() or not rec.exists():
                     return self._json(404, {'error': 'no such take'})
-            except (OSError, ValueError):
-                return self._json(404, {'error': 'no such take'})
-            data = wav.read_bytes()
+                try:
+                    if not json.loads(rec.read_text(encoding='utf-8')).get('ok'):
+                        return self._json(404, {'error': 'no such take'})
+                    data = wav.read_bytes()
+                except (OSError, ValueError):
+                    return self._json(404, {'error': 'no such take'})
             self.send_response(200)
             self.send_header('content-type', 'audio/wav')
             self.send_header('content-length', str(len(data)))
@@ -436,14 +470,27 @@ class Handler(BaseHTTPRequestHandler):
             return self._refuse(400, 'bad json')
         if not isinstance(body, dict):
             return self._refuse(400, 'bad json')
-        try:
-            text = str(body.get('text', '')).strip()
-            preset = str(body.get('preset', 'am_michael'))
-            kind = str(body.get('kind', 'boss'))
-            rate = float(body.get('rate', 1.0))
-            loudness = float(body.get('loudness', 0.0))
-            max_gap = float(body.get('max_gap_s', 0.5))
-        except (TypeError, ValueError):
+        raw_text = body.get('text', '')
+        raw_preset = body.get('preset', 'am_michael')
+        raw_kind = body.get('kind', 'boss')
+        raw_rate = body.get('rate', 1.0)
+        raw_loudness = body.get('loudness', 0.0)
+        raw_max_gap = body.get('max_gap_s', 0.5)
+        if (
+            not isinstance(raw_text, str)
+            or not isinstance(raw_preset, str)
+            or not isinstance(raw_kind, str)
+            or any(isinstance(v, bool) or not isinstance(v, (int, float))
+                   for v in (raw_rate, raw_loudness, raw_max_gap))
+        ):
+            return self._refuse(400, 'bad request')
+        text = raw_text.strip()
+        preset = raw_preset
+        kind = raw_kind
+        rate = float(raw_rate)
+        loudness = float(raw_loudness)
+        max_gap = float(raw_max_gap)
+        if not (math.isfinite(rate) and math.isfinite(loudness) and math.isfinite(max_gap)):
             return self._refuse(400, 'bad request')
         if len(kind) > MAX_KIND or len(preset) > MAX_PRESET:
             return self._refuse(400, 'kind or preset too long')
@@ -460,12 +507,13 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as err:  # noqa: BLE001
             sys.stderr.write(f'voice: speak failed: {err}\n')
             return self._json(500, {'error': 'speak failed'})
-        if receipt.get('cached'):
-            STATS['cached'] += 1
-        else:
-            STATS['spoken'] += 1
-        if not receipt['ok']:
-            STATS['receipt_failed'] += 1
+        with STATE_LOCK:
+            if receipt.get('cached'):
+                STATS['cached'] += 1
+            else:
+                STATS['spoken'] += 1
+            if not receipt['ok']:
+                STATS['receipt_failed'] += 1
         out = dict(receipt)
         out['url'] = f"/audio/{receipt['id']}.wav" if receipt['ok'] else None
         return self._json(200, out)
@@ -507,7 +555,21 @@ class Server(ThreadingHTTPServer):
             self.slots.release()
 
 
-def main() -> int:
+def _parse_env_int(name: str, default: int, minimum: int, maximum: int | None = None) -> int:
+    raw = os.environ.get(name)
+    if raw is None or raw.strip() == '':
+        return default
+    try:
+        val = int(raw.strip())
+    except ValueError as exc:
+        raise ValueError(f'voice: {name} must be an integer\n') from exc
+    if val < minimum or (maximum is not None and val > maximum):
+        bounds = f'{minimum}-{maximum}' if maximum is not None else f'>= {minimum}'
+        raise ValueError(f'voice: {name} must be {bounds}\n')
+    return val
+
+
+def main(argv: list[str] | None = None) -> int:
     # Every flag says what it takes and which variable it falls back to.
     # `--help` used to print bare names and defaults, so an operator learned
     # nothing about what --asr accepts, what --device accepts, or that
@@ -525,8 +587,8 @@ def main() -> int:
     ap.add_argument(
         '--port',
         type=int,
-        default=int(os.environ.get('VOICE_PORT', '7788')),
-        help='port to listen on (VOICE_PORT).',
+        default=None,
+        help='port to listen on (VOICE_PORT, default 7788).',
     )
     ap.add_argument(
         '--cache',
@@ -551,15 +613,31 @@ def main() -> int:
     ap.add_argument(
         '--cache-takes',
         type=int,
-        default=int(os.environ.get('VOICE_CACHE_TAKES', '400')),
-        help='how many takes to keep on disk before the oldest are dropped (VOICE_CACHE_TAKES).',
+        default=None,
+        help='how many takes to keep on disk before the oldest are dropped (VOICE_CACHE_TAKES, default 400).',
     )
     ap.add_argument(
         '--token',
         default=os.environ.get('VOICE_TOKEN'),
         help='the bearer token a cabinet must send (VOICE_TOKEN); the cabinet sets the same value. Required to bind beyond loopback.',
     )
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
+    try:
+        port = args.port if args.port is not None else _parse_env_int('VOICE_PORT', 7788, 1, 65535)
+        cache_takes = (
+            args.cache_takes
+            if args.cache_takes is not None
+            else _parse_env_int('VOICE_CACHE_TAKES', 400, 1)
+        )
+    except ValueError as err:
+        sys.stderr.write(str(err))
+        return 2
+    if not (1 <= port <= 65535):
+        sys.stderr.write('voice: --port must be 1-65535\n')
+        return 2
+    if cache_takes < 1:
+        sys.stderr.write('voice: --cache-takes must be >= 1\n')
+        return 2
     if not args.model:
         sys.stderr.write('voice: no model dir; set KOKORO_DIR or pass --model <dir>\n')
         return 2
@@ -577,7 +655,7 @@ def main() -> int:
     # paths — the one thing every other miss in this file takes care never to
     # do, on the operator's very first run.
     try:
-        VOICE = Voice(Path(args.model), args.asr, args.device, Path(args.cache), args.cache_takes)
+        VOICE = Voice(Path(args.model), args.asr, args.device, Path(args.cache), cache_takes)
     except Exception:
         sys.stderr.write(
             'voice: the speech stack did not load; check KOKORO_DIR, --asr and --device\n'
@@ -585,10 +663,10 @@ def main() -> int:
         return 2
     sys.stderr.write(
         f'voice: kokoro-onnx ({len(VOICE.voices)} voices) + faster-whisper {args.asr} on {VOICE.device}, '
-        f'ready in {time.time() - t0:.1f}s, http://{args.host}:{args.port}'
+        f'ready in {time.time() - t0:.1f}s, http://{args.host}:{port}'
         f'{" (bearer token required)" if TOKEN else ""}, cache {VOICE.cache_takes} takes\n'
     )
-    server = Server((args.host, args.port), Handler)
+    server = Server((args.host, port), Handler)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

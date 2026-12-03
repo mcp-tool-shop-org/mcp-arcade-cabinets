@@ -3,8 +3,9 @@
 
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { constants as osConstants } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 // ---------------------------------------------------------------------------
 // Version
@@ -53,7 +54,7 @@ export function nodeMajor(said: string): number | null {
 }
 
 /** The floor read from the package this file is bundled in. */
-export const NODE_FLOOR = floorIn(path.dirname(new URL(import.meta.url).pathname)) ?? 22;
+export const NODE_FLOOR = floorIn(path.dirname(fileURLToPath(import.meta.url))) ?? 22;
 
 /**
  * The halt for a Node older than the floor, or null when the one running is
@@ -75,16 +76,47 @@ export function nodeFloorHalt(said: string, floor: number): string[] | null {
 // Browser
 // ---------------------------------------------------------------------------
 
+const UNSAFE_BROWSER_CHARS = /[\x00-\x1f\x7f\s&|<>^%"'`;$\\()!]/;
+
+/**
+ * Validate and normalize a URL before passing it to a desktop browser opener.
+ * Accepts only http:// and https:// URLs free of control and shell metacharacters.
+ */
+export function safeBrowserUrl(raw: string): string | null {
+  if (typeof raw !== 'string' || raw === '' || UNSAFE_BROWSER_CHARS.test(raw)) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+  if (parsed.hostname === '' || parsed.username !== '' || parsed.password !== '') return null;
+  const href = parsed.href;
+  if (UNSAFE_BROWSER_CHARS.test(href)) return null;
+  return href;
+}
+
+/** Build the platform command and argv for opening a validated browser URL. */
+export function browserCommand(
+  url: string,
+  platform: NodeJS.Platform = process.platform,
+): [string, string[]] | null {
+  const safe = safeBrowserUrl(url);
+  if (!safe) return null;
+  if (platform === 'win32') {
+    return ['rundll32.exe', ['url.dll,FileProtocolHandler', safe]];
+  }
+  return [platform === 'darwin' ? 'open' : 'xdg-open', [safe]];
+}
+
 /** Open a URL in the player's default browser, best-effort. */
 export function openBrowser(url: string): void {
-  const [cmd, args] =
-    process.platform === 'win32'
-      ? ['cmd', ['/c', 'start', '', url]]
-      : process.platform === 'darwin'
-        ? ['open', [url]]
-        : ['xdg-open', [url]];
+  const spec = browserCommand(url);
+  if (!spec) return;
+  const [cmd, args] = spec;
   try {
-    const child = spawn(cmd as string, args as string[], { stdio: 'ignore', detached: true });
+    const child = spawn(cmd, args, { stdio: 'ignore', detached: true });
     child.on('error', () => {
       /* No desktop, or no opener. The url is already printed. */
     });

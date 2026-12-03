@@ -37,73 +37,101 @@ export interface CheckResult {
 }
 
 /**
+ * Extract tool names from JSON-RPC response lines for `tools/list` (`id === 2`).
+ * Supports both standard MCP `{ result: { tools: [...] } }` and legacy array results.
+ */
+export function parseToolsListLines(lines: readonly string[]): string[] {
+  const found = new Set<string>();
+  for (const raw of lines) {
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    let msg: unknown;
+    try {
+      msg = JSON.parse(trimmed);
+    } catch {
+      continue;
+    }
+    if (!msg || typeof msg !== 'object') continue;
+    const record = msg as Record<string, unknown>;
+    if (record.id !== 2) continue;
+    const res = record.result;
+    const tools = Array.isArray(res)
+      ? res
+      : res && typeof res === 'object' && Array.isArray((res as Record<string, unknown>).tools)
+        ? ((res as Record<string, unknown>).tools as unknown[])
+        : null;
+    if (!tools) continue;
+    for (const t of tools) {
+      if (t && typeof t === 'object' && typeof (t as Record<string, unknown>).name === 'string') {
+        found.add((t as Record<string, unknown>).name as string);
+      }
+    }
+  }
+  return [...found].sort();
+}
+
+/**
  * Run a headless check on the MCP server at `serverPath`, expecting exactly
  * the named tools. Returns a result object suitable for printing and exiting.
  */
 export async function checkMcp(serverPath: string, want: readonly string[]): Promise<CheckResult> {
   const wantSet = new Set(want);
   const lines: string[] = [];
+  let remainder = '';
 
   return new Promise((resolve) => {
+    let settled = false;
+    const finish = (result: CheckResult) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(result);
+    };
+
     const child = spawn(process.execPath, [serverPath], {
       stdio: ['pipe', 'pipe', 'inherit'],
     });
 
     const timer = setTimeout(() => {
       child.kill('SIGTERM');
-      resolve({ ok: false, found: [], missing: [...want], extra: [], error: 'timed out' });
+      finish({ ok: false, found: [], missing: [...want], extra: [], error: 'timed out' });
     }, CHECK_TIMEOUT_MS);
 
     child.stdout!.setEncoding('utf8');
     child.stdout!.on('data', (chunk: string) => {
-      for (const line of chunk.split('\n')) {
+      const text = remainder + chunk;
+      const parts = text.split(/\r?\n/);
+      remainder = parts.pop() ?? '';
+      for (const line of parts) {
         const trimmed = line.trim();
-        if (!trimmed) continue;
-        lines.push(trimmed);
+        if (trimmed) lines.push(trimmed);
       }
     });
 
-    child.on('exit', () => {
-      clearTimeout(timer);
-      const found = new Set<string>();
-      for (const raw of lines) {
-        let msg: unknown;
-        try {
-          msg = JSON.parse(raw);
-        } catch {
-          continue;
-        }
-        if (!msg || typeof msg !== 'object') continue;
-        const tools = (msg as Record<string, unknown>).result;
-        if (!Array.isArray(tools)) continue;
-        for (const t of tools) {
-          if (
-            t &&
-            typeof t === 'object' &&
-            typeof (t as Record<string, unknown>).name === 'string'
-          ) {
-            found.add((t as Record<string, unknown>).name as string);
-          }
-        }
-      }
-      const foundArr = [...found].sort();
+    child.on('close', () => {
+      if (remainder.trim()) lines.push(remainder.trim());
+      remainder = '';
+      const foundArr = parseToolsListLines(lines);
+      const found = new Set(foundArr);
       const missing = [...wantSet].filter((n) => !found.has(n)).sort();
       const extra = foundArr.filter((n) => !wantSet.has(n)).sort();
       if (missing.length === 0 && extra.length === 0) {
-        resolve({ ok: true, found: foundArr, missing: [], extra: [] });
+        finish({ ok: true, found: foundArr, missing: [], extra: [] });
       } else {
         const parts: string[] = [];
         if (missing.length) parts.push(`missing: ${missing.join(', ')}`);
         if (extra.length) parts.push(`extra: ${extra.join(', ')}`);
-        resolve({ ok: false, found: foundArr, missing, extra, error: parts.join('; ') });
+        finish({ ok: false, found: foundArr, missing, extra, error: parts.join('; ') });
       }
     });
 
     child.on('error', (err: Error) => {
-      clearTimeout(timer);
-      resolve({ ok: false, found: [], missing: [...want], extra: [], error: err.message });
+      finish({ ok: false, found: [], missing: [...want], extra: [], error: err.message });
     });
 
+    child.stdin!.on('error', () => {
+      /* Child exited before stdin finished; 'close' resolves the result. */
+    });
     child.stdin!.write(`${INIT}\n${NOTIFIED}\n${LIST}\n`);
     child.stdin!.end();
   });

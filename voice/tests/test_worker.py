@@ -59,6 +59,7 @@ class StubVoice:
         self.voices = ['bf_emma', 'bm_george']
         self.cache = cache
         self.cache_takes = 2
+        self.lock = threading.RLock()
         self.spoken: list[tuple] = []
 
     def write_take(self, text: str, ok: bool = True) -> str:
@@ -339,6 +340,87 @@ class WorkerCase(unittest.TestCase):
         _, health, _ = self.call('/health')
         self.assertEqual(json.loads(health), {'ok': True, 'engine': 'kokoro-onnx'})
 
+    def test_speak_rejects_missing_negative_and_non_integer_content_length(self):
+        port = self.server.server_address[1]
+        for header in ('', 'Content-Length: -5\r\n', 'Content-Length: abc\r\n'):
+            with self.subTest(header=header):
+                with socket.create_connection(('127.0.0.1', port), timeout=5) as sock:
+                    req = (
+                        f'POST /speak HTTP/1.0\r\n'
+                        f'Authorization: Bearer {TOKEN}\r\n'
+                        f'{header}'
+                        f'\r\n'
+                    ).encode('ascii')
+                    sock.sendall(req)
+                    chunks = []
+                    while True:
+                        part = sock.recv(4096)
+                        if not part:
+                            break
+                        chunks.append(part)
+                raw = b''.join(chunks).decode('utf-8')
+                status_line, _, body = raw.partition('\r\n\r\n')
+                self.assertIn('400', status_line)
+                self.assertEqual(json.loads(body)['error'], 'bad content-length')
+
+    def test_speak_rejects_non_string_bool_and_non_finite_fields(self):
+        bad_bodies = [
+            self.speak_body(text=None),
+            self.speak_body(text=123),
+            self.speak_body(text=['hello']),
+            self.speak_body(preset=42),
+            self.speak_body(kind={'a': 1}),
+            self.speak_body(rate=True),
+            self.speak_body(loudness=False),
+            self.speak_body(max_gap_s=True),
+        ]
+        for body in bad_bodies:
+            with self.subTest(body=body):
+                code, out, _ = self.call('/speak', token=TOKEN, body=body)
+                self.assertEqual(code, 400)
+                self.assertEqual(json.loads(out)['error'], 'bad request')
+
+        for raw_num in (b'NaN', b'Infinity', b'-Infinity'):
+            with self.subTest(raw_num=raw_num):
+                raw = (
+                    b'{"text":"The plate is out.","preset":"bm_george","kind":"doorman","rate":'
+                    + raw_num
+                    + b'}'
+                )
+                code, out, _ = self.call('/speak', token=TOKEN, raw=raw)
+                self.assertEqual(code, 400)
+                self.assertEqual(json.loads(out)['error'], 'bad request')
+
+    def test_main_refuses_non_loopback_without_token_and_bad_env_ints(self):
+        old_env = os.environ.copy()
+        try:
+            os.environ.pop('VOICE_TOKEN', None)
+            os.environ.pop('VOICE_PORT', None)
+            os.environ.pop('VOICE_CACHE_TAKES', None)
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                rc = worker.main(['--host', '0.0.0.0', '--model', self.tmp.name])
+            self.assertEqual(rc, 2)
+            self.assertIn('VOICE_TOKEN', err.getvalue())
+
+            os.environ['VOICE_PORT'] = 'not-a-port'
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                rc = worker.main(['--model', self.tmp.name])
+            self.assertEqual(rc, 2)
+            self.assertIn('VOICE_PORT', err.getvalue())
+
+            os.environ['VOICE_PORT'] = '7788'
+            os.environ['VOICE_CACHE_TAKES'] = 'zero'
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                rc = worker.main(['--model', self.tmp.name])
+            self.assertEqual(rc, 2)
+            self.assertIn('VOICE_CACHE_TAKES', err.getvalue())
+        finally:
+            os.environ.clear()
+            os.environ.update(old_env)
+
 
 class CastHintCase(unittest.TestCase):
     def test_the_hint_names_every_boss_the_cabinet_ships(self):
@@ -356,9 +438,6 @@ class CastHintCase(unittest.TestCase):
         with contextlib.redirect_stderr(err):
             self.assertEqual(worker.cast_kinds(Path('nowhere/personas.json')), worker.CAST_FALLBACK)
             worker.cast_kinds(Path('nowhere/personas.json'))
-        # A silent fallback re-opens the hole cast_kinds was written to
-        # close: the operator's only symptom would be takes that quietly
-        # stop passing their receipts.
         said = err.getvalue()
         self.assertEqual(said.count('persona sheets did not load'), 1)
         self.assertNotIn('/', said, 'path-free')
@@ -366,8 +445,6 @@ class CastHintCase(unittest.TestCase):
         worker.SAID.discard('cast')
 
     def test_the_fallback_cast_is_the_one_the_sheets_ship(self):
-        # A fourth spelling of the same list, pinned to the sheets rather
-        # than left to drift the way the Archivist did.
         sheets = json.loads(worker.PERSONAS.read_text(encoding='utf-8'))
         self.assertEqual(tuple(sheets['boss']), worker.CAST_FALLBACK)
 
