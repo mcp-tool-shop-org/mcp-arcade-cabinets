@@ -163,6 +163,11 @@ export function runReplay(
   data: ReplayData,
   patterns: CompactPatterns = DEFAULT_PATTERNS,
 ): { state: SimState; hashMatches: boolean } {
+  if (data === null || typeof data !== 'object' || Array.isArray(data)) {
+    throw new TypeError(
+      'runReplay requires a non-null ReplayData object (for example from decodeReplayPacket)',
+    );
+  }
   if (!Array.isArray(data.frames) || data.frames.length > MAX_REPLAY_TICKS) {
     throw new RangeError(`invalid replay frame count (max ${MAX_REPLAY_TICKS})`);
   }

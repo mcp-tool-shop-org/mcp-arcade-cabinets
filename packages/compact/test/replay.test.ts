@@ -84,12 +84,26 @@ describe('Uint8 RLE replay & CLI play-through screen gate', () => {
     expect(play(null as never).ok).toBe(false);
     expect(play({ bot: 123 as never }).ok).toBe(false);
     expect(play({ bot: 'unknown' }).ok).toBe(false);
+    const wsBot = play({ bot: '  ' });
+    expect(wsBot.ok).toBe(false);
+    expect(wsBot.why).toContain('"  "');
+    const badTier = play({ tier: 9 as Tier });
+    expect(badTier.ok).toBe(false);
+    expect(badTier.why).toContain('0=calm');
+    expect(badTier.why).toContain('3=master');
+    expect(play({ tier: 1.5 as Tier }).ok).toBe(false);
     expect(play({ seed: Number.NaN }).ok).toBe(false);
     expect(play({ seed: Number.POSITIVE_INFINITY }).ok).toBe(false);
     expect(play({ seed: 1.5 }).ok).toBe(false);
-    expect(play({ code: 'bad-code' }).ok).toBe(false);
-    expect(play({ tier: 9 as Tier }).ok).toBe(false);
-    expect(play({ tier: 1.5 as Tier }).ok).toBe(false);
+    const badCount = play({ code: 'phosphor-vector' });
+    expect(badCount.ok).toBe(false);
+    expect(badCount.why).toContain('expected 3 words');
+    const badWord = play({ code: 'notaword-vector-latch' });
+    expect(badWord.ok).toBe(false);
+    expect(badWord.why).toContain('"notaword"');
+    expect(() => createSim({ code: 'notaword-vector-latch' })).toThrow(
+      /^invalid compact replay code:.*"notaword"/,
+    );
   });
 
   it('rejects non-hex hashes, trailing garbage, invalid overrides/codes, oversized packets, and CPU DoS tick/frame counts', () => {
@@ -125,7 +139,9 @@ describe('Uint8 RLE replay & CLI play-through screen gate', () => {
     expect(decodeReplayPacket(`${code}:-:-:${overCap}:0|${overCap}.0`)).toBeNull();
     expect(decodeReplayPacket(`${code}:-:-:0:0|1.0`)).toBeNull();
 
-    // runReplay rejects excessive frame arrays and non-positive deltaTicks
+    // runReplay throws an explicit TypeError on null/non-object ReplayData and RangeError on bad frames
+    expect(() => runReplay(null as never)).toThrow(TypeError);
+    expect(() => runReplay(null as never)).toThrow(/ReplayData/);
     expect(() =>
       runReplay({
         code,
@@ -183,5 +199,34 @@ describe('Uint8 RLE replay & CLI play-through screen gate', () => {
     state.grid[FLOOR_ROW * COLS + 4] = packCell(CellKind.HAZARD);
     lines = renderDiegeticScreen(state);
     expect(lines[floorLineIdx]![1 + 4]).toBe('!');
+  });
+
+  it('surfaces active quarantine, primed, surge, and drift cues plus 11-glyph legend with zero digits or SCREEN_FORBIDDEN tokens', () => {
+    const idleState = createSim({ seed: 29, tier: 0 });
+    const idleLines = renderDiegeticScreen(idleState);
+    expect(idleLines.some((l) => l === 'state: nominal')).toBe(true);
+    const legendText = idleLines.slice(19).join('\n');
+    for (const glyph of ['.', '#', '%', '*', '!', '+', '@', '~', 'O', 'o', '_']) {
+      expect(legendText, `legend missing glyph ${glyph}`).toContain(glyph);
+    }
+    for (const line of idleLines) {
+      expect(SCREEN_FORBIDDEN.test(line), `idle screen leaked: ${line}`).toBe(false);
+    }
+
+    // Activate all four cues simultaneously
+    const activeState = createSim({ seed: 31, tier: 0 });
+    activeState.anchors[0].quarantineLocks = 2;
+    activeState.primed.chamberCount = 1;
+    activeState.surgePending = true;
+    activeState.grid[18 * COLS + 0] = packCell(CellKind.SLAG);
+    const activeLines = renderDiegeticScreen(activeState);
+    const statusLine = activeLines.find((l) => l.startsWith('state:'))!;
+    expect(statusLine).toContain('quarantine');
+    expect(statusLine).toContain('primed');
+    expect(statusLine).toContain('surge');
+    expect(statusLine).toContain('drift');
+    for (const line of activeLines) {
+      expect(SCREEN_FORBIDDEN.test(line), `active screen leaked: ${line}`).toBe(false);
+    }
   });
 });

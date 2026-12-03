@@ -7,7 +7,12 @@
 //   5. Lock Check (30f->20f->16f+, 14 move-resets Signal / 7 move-resets Slabs)
 
 import { DEFAULT_PATTERNS, tierMetaOf, type CompactPatterns } from '../patterns';
-import { encodeCompactCode, normalizeCompactSeed, parseCompactCode } from './code';
+import {
+  diagnoseCompactCode,
+  encodeCompactCode,
+  normalizeCompactSeed,
+  parseCompactCode,
+} from './code';
 import {
   applyAnchorDamage,
   checkCompactUnquarantinedHazards,
@@ -271,7 +276,10 @@ export function createSim(opts: CreateSimOptions = {}): SimState {
   }
   const parsed = opts.code !== undefined ? parseCompactCode(opts.code, patterns.words) : null;
   if (opts.code !== undefined && parsed === null) {
-    throw new Error('invalid compact replay code');
+    const reason = diagnoseCompactCode(opts.code, patterns.words);
+    throw new Error(
+      reason ? `invalid compact replay code: ${reason}` : 'invalid compact replay code',
+    );
   }
 
   const tier: Tier = parsed ? parsed.tier : (opts.tier ?? 0);

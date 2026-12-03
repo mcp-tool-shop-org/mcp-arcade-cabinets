@@ -27,7 +27,34 @@ async function ensureBundle() {
   });
 }
 
-const USAGE = 'usage: node sweep-band.mjs [--seeds 2000] [--tier 0] [--help|-h]';
+const USAGE = 'usage: node sweep-band.mjs [--seeds <n>] [--tier <0..3>] [--help|-h]';
+const HELP_TEXT = `${USAGE}
+
+Verify all 4 COMPACT! archetypes (naive, greedy, tactical, oracle) across seeded runs.
+
+Options:
+  --seeds <n>, --seeds=<n>   Number of deterministic seeds to run (default: 2000)
+  --tier <t>,  --tier=<t>    Difficulty tier: 0=calm (default), 1=steady, 2=hot, 3=master
+  -h, --help                 Show this help message and exit
+
+Exit codes:
+  0  All 4 bot quantitative bands passed
+  1  Band check failed or worker errored
+  2  Invalid CLI usage or flag value
+  3  Missing built bundle (packages/compact/dist/play.js)`;
+
+function readFlagValue(argv, i, flagName, missingHint) {
+  const a = argv[i];
+  const eqPrefix = `${flagName}=`;
+  if (a.startsWith(eqPrefix)) {
+    return { raw: a.slice(eqPrefix.length), nextIndex: i };
+  }
+  if (i + 1 >= argv.length) {
+    console.error(`${flagName} requires ${missingHint}`);
+    process.exit(2);
+  }
+  return { raw: argv[i + 1], nextIndex: i + 1 };
+}
 
 function parseSeedsFlag(argv) {
   let seeds = 2000;
@@ -35,34 +62,35 @@ function parseSeedsFlag(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--help' || a === '-h') {
-      console.log(USAGE);
+      console.log(HELP_TEXT);
       process.exit(0);
-    } else if (a === '--seeds') {
-      if (i + 1 >= argv.length) {
-        console.error('--seeds requires a positive integer');
-        process.exit(2);
-      }
-      const raw = argv[++i];
+    } else if (a === '--seeds' || a.startsWith('--seeds=')) {
+      const { raw, nextIndex } = readFlagValue(argv, i, '--seeds', 'a positive integer');
+      i = nextIndex;
       const n = /^\d+$/.test(raw) ? Number(raw) : NaN;
       if (!Number.isInteger(n) || n < 1) {
-        console.error(`--seeds wants a positive integer (got ${raw})`);
+        console.error(`--seeds wants a positive integer (got ${JSON.stringify(raw)})`);
         process.exit(2);
       }
       seeds = n;
-    } else if (a === '--tier') {
-      if (i + 1 >= argv.length) {
-        console.error('--tier requires 0..3');
-        process.exit(2);
-      }
-      const raw = argv[++i];
+    } else if (a === '--tier' || a.startsWith('--tier=')) {
+      const { raw, nextIndex } = readFlagValue(
+        argv,
+        i,
+        '--tier',
+        '0..3 (0=calm, 1=steady, 2=hot, 3=master)',
+      );
+      i = nextIndex;
       const t = /^\d+$/.test(raw) ? Number(raw) : NaN;
       if (!Number.isInteger(t) || t < 0 || t > 3) {
-        console.error(`--tier wants 0..3 (got ${raw})`);
+        console.error(
+          `--tier wants 0..3 (0=calm, 1=steady, 2=hot, 3=master; got ${JSON.stringify(raw)})`,
+        );
         process.exit(2);
       }
       tier = t;
     } else {
-      console.error(`unknown argument ${a}; ${USAGE}`);
+      console.error(`unknown argument ${JSON.stringify(a)}; ${USAGE}`);
       process.exit(2);
     }
   }
@@ -270,6 +298,11 @@ if (!isMainThread) {
   if (failures.length > 0) {
     console.error('BAND FAILED:');
     for (const f of failures) console.error(`  - ${f}`);
+    if (tier !== 0) {
+      console.error(
+        `note: ran at tier ${tier}; quantitative fairness bands are calibrated for Tier 0 (calm) baselines.`,
+      );
+    }
     process.exit(1);
   }
   console.log(

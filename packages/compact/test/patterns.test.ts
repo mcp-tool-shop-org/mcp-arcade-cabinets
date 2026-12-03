@@ -83,19 +83,19 @@ describe('loadPatterns halting validation', () => {
       loadPatterns({
         cabinet: { ...DEFAULT_PATTERNS.cabinet, tagline: 'score 100' },
       }),
-    ).toThrow('patterns/cabinet.json: tagline');
+    ).toThrow('patterns/cabinet.json: tagline (voice-forbidden)');
 
     expect(() =>
       loadPatterns({
         physics: { ...DEFAULT_PATTERNS.physics, anchorCols: [4, 1, 8] },
       }),
-    ).toThrow('patterns/physics.json: anchorCols');
+    ).toThrow('patterns/physics.json: anchorCols (columns must be strictly ascending)');
 
     const badEpoch = structuredClone(DEFAULT_PATTERNS.epochs);
     badEpoch.epochs[0]!.quotas.signal = 11;
     badEpoch.epochs[0]!.quotas.noise2x2 = 2;
     expect(() => loadPatterns({ epochs: badEpoch })).toThrow(
-      'patterns/epochs.json: epochs.0.quotas',
+      'patterns/epochs.json: epochs.0.quotas (quotas must sum to 12 (got 13))',
     );
 
     const badPieces = structuredClone(DEFAULT_PATTERNS.pieces) as unknown as Record<

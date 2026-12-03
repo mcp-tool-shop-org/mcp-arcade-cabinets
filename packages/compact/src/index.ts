@@ -77,6 +77,7 @@ export { nextInt, nextUint32, shuffleInPlace, xmur3HashString, xmur3Mix } from '
 export {
   COMPACT_SEED_MASK,
   compactCodeChecksum,
+  diagnoseCompactCode,
   encodeCompactCode,
   normalizeCompactSeed,
   parseCompactCode,
