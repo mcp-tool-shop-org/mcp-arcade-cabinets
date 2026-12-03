@@ -1,30 +1,16 @@
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { build } from 'esbuild';
 import { beforeAll, describe, expect, it } from 'vitest';
 
-import {
-  createBot,
-  createSim,
-  encodeCompactCode,
-  runBotEpisode,
-  stepSim,
-  type BotName,
-  type BotRunSummary,
-  type SimState,
-  type Tier,
-} from '../src/index';
+import { createBot, createSim, encodeCompactCode, runBotEpisode, stepSim } from '../src/index';
 import { SCREEN_FORBIDDEN, play } from '../src/play';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
-interface BundledPlayMod {
-  createSim: (opts: { seed?: number; tier?: Tier }) => SimState;
-  runBotEpisode: (bot: BotName, seed: number, state: SimState) => BotRunSummary;
-}
-
-let fastMod: BundledPlayMod;
+let bundledSource = '';
 
 beforeAll(async () => {
   const res = await build({
@@ -35,14 +21,26 @@ beforeAll(async () => {
     write: false,
     logLevel: 'silent',
   });
-  const b64 = Buffer.from(res.outputFiles[0]!.text, 'utf8').toString('base64');
-  fastMod = (await import(`data:text/javascript;base64,${b64}`)) as BundledPlayMod;
+  bundledSource = res.outputFiles[0]!.text;
 });
 
 function median(nums: number[]): number {
   const s = [...nums].sort((a, b) => a - b);
   const mid = s.length >> 1;
   return s.length % 2 === 1 ? s[mid]! : (s[mid - 1]! + s[mid]!) / 2;
+}
+
+interface ChildBandPayload {
+  naivePieces: number[];
+  greedyPieces: number[];
+  tacticalPieces: number[];
+  naiveEpoch5: number;
+  greedyDrift: number;
+  tacticalDrift: number;
+  totalTacPieces: number;
+  totalTacCompactions: number;
+  oracleOverrun: boolean;
+  oraclePieces: number;
 }
 
 describe('COMPACT! fast deterministic bot band & CLI transcript gate', () => {
@@ -52,53 +50,78 @@ describe('COMPACT! fast deterministic bot band & CLI transcript gate', () => {
     expect(idleRun.piecesLocked).toBeLessThan(30);
 
     const SEEDS = 10;
-    const naivePieces: number[] = [];
-    const greedyPieces: number[] = [];
-    const tacticalPieces: number[] = [];
-    let naiveEpoch5 = 0;
-    let greedyDrift = 0;
-    let tacticalDrift = 0;
-    let totalTacPieces = 0;
-    let totalTacCompactions = 0;
+    const b64 = Buffer.from(bundledSource, 'utf8').toString('base64');
+    const runnerScript = `
+      const mod = await import('data:text/javascript;base64,${b64}');
+      const SEEDS = ${SEEDS};
+      const naivePieces = [];
+      const greedyPieces = [];
+      const tacticalPieces = [];
+      let naiveEpoch5 = 0;
+      let greedyDrift = 0;
+      let tacticalDrift = 0;
+      let totalTacPieces = 0;
+      let totalTacCompactions = 0;
+      for (let seed = 1; seed <= SEEDS; seed++) {
+        const n = mod.runBotEpisode('naive', seed, mod.createSim({ seed, tier: 0 }));
+        naivePieces.push(n.piecesLocked);
+        if (n.epochReached >= 5) naiveEpoch5 += 1;
+        const g = mod.runBotEpisode('greedy', seed, mod.createSim({ seed, tier: 0 }));
+        greedyPieces.push(g.piecesLocked);
+        if (g.topOutCause === 'drift') greedyDrift += 1;
+        const t = mod.runBotEpisode('tactical', seed, mod.createSim({ seed, tier: 0 }));
+        tacticalPieces.push(t.piecesLocked);
+        totalTacPieces += t.piecesLocked;
+        totalTacCompactions += t.compactions;
+        if (t.topOutCause === 'drift') tacticalDrift += 1;
+      }
+      const o = mod.runBotEpisode('oracle', 1, mod.createSim({ seed: 1, tier: 0 }));
+      process.stdout.write(JSON.stringify({
+        naivePieces,
+        greedyPieces,
+        tacticalPieces,
+        naiveEpoch5,
+        greedyDrift,
+        tacticalDrift,
+        totalTacPieces,
+        totalTacCompactions,
+        oracleOverrun: o.overrun,
+        oraclePieces: o.piecesLocked,
+      }));
+    `;
 
-    for (let seed = 1; seed <= SEEDS; seed++) {
-      const n = fastMod.runBotEpisode('naive', seed, fastMod.createSim({ seed, tier: 0 }));
-      naivePieces.push(n.piecesLocked);
-      if (n.epochReached >= 5) naiveEpoch5 += 1;
+    // Clear NODE_V8_COVERAGE for the heavy multi-seed JIT sweep so V8 precise
+    // block-coverage instrumentation in CI doesn't apply a 25x slowdown; source
+    // coverage of bots.ts and play.ts is exercised in-process by the test below.
+    const rawOut = execFileSync(process.execPath, ['--input-type=module', '-'], {
+      input: runnerScript,
+      encoding: 'utf8',
+      env: { ...process.env, NODE_V8_COVERAGE: '' },
+      maxBuffer: 16 * 1024 * 1024,
+    });
+    const data = JSON.parse(rawOut) as ChildBandPayload;
 
-      const g = fastMod.runBotEpisode('greedy', seed, fastMod.createSim({ seed, tier: 0 }));
-      greedyPieces.push(g.piecesLocked);
-      if (g.topOutCause === 'drift') greedyDrift += 1;
-
-      const t = fastMod.runBotEpisode('tactical', seed, fastMod.createSim({ seed, tier: 0 }));
-      tacticalPieces.push(t.piecesLocked);
-      totalTacPieces += t.piecesLocked;
-      totalTacCompactions += t.compactions;
-      if (t.topOutCause === 'drift') tacticalDrift += 1;
-    }
-
-    const medNaive = median(naivePieces);
-    const medGreedy = median(greedyPieces);
-    const medTactical = median(tacticalPieces);
-    const pPerCompact = totalTacPieces / Math.max(1, totalTacCompactions);
+    const medNaive = median(data.naivePieces);
+    const medGreedy = median(data.greedyPieces);
+    const medTactical = median(data.tacticalPieces);
+    const pPerCompact = data.totalTacPieces / Math.max(1, data.totalTacCompactions);
 
     expect(medNaive).toBeGreaterThanOrEqual(90);
     expect(medNaive).toBeLessThanOrEqual(140);
-    expect(naiveEpoch5).toBe(0);
+    expect(data.naiveEpoch5).toBe(0);
 
     expect(1 - medGreedy / medTactical).toBeGreaterThanOrEqual(0.35);
-    expect(greedyDrift / SEEDS).toBeGreaterThan(0.25);
+    expect(data.greedyDrift / SEEDS).toBeGreaterThan(0.25);
 
     expect(medTactical).toBeGreaterThanOrEqual(380);
     expect(medTactical).toBeLessThanOrEqual(550);
     expect(medTactical / medNaive).toBeGreaterThanOrEqual(3.5);
     expect(pPerCompact).toBeGreaterThanOrEqual(14);
     expect(pPerCompact).toBeLessThanOrEqual(20);
-    expect(tacticalDrift / SEEDS).toBeLessThanOrEqual(0.1);
+    expect(data.tacticalDrift / SEEDS).toBeLessThanOrEqual(0.1);
 
-    const o = fastMod.runBotEpisode('oracle', 1, fastMod.createSim({ seed: 1, tier: 0 }));
-    expect(o.overrun).toBe(false);
-    expect(o.piecesLocked).toBeGreaterThanOrEqual(250);
+    expect(data.oracleOverrun).toBe(false);
+    expect(data.oraclePieces).toBeGreaterThanOrEqual(250);
   }, 60_000);
 
   it('drives unbundled source bots and produces zero-SCREEN_FORBIDDEN CLI transcripts', () => {
