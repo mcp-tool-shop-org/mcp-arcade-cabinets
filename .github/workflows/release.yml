@@ -184,6 +184,8 @@ jobs:
               exit 1
             fi
             echo "- $dir --version: $got"
+            node "$dir/dist/cli.js" --check
+            echo "- $dir --check: ok"
           done
 
       - name: Both seats list their own tools
@@ -419,7 +421,7 @@ jobs:
             echo "- version gate: $VERSION_OUTCOME"
             echo "- verify: $VERIFY_OUTCOME"
             echo "- build: $BUILD_OUTCOME"
-            echo "- bin smoke (both --version): $SMOKE_OUTCOME"
+            echo "- bin smoke (both --version and --check): $SMOKE_OUTCOME"
             echo "- both --mcp tools/list (six and four): $MCP_OUTCOME"
             echo "- tarball contract (both): $TARBALL_OUTCOME"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -455,7 +457,7 @@ jobs:
             [ "$INSTALL_OUTCOME" = "failure" ] && echo "- next: pnpm install --frozen-lockfile --ignore-scripts"
             [ "$VERIFY_OUTCOME" = "failure" ] && echo "- next: pnpm verify"
             [ "$BUILD_OUTCOME" = "failure" ] && echo "- next: pnpm build:launcher"
-            [ "$SMOKE_OUTCOME" = "failure" ] && echo "- next: node packages/launcher/dist/cli.js --version && node packages/launcher-vibe-typer/dist/cli.js --version"
+            [ "$SMOKE_OUTCOME" = "failure" ] && echo "- next: node packages/launcher/dist/cli.js --version && node packages/launcher/dist/cli.js --check && node packages/launcher-vibe-typer/dist/cli.js --version && node packages/launcher-vibe-typer/dist/cli.js --check"
             [ "$MCP_OUTCOME" = "failure" ] && echo "- next: node packages/launcher/dist/cli.js --mcp, and the same in packages/launcher-vibe-typer"
             [ "$TARBALL_OUTCOME" = "failure" ] && echo "- next: cd packages/launcher && npm pack --dry-run, and the same in packages/launcher-vibe-typer"
             [ "$DRY_OUTCOME" = "failure" ] && echo "- next: for d in packages/launcher packages/launcher-vibe-typer; do (cd \"\$d\" && npm publish --provenance --access public --dry-run); done"

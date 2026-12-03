@@ -177,6 +177,12 @@ jobs:
       - name: Build
         id: build
         run: pnpm build
+      - name: Build launchers
+        id: build_launcher
+        run: pnpm build:launcher
+      - name: Launcher smoke (--check)
+        id: launcher_check
+        run: node packages/launcher/dist/cli.js --check && node packages/launcher-vibe-typer/dist/cli.js --check
       - name: Play-through
         id: play_through
         run: pnpm test:play ghost --fixture naive-ndjson && pnpm test:play vibe-typer --tier 0 --bot typist:40 && pnpm test:play compact --tier 0 --bot tactical
@@ -203,6 +209,8 @@ jobs:
           TYPECHECK_OUTCOME: ${{ steps.typecheck.outcome }}
           TEST_OUTCOME: ${{ steps.test.outcome }}
           BUILD_OUTCOME: ${{ steps.build.outcome }}
+          BUILD_LAUNCHER_OUTCOME: ${{ steps.build_launcher.outcome }}
+          LAUNCHER_CHECK_OUTCOME: ${{ steps.launcher_check.outcome }}
         run: |
           {
             echo "## CI / Verify"
@@ -217,6 +225,8 @@ jobs:
             echo "- typecheck: $TYPECHECK_OUTCOME"
             echo "- test: $TEST_OUTCOME"
             echo "- build: $BUILD_OUTCOME"
+            echo "- build:launcher: $BUILD_LAUNCHER_OUTCOME"
+            echo "- launcher --check (ghost and vibe): $LAUNCHER_CHECK_OUTCOME"
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Next local command
         if: failure()
@@ -229,6 +239,8 @@ jobs:
           TYPECHECK_OUTCOME: ${{ steps.typecheck.outcome }}
           TEST_OUTCOME: ${{ steps.test.outcome }}
           BUILD_OUTCOME: ${{ steps.build.outcome }}
+          BUILD_LAUNCHER_OUTCOME: ${{ steps.build_launcher.outcome }}
+          LAUNCHER_CHECK_OUTCOME: ${{ steps.launcher_check.outcome }}
           PLAY_OUTCOME: ${{ steps.play_through.outcome }}
           VOICE_OUTCOME: ${{ steps.voice.outcome }}
         run: |
@@ -243,6 +255,8 @@ jobs:
             [ "$TYPECHECK_OUTCOME" = "failure" ] && echo "- next: pnpm typecheck"
             [ "$TEST_OUTCOME" = "failure" ] && echo "- next: pnpm test"
             [ "$BUILD_OUTCOME" = "failure" ] && echo "- next: pnpm build"
+            [ "$BUILD_LAUNCHER_OUTCOME" = "failure" ] && echo "- next: pnpm build:launcher"
+            [ "$LAUNCHER_CHECK_OUTCOME" = "failure" ] && echo "- next: node packages/launcher/dist/cli.js --check && node packages/launcher-vibe-typer/dist/cli.js --check"
             [ "$PLAY_OUTCOME" = "failure" ] && echo "- next: pnpm test:play ghost --fixture naive-ndjson && pnpm test:play vibe-typer --tier 0 --bot typist:40 && pnpm test:play compact --tier 0 --bot tactical"
             [ "$VOICE_OUTCOME" = "failure" ] && echo "- next: activate voice .venv (or stub numpy/soundfile on PYTHONPATH) and run python3 -m unittest discover -s voice/tests -t voice/tests"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -588,12 +602,24 @@ jobs:
           smoke_stdio() {
             local label="$1"
             local want="$2"
-            shift 2
+            local calls="$3"
+            shift 3
             local docker_cmd="docker run --rm -i --network=none${*:+ $*} mcp-arcade-cabinets:ci"
+            local payload
+            local call_id=3
+            local tool_name
+            local IFS_BAK="$IFS"
+            payload=$(printf '%s\n%s\n%s' "$init" "$notified" "$list")
+            IFS=','
+            for tool_name in $calls; do
+              payload=$(printf '%s\n{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"%s","arguments":{}}}' "$payload" "$call_id" "$tool_name")
+              call_id=$((call_id + 1))
+            done
+            IFS="$IFS_BAK"
             local repro="printf '%s\\n' '$init' '$notified' '$list' | $docker_cmd"
             local status
             set +e
-            printf '%s\n' "$init" "$notified" "$list" | timeout 20 docker run --rm -i --network=none --cpus 1 --memory 2g "$@" mcp-arcade-cabinets:ci > /tmp/cabinet-stdio.out 2>/tmp/cabinet-stdio.err
+            printf '%s\n' "$payload" | timeout 20 docker run --rm -i --network=none --cpus 1 --memory 2g "$@" mcp-arcade-cabinets:ci > /tmp/cabinet-stdio.out 2>/tmp/cabinet-stdio.err
             status=$?
             set -e
             if [ -s /tmp/cabinet-stdio.err ]; then
@@ -601,14 +627,16 @@ jobs:
             fi
             cat /tmp/cabinet-stdio.out
             if [ "$status" -ne 0 ]; then
-              echo "docker run ($label) exit $status (stdio tools/list under --network none)"
+              echo "docker run ($label) exit $status (stdio tools/list + tools/call under --network none)"
               echo "next: $repro"
               exit 1
             fi
-            if ! WANT="$want" LABEL="$label" python3 -c '
+            if ! WANT="$want" CALLS="$calls" LABEL="$label" python3 -c '
           import json, os, sys
           need = set(os.environ["WANT"].split(","))
+          calls = [c for c in os.environ["CALLS"].split(",") if c]
           found = set()
+          by_id = {}
           raw = sys.stdin.read()
           for line in raw.splitlines():
               line = line.strip()
@@ -618,6 +646,8 @@ jobs:
                   msg = json.loads(line)
               except json.JSONDecodeError:
                   continue
+              if isinstance(msg, dict) and "id" in msg:
+                  by_id[msg["id"]] = msg
               tools = (msg.get("result") or {}).get("tools")
               if not isinstance(tools, list):
                   continue
@@ -633,14 +663,32 @@ jobs:
               print(os.environ["LABEL"], "tools/list extra:", ",".join(extra))
               sys.exit(1)
           print(os.environ["LABEL"], "tools/list:", ",".join(sorted(found)))
+          for idx, name in enumerate(calls, start=3):
+              msg = by_id.get(idx)
+              if not msg:
+                  print(os.environ["LABEL"], f"tools/call {name} (id={idx}) received no response")
+                  sys.exit(1)
+              if "error" in msg:
+                  print(os.environ["LABEL"], f"tools/call {name} returned JSON-RPC error:", msg["error"])
+                  sys.exit(1)
+              res = msg.get("result") or {}
+              if res.get("isError") is True:
+                  print(os.environ["LABEL"], f"tools/call {name} returned isError=true:", res)
+                  sys.exit(1)
+              content = res.get("content")
+              texts = [c.get("text", "").strip() for c in content if isinstance(c, dict) and c.get("type") == "text"] if isinstance(content, list) else []
+              if not any(texts):
+                  print(os.environ["LABEL"], f"tools/call {name} returned empty content:", res)
+                  sys.exit(1)
+              print(os.environ["LABEL"], f"tools/call {name}: ok ({len(texts[0])} chars)")
           ' < /tmp/cabinet-stdio.out; then
-              echo "docker run ($label) tools/list check failed"
+              echo "docker run ($label) tools/list or tools/call check failed"
               echo "next: $repro"
               exit 1
             fi
           }
-          smoke_stdio ghost fire,say,speak,sfx,view,tapes
-          smoke_stdio vibe view,product,ask,react -e CABINET=vibe
+          smoke_stdio ghost fire,say,speak,sfx,view,tapes view,tapes
+          smoke_stdio vibe view,product,ask,react view -e CABINET=vibe
       - name: Job summary
         if: always()
         env:
