@@ -251,7 +251,7 @@ function clamp01(n: number): number {
 
 /** Monospace ~0.6em; wrap then mark a cut with an ellipsis. Words only. */
 export function fitLines(text: string, fontPx: number, maxLines = 2): string[] {
-  const px = Number.isFinite(fontPx) ? Math.max(1, fontPx) : 1;
+  const px = Number.isFinite(fontPx) && fontPx > 0 ? fontPx : 12;
   const col = Math.max(1, Math.floor(TEXT_MAX / (px * 0.6)));
   if (text.length <= col) return [text];
   const lines: string[] = [];
