@@ -3402,7 +3402,7 @@
           "path": "packages/compact/src/sim/types.ts"
         },
         {
-          "hash": "d3104529a4788b8e1db3ecf7598b148d704c965c848d635fb7d24a7965d2b443",
+          "hash": "5cfd7f107da9fdc4f620e34e672281504e4a894a4a24c404d3f8faffa08c8368",
           "importsFiles": [
             "packages/compact/src/index.ts",
             "packages/compact/src/play.ts"
@@ -3486,14 +3486,9 @@
           "path": "packages/compact/scripts/sweep-band.mjs",
           "specifier": null,
           "why": "dynamic"
-        },
-        {
-          "path": "packages/compact/test/band.test.ts",
-          "specifier": null,
-          "why": "dynamic"
         }
       ],
-      "unresolvedSites": 2
+      "unresolvedSites": 1
     },
     {
       "dynamicReads": 0,
@@ -7357,11 +7352,11 @@
           "path": "package.json"
         },
         {
-          "hash": "e6281883dd53837bf3682c8e273177cab9be1fc4a08cdaafdccc0e02e390071f",
+          "hash": "ce392f95b0516a3192ab747e52b18f819dc8e6cee7f021196de9cc6455cf7ef3",
           "path": "pnpm-lock.yaml"
         },
         {
-          "hash": "6695d7ab368b3af43ecb2f0f87dc500176fd7dd92f6291c5077237b02fb43361",
+          "hash": "81cdd1477b0031e3b527905bd7979761c937ec4f429ec771f6e7897103f629d0",
           "path": "pnpm-workspace.yaml"
         },
         {
@@ -12902,7 +12897,7 @@
   ],
   "engine": "1.26.0",
   "generatedFrom": {
-    "commit": "e69de952b68e456d5f416fb09bc03ae5992d9f69",
+    "commit": "c4c29fee7d5103a826de1e39d645420346da9216",
     "tracked": 792
   },
   "landings": [

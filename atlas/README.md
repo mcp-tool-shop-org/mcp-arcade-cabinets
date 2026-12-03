@@ -1,23 +1,14 @@
 # mcp-arcade-cabinets: how it works
 
-Mapped at 2026-12-03 from commit e69de95 by Atlas 1.26.0.
+Mapped at 2026-12-03 from commit c4c29fe by Atlas 1.26.0.
 
 ## What this is
 
 16 parts, mostly TypeScript (182 files), JavaScript (24), Python (6), CSS (2), Astro (1) and HTML (1). Work enters through 6 doors; CI and Site each reach 11 parts, and CI is followed because it comes first by name. It publishes @mcptoolshop/ghost-on-the-menu (packages/launcher) and @mcptoolshop/vibe-typer (packages/launcher-vibe-typer) to npm. It deploys a site to GitHub Pages. People run ghost-on-the-menu and vibe-typer.
 
-## What changed since 2026-11-12 (db080ce)
+## What changed since 2026-12-03 (e69de95)
 
-- cabinets now imports compact.
-- CI now also runs packages/compact/test/.
-- CI now also checks packages/compact/package.json and packages/compact/src/play.ts.
-- Site now also runs packages/compact/test/.
-- And 3 more changes to doors.
-- packages/compact/ is now read by packages/compact/scripts/sweep-band.mjs.
-- packages/compact/src/play.ts is now read by packages/compact/scripts/sweep-band.mjs and packages/compact/test/band.test.ts.
-- packages/ghost-on-the-menu/src/patterns.ts is now read by packages/compact/test/patterns.test.ts.
-- compact is a new part, drawn from `packages/compact/**`.
-- 35 files added and 18 changed content, across 7 parts.
+Nothing structural changed since 2026-12-03; 3 files changed content.
 
 ## What comes in
 
@@ -123,7 +114,7 @@ Read those in order to follow one pull request end to end.
 
 ## What this map cannot see
 
-- 13 imports could not be resolved: `packages/compact/scripts/sweep-band.mjs` imports a path built at run time; `packages/compact/test/band.test.ts` imports a path built at run time; `packages/launcher/src/serve.ts` imports a path built at run time, twice; and 9 more.
+- 12 imports could not be resolved: `packages/compact/scripts/sweep-band.mjs` imports a path built at run time; `packages/launcher/src/serve.ts` imports a path built at run time, twice; `packages/vibe-typer/scripts/author.mjs` imports a path built at run time; and 8 more.
 - 6 writes and 10 reads use paths built at run time and are not named here.
 - 7 writes and 99 reads go to a path their caller passes, not to this repository.
 - 5 writes and 9 reads go to the directory the command is run in (.venv/, catalog/, film/ and 1 more place), not to this repository.
