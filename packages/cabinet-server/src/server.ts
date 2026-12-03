@@ -39,7 +39,13 @@ import {
 } from './env';
 import { hostForRound, tapeCards, type Live } from './host';
 import { createStepFaults, guardStep, isStuck } from './step-guard';
-import { BAD_PAYLOAD, speakLine, voiceHealth, type SpeakAnswer } from './voice';
+import {
+  BAD_PAYLOAD,
+  probeVoiceHealth,
+  speakLine,
+  type SpeakAnswer,
+  type VoiceHealthProbe,
+} from './voice';
 
 /** Seconds between liveness probes of the voice worker, off the beat. */
 export const VOICE_PROBE_S = 15;
@@ -235,6 +241,12 @@ export interface HeadlessOpts {
  * surface with no screen had none. Path-free, said once, like every other
  * miss here.
  */
+export const VOICE_PROBE_NOTES: Record<VoiceHealthProbe['status'], string> = {
+  ready: 'the voice worker is ready\n',
+  refused: "the voice worker refused this cabinet's token; the cabinet plays silent\n",
+  'no-worker': 'the voice worker did not answer; the cabinet plays silent\n',
+};
+
 export const VOICE_NOTES = {
   auth: "the voice worker refused this cabinet's token; the cabinet plays silent\n",
   payload: 'the voice worker refused the job; nothing was spoken\n',
@@ -345,6 +357,12 @@ export function headlessRound(opts: HeadlessOpts = {}) {
   let probing = false;
   /** A configured worker that answered and turned this cabinet away. */
   let refusedAuth = false;
+  let lastProbeState: VoiceHealthProbe['status'] | null = null;
+  const announceProbe = (next: VoiceHealthProbe['status']) => {
+    if (next === lastProbeState) return;
+    lastProbeState = next;
+    warn(VOICE_PROBE_NOTES[next]);
+  };
   const voiceOpts = voiceUrl
     ? { url: voiceUrl, ...(voiceToken ? { token: voiceToken } : {}) }
     : null;
@@ -362,16 +380,26 @@ export function headlessRound(opts: HeadlessOpts = {}) {
     if (probing) return;
     probing = true;
     const gen = ++probeGen;
-    void voiceHealth(voiceOpts)
-      .then((h) => {
+    void probeVoiceHealth(voiceOpts)
+      .then((res) => {
         if (gen !== probeGen) return;
-        if (h === null) {
+        if (res.status === 'refused') {
+          if (!refusedAuth || workerUp) takeGen += 1;
           workerUp = false;
+          refusedAuth = true;
+          announceProbe('refused');
+          return;
+        }
+        if (res.status === 'no-worker') {
+          workerUp = false;
+          refusedAuth = false;
+          announceProbe('no-worker');
           return;
         }
         if (refusedAuth || !workerUp) takeGen += 1;
         refusedAuth = false;
         markLive();
+        announceProbe('ready');
       })
       .finally(() => {
         probing = false;
@@ -427,6 +455,7 @@ export function headlessRound(opts: HeadlessOpts = {}) {
                   voiced.refused += 1;
                   if (live) {
                     refusedAuth = true;
+                    lastProbeState = 'refused';
                     dropWorker();
                   }
                 } else {

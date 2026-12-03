@@ -11,6 +11,7 @@ import {
   AUDIO_URL,
   BAD_PAYLOAD,
   createVoicer,
+  probeVoiceHealth,
   speakLine,
   voiceHealth,
   voiceOutcomes,
@@ -542,5 +543,55 @@ describe('a live worker that answers with something else', () => {
     await flush();
     expect(rejected.stats().noWorker).toBe(1);
     expect(rejected.status()).toBe(VOICE_WORDS.noAnswer);
+  });
+
+  it('probeVoiceHealth distinguishes ready, 401 refused, and unreachable/bad-payload workers', async () => {
+    const ready = await probeVoiceHealth({
+      url: '/voice',
+      fetchImpl: (async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({ ok: true, engine: 'kokoro-onnx' }),
+      })) as unknown as typeof fetch,
+    });
+    expect(ready).toEqual({ status: 'ready', engine: 'kokoro-onnx' });
+
+    const refused = await probeVoiceHealth({
+      url: '/voice',
+      fetchImpl: (async () => ({
+        ok: false,
+        status: 401,
+        json: async () => ({ error: 'unauthorized' }),
+      })) as unknown as typeof fetch,
+    });
+    expect(refused).toEqual({ status: 'refused' });
+    expect(
+      await voiceHealth({
+        url: '/voice',
+        fetchImpl: (async () => ({
+          ok: false,
+          status: 401,
+          json: async () => ({ error: 'unauthorized' }),
+        })) as unknown as typeof fetch,
+      }),
+    ).toBeNull();
+
+    const down = await probeVoiceHealth({
+      url: '/voice',
+      fetchImpl: (async () => {
+        throw new Error('ECONNREFUSED');
+      }) as unknown as typeof fetch,
+    });
+    expect(down).toEqual({ status: 'no-worker' });
+
+    const badPayload = await probeVoiceHealth({
+      url: '/voice',
+      fetchImpl: (async () => ({
+        ok: true,
+        status: 200,
+        json: async () => null,
+      })) as unknown as typeof fetch,
+    });
+    expect(badPayload).toEqual({ status: 'no-worker' });
   });
 });

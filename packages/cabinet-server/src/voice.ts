@@ -176,6 +176,37 @@ export const PROBE_MS = 200;
 /** Milliseconds a speak POST may take before the worker counts as absent. */
 export const SPEAK_MS = 20_000;
 
+export type VoiceHealthProbe =
+  { status: 'ready'; engine: string } | { status: 'refused' } | { status: 'no-worker' };
+
+/**
+ * Probe GET /stats with the bearer and distinguish HTTP 401 auth refusal
+ * from unreachable or non-ok/unreadable workers.
+ */
+export async function probeVoiceHealth(
+  opts: VoiceOpts & { timeoutMs?: number },
+): Promise<VoiceHealthProbe> {
+  const f = opts.fetchImpl ?? fetch;
+  const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = ctl ? setTimeout(() => ctl.abort(), opts.timeoutMs ?? PROBE_MS) : null;
+  try {
+    const res = await f(`${baseUrl(opts.url)}/stats`, {
+      headers: headersFor(opts),
+      redirect: 'error',
+      ...(ctl ? { signal: ctl.signal } : {}),
+    });
+    if (res.status === 401) return { status: 'refused' };
+    if (!res.ok) return { status: 'no-worker' };
+    const j = await readJsonCapped(res, MAX_VOICE_BYTES);
+    if (!isPlainObject(j) || j.ok !== true) return { status: 'no-worker' };
+    return { status: 'ready', engine: String(j.engine ?? '') };
+  } catch {
+    return { status: 'no-worker' };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 /**
  * Whether a worker will speak for us. Open GET /health is not enough: it
  * never requires the bearer, so a token mismatch still looks live while
@@ -186,24 +217,8 @@ export const SPEAK_MS = 20_000;
 export async function voiceHealth(
   opts: VoiceOpts & { timeoutMs?: number },
 ): Promise<{ engine: string } | null> {
-  const f = opts.fetchImpl ?? fetch;
-  const ctl = typeof AbortController === 'function' ? new AbortController() : null;
-  const timer = ctl ? setTimeout(() => ctl.abort(), opts.timeoutMs ?? PROBE_MS) : null;
-  try {
-    const res = await f(`${baseUrl(opts.url)}/stats`, {
-      headers: headersFor(opts),
-      redirect: 'error',
-      ...(ctl ? { signal: ctl.signal } : {}),
-    });
-    if (!res.ok) return null;
-    const j = await readJsonCapped(res, MAX_VOICE_BYTES);
-    if (!isPlainObject(j) || j.ok !== true) return null;
-    return { engine: String(j.engine ?? '') };
-  } catch {
-    return null;
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
+  const probe = await probeVoiceHealth(opts);
+  return probe.status === 'ready' ? { engine: probe.engine } : null;
 }
 
 /** Ask the worker to speak one gated line in the persona's voice and receipt it. */

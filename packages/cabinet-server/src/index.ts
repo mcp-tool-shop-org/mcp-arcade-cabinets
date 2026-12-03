@@ -75,8 +75,16 @@ export { createCabinet, GATE_FIX, SCENE_ANSWERS, SCENE_VIEW_LINE, viewLines } fr
 export type { Cabinet, CabinetHost, CallRecord, SeatView, TapeCard, ToolResult } from './cabinet';
 export { hostForRound, seatView, tapeCards } from './host';
 export type { HostOpts, Live, VoiceJob } from './host';
-export { speakLine, voiceHealth, createVoicer } from './voice';
-export type { SpeakAnswer, SpeakJob, VoiceOpts, VoiceReceipt, Voicer, VoicerStats } from './voice';
+export { speakLine, voiceHealth, probeVoiceHealth, createVoicer } from './voice';
+export type {
+  SpeakAnswer,
+  SpeakJob,
+  VoiceHealthProbe,
+  VoiceOpts,
+  VoiceReceipt,
+  Voicer,
+  VoicerStats,
+} from './voice';
 export { createVibeVoicer, vibeVoiceLine } from './voice-vibe';
 export type {
   VibeBeat,

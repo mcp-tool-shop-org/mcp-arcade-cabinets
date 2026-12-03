@@ -29,6 +29,7 @@ import {
   voiceNotes,
   voiceUrlOf,
   VOICE_NOTES,
+  VOICE_PROBE_NOTES,
   VOICE_TOKEN_NOTE,
   VOICE_URL_NOTES,
   type HeadlessOpts,
@@ -638,5 +639,68 @@ describe('the voice hook on the surface with no screen', () => {
     await new Promise((r) => setTimeout(r, 10));
     // And because the failed take cleared spokenKey, retrying speak succeeds instead of returning refused.
     expect(h.cabinet.call('speak', {}).content[0]!.text).toBe('the boss will speak its line');
+  });
+
+  it('latches refusedAuth on 401 /stats probe and emits deduplicated transition diagnostics', async () => {
+    let mode: 'ready' | 'refused' | 'down' = 'refused';
+    vi.stubGlobal('fetch', (url: string) => {
+      if (!url.endsWith('/stats')) return Promise.reject(new Error('unexpected speak'));
+      if (mode === 'down') return Promise.reject(new Error('ECONNREFUSED'));
+      if (mode === 'refused') {
+        return Promise.resolve({
+          ok: false,
+          status: 401,
+          json: async () => ({ error: 'bad token' }),
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: async () => ({ ok: true, engine: 'kokoro' }),
+      });
+    });
+
+    const warns: string[] = [];
+    const h = headlessRound({
+      fixture: 'naive-ndjson',
+      seed: 0,
+      voiceUrl: 'http://127.0.0.1:7788',
+      warn: (line) => warns.push(line),
+    });
+    await new Promise((r) => setTimeout(r, 10));
+    while (!(h.live.state.boss && h.live.state.boss.alive)) h.step(1 / 30);
+    h.cabinet.call('say', { text: 'Name and protocol.', lead: 'beat' });
+    // Even before any POST /speak runs, speak() reports refused from the /stats 401 probe.
+    expect(h.cabinet.call('speak', {}).content[0]!.text).toBe(
+      'the voice worker refused this cabinet; the boss stays quiet',
+    );
+    expect(warns).toEqual([VOICE_PROBE_NOTES.refused]);
+
+    // Repeated same-state probes are deduplicated.
+    h.probe();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(warns).toEqual([VOICE_PROBE_NOTES.refused]);
+
+    // Recovery -> ready, then unreachable -> no-worker, then ready again.
+    mode = 'ready';
+    h.probe();
+    await new Promise((r) => setTimeout(r, 10));
+    mode = 'down';
+    h.probe();
+    await new Promise((r) => setTimeout(r, 10));
+    mode = 'ready';
+    h.probe();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(warns).toEqual([
+      VOICE_PROBE_NOTES.refused,
+      VOICE_PROBE_NOTES.ready,
+      VOICE_PROBE_NOTES['no-worker'],
+      VOICE_PROBE_NOTES.ready,
+    ]);
+    for (const line of Object.values(VOICE_PROBE_NOTES)) {
+      expect(line).not.toMatch(/[/\\]/);
+      expect(line).not.toMatch(FORBIDDEN);
+      expect(line.endsWith('\n')).toBe(true);
+    }
   });
 });
