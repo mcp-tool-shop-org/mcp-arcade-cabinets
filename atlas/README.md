@@ -1,14 +1,14 @@
 # mcp-arcade-cabinets: how it works
 
-Mapped at 2026-12-03 from commit 8afd5d6 by Atlas 1.27.0.
+Mapped at 2026-12-03 from commit 2269163 by Atlas 1.27.0.
 
 ## What this is
 
 16 parts, mostly TypeScript (184 files), JavaScript (25), Python (6), CSS (2), Astro (1) and HTML (1). Work enters through 6 doors; the busiest is CI, which reaches 12 parts. It publishes @mcptoolshop/ghost-on-the-menu (packages/launcher) and @mcptoolshop/vibe-typer (packages/launcher-vibe-typer) to npm. It deploys a site to GitHub Pages. People run ghost-on-the-menu and vibe-typer.
 
-## What changed since 2026-12-03 (13042cb)
+## What changed since 2026-12-03 (8afd5d6)
 
-Nothing structural changed since 2026-12-03; 1 file changed content.
+Nothing structural changed since 2026-12-03; 4 files changed content.
 
 ## What comes in
 

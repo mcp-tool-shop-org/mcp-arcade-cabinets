@@ -9867,7 +9867,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "62c6253b1e2a6b8758d330980d73efa0c4fc07f9774e9c479283bcbafa3e0c47",
+          "hash": "5dbe8d0f0dbab361570e6e0e26c5d798237b6c842b87d73ad64a11770ee82e73",
           "importNames": [
             {
               "form": "import",
@@ -12619,7 +12619,7 @@
               "line": 484
             }
           ],
-          "hash": "8e204deaad3aa14ec7d1799a2cc002749a75d726467b8a8ef833d147041090f5",
+          "hash": "41b85ec63680b1123427209b88700d03b76a5aa0e0e066dc7edc84db6607689b",
           "importsFiles": [
             "scripts/lib/cli.mjs"
           ],
@@ -15005,7 +15005,7 @@
               "line": 463
             }
           ],
-          "hash": "6a0de67ccedc1d000af920bbd8409bf44945aba6b6e0fe7aa07c42220eaa662b",
+          "hash": "75b70dd8a75f2e5b1d62c899802fd072fca0e33199c9968468453d60a25af7f0",
           "importsFiles": [
             "packages/vibe-typer/src/corpus.ts",
             "packages/vibe-typer/src/difficulty.ts",
@@ -15053,7 +15053,7 @@
               "line": 51
             }
           ],
-          "hash": "e58479f32fa23046a5101ffc9ed37552fbdbc6d9d6400af6ed07692b771d36ee",
+          "hash": "5705b4928a623dd1cfa24c5055a07be31a010ccf2b999c7a61d1d4e80f964105",
           "importOrder": [
             "packages/vibe-typer/src/types.ts",
             "packages/vibe-typer/src/patterns.ts",
@@ -19214,7 +19214,7 @@
   ],
   "engine": "1.27.0",
   "generatedFrom": {
-    "commit": "8afd5d63fed731ffc1169989dc29933db31311b3",
+    "commit": "226916342cf60a00a67842f3bf401d9257891086",
     "tracked": 798
   },
   "landings": [
