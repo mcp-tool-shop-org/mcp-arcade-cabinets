@@ -1,22 +1,14 @@
 # mcp-arcade-cabinets: how it works
 
-Mapped at 2026-12-03 from commit 13042cb by Atlas 1.27.0.
+Mapped at 2026-12-03 from commit 8afd5d6 by Atlas 1.27.0.
 
 ## What this is
 
 16 parts, mostly TypeScript (184 files), JavaScript (25), Python (6), CSS (2), Astro (1) and HTML (1). Work enters through 6 doors; the busiest is CI, which reaches 12 parts. It publishes @mcptoolshop/ghost-on-the-menu (packages/launcher) and @mcptoolshop/vibe-typer (packages/launcher-vibe-typer) to npm. It deploys a site to GitHub Pages. People run ghost-on-the-menu and vibe-typer.
 
-## What changed since 2026-12-03 (46ab444)
+## What changed since 2026-12-03 (13042cb)
 
-- .env.example is now read by .github/workflows/ci.yml.
-- apps/cabinets/index.html is now also read by apps/cabinets/test/ghost-mount.test.ts.
-- packages/vibe-typer/scripts/normalize-lines.mjs is now read by packages/vibe-typer/test/scripts.test.ts.
-- And 2 more new writers and readers of places.
-- In packages/cabinet-server/src/server.ts, `startStdio` gained a step, `trimmedEnv`, before `wholeEnv`.
-- In packages/cabinet-server/src/server.ts, `startStdio` gained a step, `trimmedEnv`, before `hasControlChars`.
-- In packages/cabinet-server/src/server.ts, `startStdio` gained a step, `hasControlChars`, before `loadTape`.
-- And 2 more changes to the order of work.
-- 1 file added and 92 changed content, across 13 parts.
+Nothing structural changed since 2026-12-03; 1 file changed content.
 
 ## What comes in
 
