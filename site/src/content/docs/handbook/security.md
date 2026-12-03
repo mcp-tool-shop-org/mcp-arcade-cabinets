@@ -5,7 +5,7 @@ sidebar:
   order: 9
 ---
 
-The cabinets read tapes and write nothing.
+The cabinets never write to the filesystem or transmit data off-origin: Ghost on the Menu and Vibe Typer read bundled tapes and patterns, COMPACT! runs from bundled JSON levers, and browser preferences or practice pairs stay locally in `localStorage`.
 
 ## Data touched
 

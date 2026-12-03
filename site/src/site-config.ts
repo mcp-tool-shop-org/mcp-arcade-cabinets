@@ -4,14 +4,14 @@ import sitePkg from '../package.json';
 const { version } = sitePkg;
 
 export const config: SiteConfig = {
-  title: 'mcp-arcade-cabinets',
+  title: 'MCP Arcade Cabinets',
   description:
     'Arcade games on one deterministic chassis: Ghost on the Menu (a replay shooter), Vibe Typer (a typing game), and COMPACT! (a context-window action-puzzler). Cabinets read mcp-arcade tapes and never touch the score.',
   logoBadge: 'AC',
-  brandName: 'mcp-arcade-cabinets',
+  brandName: 'MCP Arcade Cabinets',
   repoUrl: 'https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets',
-  packageUrl: 'https://www.npmjs.com/package/@mcptoolshop/ghost-on-the-menu',
-  packageLabel: 'npm',
+  packageUrl: '#usage',
+  packageLabel: 'npm: Ghost & Vibe',
   footerText:
     'MIT Licensed — built by <a href="https://mcp-tool-shop.github.io/" rel="noopener noreferrer" style="color:var(--color-muted);text-decoration:underline">MCP Tool Shop</a>',
 
@@ -29,7 +29,7 @@ export const config: SiteConfig = {
       { label: 'Compact', code: 'phosphor-vector-latch  —  zero digits on the field; three words replay the exact window' },
       {
         label: 'npm',
-        code: 'npx @mcptoolshop/ghost-on-the-menu  —  or  —  npx @mcptoolshop/vibe-typer',
+        code: 'npx @mcptoolshop/ghost-on-the-menu  ·  npx @mcptoolshop/vibe-typer',
       },
     ],
   },
@@ -39,7 +39,7 @@ export const config: SiteConfig = {
       kind: 'features',
       id: 'cabinets',
       title: 'The cabinets',
-      subtitle: 'Same chassis, different games. Pick one on the switch; the page remembers.',
+      subtitle: 'Same chassis, three distinct games. Pick one on the switch; the page remembers.',
       features: [
         {
           title: 'Ghost on the Menu — a replay shooter',
@@ -53,6 +53,14 @@ export const config: SiteConfig = {
           title: 'COMPACT! — a context-window action-puzzler',
           desc: 'Raw noise slabs pile into a phosphor context window while three floor anchors hold your instructions intact. Seal noise pockets under cyan signal roofs and press Compact to collapse them into dense summary tiles whose horizontal clears blast noise below and mend cracked anchors on chains. Over-summarize and context calcifies into drift slag. Zero digits on the field; three-word codes replay any run bit for bit.',
         },
+      ],
+    },
+    {
+      kind: 'features',
+      id: 'chassis',
+      title: 'Shared chassis',
+      subtitle: 'What every cabinet shares under the glass: tapes, gated model seats, receipted voice, and fairness bands.',
+      features: [
         {
           title: 'The tape is the source',
           desc: 'A tape is one bout, exported by the mcp-arcade instrument. A cabinet reads header words, wire rows and one fact per experiment, refuses anything that carries a score or a verdict, and never talks to a server. Twenty ship in the repo; record your own and drop it beside them.',
@@ -67,7 +75,7 @@ export const config: SiteConfig = {
         },
         {
           title: 'Tuned on a band, never on you',
-          desc: 'Every number that shapes threat or pace is JSON, validated at load, and held to a band of scripted players that fails the build when a bar moves. Ghost has three bots and a fairness band; Vibe Typer has three bots and a band over three seeds, sixteen levels and four tiers, the check-ins and the seated endless among its bars.',
+          desc: 'Every number that shapes threat or pace is JSON, validated at load, and held to a band of scripted players that fails the build when a bar moves. Ghost has three bots and a fairness band; Vibe Typer has three bots across sixteen levels and four tiers; COMPACT! has a 2,000-seed four-bot sweep.',
         },
       ],
     },
@@ -110,12 +118,8 @@ export const config: SiteConfig = {
       subtitle: 'A real scoreboard, a context window for a clock, sixteen stories, and code you can learn from.',
       features: [
         {
-          title: 'The scoreboard is the game’s number',
-          desc: 'Valuation, vibes and streak are on the field at all times. Words per minute and accuracy never are. The retro at the end is opt-in and speaks in words, against your own past in this browser and no one else.',
-        },
-        {
-          title: 'Points are what you built',
-          desc: 'Every request has a value computed from its code: surprisal, key travel, length, punctuation, long identifiers, closing brackets. Shipping pays that value times your vibes and adds a piece of the same size to the preview. Seed, series A and unicorn are stingers on the way up.',
+          title: 'A real scoreboard, built from the code',
+          desc: 'Valuation, vibes, and streak sit on the field at all times while WPM and accuracy stay hidden. Each request is priced from its code (surprisal, key travel, length, punctuation, identifiers, brackets), paying value times vibes with Seed, Series A, and Unicorn stingers.',
         },
         {
           title: 'The context bar is the pace',
@@ -165,6 +169,10 @@ export const config: SiteConfig = {
           title: 'Four fairness invariants, 2,000 seeds',
           desc: 'Clean Opening Quartet, Anti-Flood Slab Guard, High-Gravity Anchor Shield, and Height-Triggered Signal Relief hold across a 2,000-seed four-bot sweep. Three-word codes like phosphor-vector-latch replay any run bit for bit.',
         },
+        {
+          title: 'Visual modes, touch parity, and Web Audio',
+          desc: 'Switch between phosphor, crisp, and calm reduced-motion modes saved in compact.prefs, play on coarse-pointer touch buttons using the exact same Uint8 bitmask as keyboard play, and hear a drift-free 25 ms / 100 ms Web Audio engine synced to AudioContext.getOutputTimestamp().',
+        },
       ],
     },
     {
@@ -182,24 +190,24 @@ export const config: SiteConfig = {
           ].join('\n'),
         },
         {
-          title: 'Ghost on the Menu, seats lit',
+          title: 'Ghost on the Menu — local shell',
           code: 'npx @mcptoolshop/ghost-on-the-menu\n\n# serves Ghost on 127.0.0.1 and opens it\n# an Ollama daemon and a voice worker light the seats',
         },
         {
-          title: 'Vibe Typer, the endless user seated',
+          title: 'Ghost on the Menu — MCP server & Docker',
+          code: `npx @mcptoolshop/ghost-on-the-menu --mcp\n\n# or the image, no Node:\ndocker run -i --rm --network none ghcr.io/mcp-tool-shop-org/mcp-arcade-cabinets:${version}`,
+        },
+        {
+          title: 'Vibe Typer — local shell',
           code: 'npx @mcptoolshop/vibe-typer\n\n# serves Vibe Typer on 127.0.0.1 and opens it\n# an Ollama daemon seats a model as the user in endless\n# a voice worker speaks the user’s lines',
         },
         {
-          title: 'Vibe Typer as an MCP server',
-          code: 'npx @mcptoolshop/vibe-typer --mcp\n\n# four tools: view, product, ask, react\n# any MCP client sits as the user in an endless run',
+          title: 'Vibe Typer — MCP server & Docker',
+          code: `npx @mcptoolshop/vibe-typer --mcp\n\n# or the image with CABINET=vibe:\ndocker run -i --rm --network none -e CABINET=vibe ghcr.io/mcp-tool-shop-org/mcp-arcade-cabinets:${version}`,
         },
         {
           title: 'Work on it',
           code: 'git clone https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets.git\ncd mcp-arcade-cabinets && pnpm install\npnpm -F @mcp-arcade-cabinets/cabinets dev',
-        },
-        {
-          title: 'Ghost as an MCP server',
-          code: `npx @mcptoolshop/ghost-on-the-menu --mcp\n\n# or the image, no Node:\ndocker run -i --rm --network none ghcr.io/mcp-tool-shop-org/mcp-arcade-cabinets:${version}`,
         },
       ],
     },

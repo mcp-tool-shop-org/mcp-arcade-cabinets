@@ -5,7 +5,7 @@ sidebar:
   order: 4
 ---
 
-**Vibe Typer** is the arcade's second cabinet: a typing game. You are a coding agent, hard-working and sycophantic. Your user is a vibe coder whose requests are absurd. Each one lands in blue and asks for what the code in front of you actually does; you type the agent's reply, then the code, line by line; the product assembles in the preview; the last line deploys it and the valuation rolls up. Ghost on the Menu is about reading a tape. Vibe Typer is about typing real code fast and clean, with the joke on the situation every developer knows.
+**Vibe Typer** is the arcade's second cabinet: a typing game mounted in the browser at [`/play/#vibe`](/mcp-arcade-cabinets/play/#vibe) and shipped as `@mcptoolshop/vibe-typer` on npm. You are a coding agent, hard-working and sycophantic. Your user is a vibe coder whose requests are absurd. Each one lands in blue and asks for what the code in front of you actually does; you type the agent's reply, then the code, line by line; the product assembles in the preview; the last line deploys it and the valuation rolls up. Ghost on the Menu is about reading a tape. Vibe Typer is about typing real code fast and clean, with the joke on the situation every developer knows.
 
 ```bash
 npx @mcptoolshop/vibe-typer
@@ -34,6 +34,18 @@ Three panes and a bar. The **chat** on the left is the user in blue and the agen
 A run ends on the **standup**: the product and its stack, its premise, the deploy ribbon, the user's closing line, the valuation, the milestone words, and the run's code. Type the code into the menu's box to replay the run exactly, on any browser (the seed alone never did, because the practice pairs a browser stores weight the draw; the code carries their digest). Two buttons take the same product again or the next one in the menu's order, and the menu marks what this browser has shipped. The **retro** is opt-in and is offered fully every third standup: the eight key pairs that caught you most, then a word for how steady your hands were and a word for how brisk, measured against this browser and no one else. The pairs are remembered, decayed by half each run, and the next level's requests lean toward snippets that contain them.
 
 Words per minute, accuracy and error counts appear nowhere. The scoreboard is the game's number; the typist's numbers stay with the typist.
+
+## Controls
+
+| Key or control | Action |
+| -------------- | ------ |
+| Printable keys | Type the active agent reply or code line character by character |
+| `Backspace` | Delete the last typed or mistyped character |
+| `Enter` | Send the finished line (or reset with `"hmm, that's not it"` if a character was mistyped) |
+| `Tab` | Accept the Copilot shimmer completion (at a streak of six or more); moves focus when no offer is active |
+| `Escape` (tap) | Clear the current line and start it over |
+| `Escape` (hold) | Leave the active run and return to the level selector |
+| Controls row (`bed`, `type`, `keys`, `sound`, `voice`) | Switch music bed (`soft`, `on`, `off`), type size (`small` to `huge`), keyboard sample set, audio mute, or local host voice worker |
 
 ## Sound and settings
 

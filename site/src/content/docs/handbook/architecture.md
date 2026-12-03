@@ -1,11 +1,11 @@
 ---
 title: Architecture
-description: The lock, the contract between the sim and the renderer, and how the two lanes met.
+description: The locks, simulation pipelines, renderer contracts, and workspace layout across Ghost on the Menu, Vibe Typer, and COMPACT!.
 sidebar:
   order: 8
 ---
 
-## The lock
+## The locks
 
 The design is locked in `docs/study-swarm.dispatch.md` on findings that passed citation verification. Five items bind Ghost on the Menu:
 

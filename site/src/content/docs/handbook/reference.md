@@ -1,6 +1,6 @@
 ---
 title: Reference
-description: The scripts, the bots, the tapes, and the fairness band.
+description: The scripts, the bots, the tapes, and the fairness bands across all three cabinets.
 sidebar:
   order: 7
 ---

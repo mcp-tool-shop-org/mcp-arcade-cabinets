@@ -1,6 +1,6 @@
 ---
 title: The cabinet server
-description: The cabinet as an MCP server, the tools a model pulls, the say gate, the seats over the contract, and the voice.
+description: Ghost on the Menu and Vibe Typer as MCP stdio servers, tool contracts, the say gate, local seats, voice receipts, and the Docker image.
 sidebar:
   order: 6
 ---
