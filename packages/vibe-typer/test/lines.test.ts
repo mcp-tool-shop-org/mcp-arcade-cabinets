@@ -246,6 +246,35 @@ describe('the line picker', () => {
       expect(topics, topic).toContain(topic);
     }
   });
+
+  it('ignores Object.prototype keys in reaction and review pools', () => {
+    const on: Patterns = {
+      ...DEFAULT_PATTERNS,
+      user: { ...DEFAULT_PATTERNS.user, reactionsByTopicEnabled: true },
+    };
+    const p = new LinePicker(on, { seed: 3, tier: 0 });
+    const protoTopic: Snippet = {
+      ...NO_TOPIC_POOL,
+      topics: ['hasOwnProperty', 'isPrototypeOf', 'propertyIsEnumerable'],
+    };
+    const react = p.reaction(protoTopic, PRODUCT);
+    expect(typeof react).toBe('string');
+    expect(DEFAULT_PATTERNS.user.reactions['0']).toContain(react);
+
+    for (const key of ['constructor', 'hasOwnProperty', 'isPrototypeOf']) {
+      const verdict = p.review(key);
+      expect(typeof verdict).toBe('string');
+      expect(DEFAULT_PATTERNS.user.reviews).toContain(verdict);
+    }
+  });
+
+  it('short-circuits review when every generic review has already been said as a reaction', () => {
+    const p = picker(2);
+    const total = DEFAULT_PATTERNS.user.reviews.length;
+    for (let i = 0; i < total; i++) p.reaction(SNIPPET, PRODUCT);
+    const verdict = p.review('no-such-level');
+    expect(DEFAULT_PATTERNS.user.reviews).toContain(verdict);
+  });
 });
 
 describe('the ask a snippet carries', () => {

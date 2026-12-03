@@ -1167,8 +1167,14 @@ function loadPools(raw: unknown, file: string, key: string): Record<string, stri
   const obj = asRecord(raw, file, key);
   const out: Record<string, string[]> = {};
   for (const name of Object.keys(obj)) {
+    if (name === '__proto__') fail(file, key, 'a pool name cannot be __proto__');
     if (name.trim() === '') fail(file, key, 'a name is a non-empty string');
-    out[name] = loadLines(obj[name], file, `${key}.${name}`, 1);
+    Object.defineProperty(out, name, {
+      value: loadLines(obj[name], file, `${key}.${name}`, 1),
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
   }
   return out;
 }

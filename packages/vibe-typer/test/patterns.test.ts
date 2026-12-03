@@ -288,6 +288,10 @@ describe('the gate halts', () => {
     const bare = loose();
     bare.user!.reviewsByProduct = { 'cat-website': [] };
     expect(() => loadPatterns(bare)).toThrow('patterns/user.json: reviewsByProduct.cat-website');
+
+    const proto = loose();
+    proto.user!.reactionsByTopic = JSON.parse('{"__proto__": ["it is tidy"]}');
+    expect(() => loadPatterns(proto)).toThrow('patterns/user.json: reactionsByTopic');
   });
 
   // Every other lever in the file halts on a bad key. A review keyed to a
@@ -449,7 +453,7 @@ describe('the user has one voice', () => {
 
 describe('the two forbidden lists', () => {
   it('is the same regular expression Ghost uses', () => {
-    const file = path.resolve('packages/ghost-on-the-menu/src/patterns.ts');
+    const file = path.resolve(__dirname, '../../ghost-on-the-menu/src/patterns.ts');
     const source = readFileSync(file, 'utf8');
     const match = /const VOICE_FORBIDDEN =\s*(\/[^\n]*\/i);/.exec(source);
     expect(match).not.toBeNull();
@@ -482,7 +486,10 @@ describe('the quick sync is not the user talking', () => {
    * "Their tics" is one.
    */
   function userTics(): string[] {
-    const sheet = readFileSync(path.resolve('packages/vibe-typer/patterns/voice/user.md'), 'utf8');
+    const sheet = readFileSync(
+      path.resolve(__dirname, '..', 'patterns', 'voice', 'user.md'),
+      'utf8',
+    );
     const section = /^## Their tics$([\s\S]*?)^## /m.exec(sheet);
     expect(section, 'the user sheet still lists the tics').not.toBeNull();
     const tics = [...section![1]!.matchAll(/`([^`]+)`/g)].map((m) => head(normalize(m[1] ?? '')));

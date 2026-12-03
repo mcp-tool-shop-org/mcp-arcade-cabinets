@@ -21,7 +21,7 @@
 
 import path from 'node:path';
 import os from 'node:os';
-import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 
@@ -116,31 +116,32 @@ function readFlags(flags) {
 }
 
 async function loadPackage() {
-  const dir = path.join(os.tmpdir(), `vibe-sweep-${process.pid}`);
-  mkdirSync(dir, { recursive: true });
-  const entry = [
-    "export * from './packages/vibe-typer/src/index.ts';",
-    "export { DT, botFor, parseBot, integrationFrom } from './packages/vibe-typer/src/play.ts';",
-    '',
-  ].join('\n');
-  const r = await build({
-    stdin: { contents: entry, resolveDir: ROOT, loader: 'ts' },
-    bundle: true,
-    platform: 'node',
-    format: 'esm',
-    write: false,
-    logLevel: 'warning',
-    external: ['node:fs', 'node:path'],
-  });
-  const out = path.join(dir, 'pkg.mjs');
-  writeFileSync(out, r.outputFiles[0].text);
-  const mod = await import(pathToFileURL(out).href);
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'vibe-sweep-'));
   try {
-    rmSync(dir, { recursive: true, force: true });
-  } catch {
-    // A left-over temp file is not worth a halt.
+    const entry = [
+      "export * from './packages/vibe-typer/src/index.ts';",
+      "export { DT, botFor, parseBot, integrationFrom } from './packages/vibe-typer/src/play.ts';",
+      '',
+    ].join('\n');
+    const r = await build({
+      stdin: { contents: entry, resolveDir: ROOT, loader: 'ts' },
+      bundle: true,
+      platform: 'node',
+      format: 'esm',
+      write: false,
+      logLevel: 'warning',
+      external: ['node:fs', 'node:path'],
+    });
+    const out = path.join(dir, 'pkg.mjs');
+    writeFileSync(out, r.outputFiles[0].text);
+    return await import(pathToFileURL(out).href);
+  } finally {
+    try {
+      rmSync(dir, { recursive: true, force: true });
+    } catch {
+      // A left-over temp file is not worth a halt.
+    }
   }
-  return mod;
 }
 
 /** One run to its end: the seconds it took, and what it cost. */

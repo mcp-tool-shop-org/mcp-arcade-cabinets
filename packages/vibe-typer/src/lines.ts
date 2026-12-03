@@ -151,8 +151,10 @@ export class LinePicker {
       return fill(snippet.reaction, product, snippet);
     }
     if (this.set.user.reactionsByTopicEnabled) {
+      const byTopic = this.set.user.reactionsByTopic;
       for (const topic of snippet.topics) {
-        const pool = this.set.user.reactionsByTopic[topic];
+        if (!Object.hasOwn(byTopic, topic)) continue;
+        const pool = byTopic[topic];
         if (pool && pool.length > 0) return this.next(`reaction.topic.${topic}`, pool);
       }
       return this.next(
@@ -202,12 +204,17 @@ export class LinePicker {
    * said every generic line takes the next draw as it always did.
    */
   review(levelId: string): string {
-    const pool = this.set.user.reviewsByProduct[levelId];
-    if (pool && pool.length > 0) return this.next(`review.${levelId}`, pool);
+    const byProduct = this.set.user.reviewsByProduct;
+    if (Object.hasOwn(byProduct, levelId)) {
+      const pool = byProduct[levelId];
+      if (pool && pool.length > 0) return this.next(`review.${levelId}`, pool);
+    }
     const generic = this.set.user.reviews;
-    for (let i = 0; i < generic.length; i++) {
-      const line = this.next(GENERIC_REVIEW_BAG, generic);
-      if (line === '' || !this.saidAsReaction.has(line)) return line;
+    if (this.saidAsReaction.size < generic.length) {
+      for (let i = 0; i < generic.length; i++) {
+        const line = this.next(GENERIC_REVIEW_BAG, generic);
+        if (line === '' || !this.saidAsReaction.has(line)) return line;
+      }
     }
     return this.next(GENERIC_REVIEW_BAG, generic);
   }

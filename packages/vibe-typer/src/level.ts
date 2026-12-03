@@ -277,7 +277,7 @@ function creepLine(
   rng: () => number,
 ): string | null {
   const pool = inBand(corpus, stack, 1, at).filter(
-    (s) => s.id !== excludeId && (s.code.includes('\n') || s.code.length > 0),
+    (s) => s.id !== excludeId && s.code.split('\n').some((l) => l.trim() !== ''),
   );
   if (pool.length === 0) return null;
   const snippet = pool[Math.floor(rng() * pool.length)]!;
@@ -299,19 +299,32 @@ export function planLevel(opts: PlanOpts): LevelPlan | null {
   const stack = def.stack;
   const weakBias = opts.set.levels.weakBias;
   // The seat's requests, in the order they were fed, and only in endless.
-  // Splicing them off is what makes the buffer a queue the shell refills
-  // one request at a time while the current one is typed (G13).
-  const buffer = opts.endless ? (opts.supplied ?? []) : [];
-  const spliced = buffer.length > 0 ? buffer.splice(0, Math.min(def.requests, buffer.length)) : [];
-  // A fed request is used only in the level it was written for. A seat that
-  // over-delivers leaves the surplus in the buffer, and the next level draws
-  // a fresh random stack; without this the leftovers were typed under
-  // another language's bed, palette and device frame, carrying an ask
-  // written for the previous product. A dropped one is dropped, not
-  // requeued: the corpus draw below is the no-seat path and is always right.
-  const taken = spliced
-    .filter((fed) => fed.levelIndex === opts.levelIndex && fed.stack === stack)
-    .map((fed) => fed.snippet);
+  // Drain every entry through `opts.levelIndex` while keeping future
+  // lookahead entries (`fed.levelIndex > opts.levelIndex`) in the buffer,
+  // taking up to `def.requests` matching this level and stack without
+  // repeating ids already in `opts.used` or already taken here.
+  const taken: Snippet[] = [];
+  if (opts.endless && opts.supplied && opts.supplied.length > 0) {
+    const keep: FedSnippet[] = [];
+    const seenTaken = new Set<string>();
+    for (const fed of opts.supplied) {
+      if (fed.levelIndex > opts.levelIndex) {
+        keep.push(fed);
+        continue;
+      }
+      if (
+        fed.levelIndex === opts.levelIndex &&
+        fed.stack === stack &&
+        taken.length < def.requests &&
+        !opts.used.has(fed.snippet.id) &&
+        !seenTaken.has(fed.snippet.id)
+      ) {
+        taken.push(fed.snippet);
+        seenTaken.add(fed.snippet.id);
+      }
+    }
+    opts.supplied.splice(0, opts.supplied.length, ...keep);
+  }
   // The noun list was drawn above, inside `levelDefAt`, so the stream is
   // the same whether or not a seat is sitting. The override lands after.
   //

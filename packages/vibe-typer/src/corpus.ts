@@ -127,7 +127,7 @@ function loadStack(raw: unknown, stack: Stack): Snippet[] {
     // The snippet's own ask, when it has one (slice 3): the user's words for
     // the job this code does. It goes through the same gate as every authored
     // line, with `{product}` read as the one word it is, and it may not carry
-    // `{title}` — a snippet that describes itself has no use for its title.
+    // `{title}` or stray braces — nothing ever fills another hole.
     // The level a bound ask belongs to. A non-empty string or nothing; the
     // loader cannot check it against levels.json (that file's loader lives
     // next door and does not import this one), so a test holds the ids.
@@ -135,59 +135,54 @@ function loadStack(raw: unknown, stack: Stack): Snippet[] {
     if (boundTo !== undefined && (typeof boundTo !== 'string' || boundTo.trim() === '')) {
       fail(file, key('for'), 'a level binding is a non-empty level id');
     }
+    const validateProse = (
+      fieldKey: string,
+      typeLabel: string,
+      holeLabel: string,
+      noun: string,
+      value: unknown,
+    ): string => {
+      if (typeof value !== 'string') fail(file, key(fieldKey), `${typeLabel} is a string`);
+      if (value.includes('{title}')) {
+        fail(
+          file,
+          key(fieldKey),
+          `${holeLabel} cannot carry a {title} hole; nothing ever fills one`,
+        );
+      }
+      if (/[{}]/.test(value.split('{product}').join(''))) {
+        fail(
+          file,
+          key(fieldKey),
+          `${holeLabel} carries only the {product} hole, with no stray braces`,
+        );
+      }
+      const fault = lineFault(value);
+      if (fault !== null) {
+        fail(file, key(fieldKey), `the ${noun} cannot be said on the field: ${fault}`);
+      }
+      if (askIsBound(value) && boundTo === undefined) {
+        fail(
+          file,
+          key(fieldKey),
+          `the ${noun} names a story noun, so it says which level it is for`,
+        );
+      }
+      return value;
+    };
     const ask = rec.ask;
-    if (ask !== undefined) {
-      if (typeof ask !== 'string') fail(file, key('ask'), 'an ask is a string');
-      if (ask.includes('{title}')) {
-        fail(file, key('ask'), 'an ask cannot carry a {title} hole; nothing ever fills one');
-      }
-      const askFault = lineFault(ask);
-      if (askFault !== null)
-        fail(file, key('ask'), `the ask cannot be said on the field: ${askFault}`);
-      // An ask that names a story noun is a request only inside the story
-      // that supplies it. Say which one, or the ask is a halt — the same
-      // shape as the `{title}` refusal above it.
-      if (askIsBound(ask) && boundTo === undefined) {
-        fail(file, key('ask'), 'the ask names a story noun, so it says which level it is for');
-      }
-    }
+    if (ask !== undefined) validateProse('ask', 'an ask', 'an ask', 'ask', ask);
     // The snippet's own reaction: the line the user says when this piece
     // ships. The same gate as the ask one row up, verbatim — a string, no
-    // `{title}`, the chat's own line scan, and a reaction that leans on a
-    // story level's premise must say which level through the SAME `for`.
-    // Mirroring rather than widening is the point: nonsense cannot reach the
-    // disk on the reaction row that could not reach it on the ask row.
+    // `{title}`, no stray braces, the chat's own line scan, and a reaction
+    // that leans on a story level's premise must say which level through the
+    // SAME `for`.
     const reaction = rec.reaction;
     if (reaction !== undefined) {
-      if (typeof reaction !== 'string') fail(file, key('reaction'), 'a reaction is a string');
-      if (reaction.includes('{title}')) {
-        fail(
-          file,
-          key('reaction'),
-          'a reaction cannot carry a {title} hole; nothing ever fills one',
-        );
-      }
-      const reactionFault = lineFault(reaction);
-      if (reactionFault !== null) {
-        fail(file, key('reaction'), `the reaction cannot be said on the field: ${reactionFault}`);
-      }
-      if (askIsBound(reaction) && boundTo === undefined) {
-        fail(
-          file,
-          key('reaction'),
-          'the reaction names a story noun, so it says which level it is for',
-        );
-      }
+      validateProse('reaction', 'a reaction', 'a reaction', 'reaction', reaction);
     }
     // The creep this snippet carries in its own words: the extra line and
-    // the "oh also" that describes it, written together. Without one the
-    // creep beat is two unrelated draws — a row lifted out of some other
-    // snippet in the band and an ask drawn blind from the pool — so the
-    // follow-up request and the code the player types about it are about
-    // nothing in particular. The ask goes through the gate every authored
-    // line goes through, verbatim as the ask row above; the line goes
-    // through the code rules the `code` row goes through, because it IS a
-    // code line the player will type.
+    // the "oh also" that describes it, written together.
     const creepRaw = rec.creep;
     let creep: { line: string; ask: string } | undefined;
     if (creepRaw !== undefined) {
@@ -199,30 +194,18 @@ function loadStack(raw: unknown, stack: Stack): Snippet[] {
       if (typeof line !== 'string' || line.trim() === '') {
         fail(file, key('creep.line'), 'a creep line is a non-empty string');
       }
-      if (/[^\x20-\x7e]/.test(line as string)) {
+      if (/[^\x20-\x7e]/.test(line)) {
         fail(
           file,
           key('creep.line'),
           'the code has a character the field cannot show; plain ascii only',
         );
       }
-      const creepAsk = creepRec.ask;
-      if (typeof creepAsk !== 'string') fail(file, key('creep.ask'), 'a creep ask is a string');
-      if ((creepAsk as string).includes('{title}')) {
-        fail(file, key('creep.ask'), 'an ask cannot carry a {title} hole; nothing ever fills one');
+      if (line.endsWith(' ')) {
+        fail(file, key('creep.line'), 'a code line ends in a space');
       }
-      const creepFault = lineFault(creepAsk as string);
-      if (creepFault !== null) {
-        fail(file, key('creep.ask'), `the ask cannot be said on the field: ${creepFault}`);
-      }
-      if (askIsBound(creepAsk as string) && boundTo === undefined) {
-        fail(
-          file,
-          key('creep.ask'),
-          'the ask names a story noun, so it says which level it is for',
-        );
-      }
-      creep = { line: line as string, ask: creepAsk as string };
+      const creepAsk = validateProse('creep.ask', 'a creep ask', 'an ask', 'ask', creepRec.ask);
+      creep = { line, ask: creepAsk };
     }
     return {
       id,

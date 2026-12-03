@@ -35,10 +35,11 @@ import { hashString, mixSeed, seededRandom } from './seed';
 import type { Band, Stack, Tier } from './types';
 
 /**
- * The code's own version. A code from another version parses as null rather
- * than as a run: the layout below is the whole contract, and reading old
- * bits with new offsets is the silent-degradation shape this package refuses
- * everywhere else.
+ * The code's own version. `mintRunCode` always writes v2 (17 chars, carrying
+ * `levelIndex`). `parseRunCode` still accepts 16-char v1 codes for backward
+ * compatibility, leaving `levelIndex` undefined so `createRun` skips the
+ * listed-level match check; any other version parses as null rather than as
+ * a run.
  */
 export const RUN_CODE_VERSION = 2;
 

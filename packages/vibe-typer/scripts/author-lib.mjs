@@ -399,7 +399,7 @@ export function parseArgv(argv, { valued, bare, usage }) {
  * turns into a call that asks for nothing or waits forever. `Number.isFinite`
  * is the check, and the reason line names the flag and what it was handed.
  */
-function numberFlag(key, raw, fallback) {
+export function numberFlag(key, raw, fallback) {
   if (raw === undefined || raw === null) return fallback;
   const text = String(raw).trim();
   const n = text === '' ? Number.NaN : Number(text);
@@ -407,6 +407,49 @@ function numberFlag(key, raw, fallback) {
     throw new Fail('bad flag', `--${key} wants a number, not "${raw}"`);
   }
   return n;
+}
+
+/**
+ * Read Ollama's `/api/chat` NDJSON stream into `{ text, tokens }`, flushing
+ * both the UTF-8 decoder and any final JSON line without a trailing newline.
+ */
+export async function readOllamaNdjson(body, model) {
+  let text = '';
+  let tokens = { in: 0, out: 0 };
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  const consumeLine = (rawLine) => {
+    const line = rawLine.trim();
+    if (line === '') return;
+    let obj;
+    try {
+      obj = JSON.parse(line);
+    } catch {
+      return;
+    }
+    if (obj.error) throw new Fail('model refused', `ollama ${model}: ${obj.error}`);
+    const part = obj.message && obj.message.content;
+    if (typeof part === 'string') text += part;
+    if (obj.done) {
+      tokens = { in: obj.prompt_eval_count ?? 0, out: obj.eval_count ?? 0 };
+    }
+  };
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let nl;
+    while ((nl = buffer.indexOf('\n')) !== -1) {
+      consumeLine(buffer.slice(0, nl));
+      buffer = buffer.slice(nl + 1);
+    }
+  }
+  buffer += decoder.decode();
+  if (buffer !== '') {
+    for (const tail of buffer.split('\n')) consumeLine(tail);
+  }
+  return { text, tokens };
 }
 
 /**

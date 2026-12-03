@@ -22,11 +22,13 @@ import {
   mapLimit,
   mergeDropped,
   modelFamily,
+  numberFlag,
   parseArgv,
   parseCandidates,
   poolFilter,
   productPhrase,
   promptHash,
+  readOllamaNdjson,
   runOpts,
   sampleSnippets,
   settleDrop,
@@ -135,6 +137,40 @@ describe('runOpts', () => {
   it('keeps a width and a chunk at one at the least', () => {
     expect(runOpts({ concurrency: '0', chunk: '-3' }, defaults).concurrency).toBe(1);
     expect(runOpts({ concurrency: '0', chunk: '-3' }, defaults).chunk).toBe(1);
+  });
+
+  it('validates individual numeric flags with numberFlag', () => {
+    expect(numberFlag('temperature', undefined, 0.9)).toBe(0.9);
+    expect(numberFlag('temperature', '0.4', 0.9)).toBe(0.4);
+    expect(() => numberFlag('temperature', 'warm', 0.9)).toThrow(
+      '--temperature wants a number, not "warm"',
+    );
+    expect(() => numberFlag('timeout', 'Infinity', 1000)).toThrow(/wants a number/);
+  });
+});
+
+describe('readOllamaNdjson', () => {
+  it('flushes trailing UTF-8 bytes and parses a final line without a trailing newline', async () => {
+    const enc = new TextEncoder();
+    const first = enc.encode(`${JSON.stringify({ message: { content: 'hi ' }, done: false })}\n`);
+    const tailBytes = enc.encode(
+      JSON.stringify({
+        message: { content: 'caf\u00e9' },
+        done: true,
+        prompt_eval_count: 12,
+        eval_count: 7,
+      }),
+    );
+    const splitAt = tailBytes.indexOf(0xc3) + 1;
+    const chunks = [first, tailBytes.slice(0, splitAt), tailBytes.slice(splitAt)];
+    const stream = new ReadableStream({
+      start(controller) {
+        for (const c of chunks) controller.enqueue(c);
+        controller.close();
+      },
+    });
+    const got = await readOllamaNdjson(stream, 'test-model');
+    expect(got).toEqual({ text: 'hi caf\u00e9', tokens: { in: 12, out: 7 } });
   });
 });
 
@@ -620,7 +656,7 @@ describe('voiceExemplars', () => {
     // of them, so the count is asserted rather than assumed.
     const read = (which: 'user' | 'agent') =>
       voiceExemplars(
-        readFileSync(path.resolve(`packages/vibe-typer/patterns/voice/${which}.md`), 'utf8'),
+        readFileSync(path.resolve(__dirname, '..', 'patterns', 'voice', `${which}.md`), 'utf8'),
       );
     expect(read('user').size).toBe(20);
     expect(read('agent').size).toBe(20);

@@ -58,6 +58,22 @@ describe('the ported corpus', () => {
     const titled = JSON.parse(JSON.stringify(rest)) as typeof rest;
     titled.bash![2]!.ask = 'can we have {title} again';
     expect(() => loadCorpus(titled)).toThrow('patterns/corpus/bash.json: 2.ask');
+
+    const strayAsk = JSON.parse(JSON.stringify(rest)) as typeof rest;
+    strayAsk.bash![2]!.ask = 'can {prodcut} do this';
+    expect(() => loadCorpus(strayAsk)).toThrow('patterns/corpus/bash.json: 2.ask');
+
+    const strayReaction = JSON.parse(JSON.stringify(rest)) as typeof rest;
+    strayReaction.bash![2]!.reaction = 'nice work on {prodcut}';
+    expect(() => loadCorpus(strayReaction)).toThrow('patterns/corpus/bash.json: 2.reaction');
+
+    const trailingCreep = JSON.parse(JSON.stringify(rest)) as typeof rest;
+    trailingCreep.bash![2]!.creep = { line: 'echo hi ', ask: 'also say hi' };
+    expect(() => loadCorpus(trailingCreep)).toThrow('patterns/corpus/bash.json: 2.creep.line');
+
+    const strayCreepAsk = JSON.parse(JSON.stringify(rest)) as typeof rest;
+    strayCreepAsk.bash![2]!.creep = { line: 'echo hi', ask: 'also make {prodcut} say hi' };
+    expect(() => loadCorpus(strayCreepAsk)).toThrow('patterns/corpus/bash.json: 2.creep.ask');
   });
 
   // An ask written against one story level's premise is a request only

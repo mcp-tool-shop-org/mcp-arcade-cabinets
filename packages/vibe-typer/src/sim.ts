@@ -36,7 +36,7 @@ import {
 } from './corpus';
 import { drain, isNearMiss, rateAt, refill, spend, burn, FULL } from './context';
 import { LinePicker } from './lines';
-import { DEFAULT_PATTERNS, tierContext, type Patterns } from './patterns';
+import { DEFAULT_PATTERNS, STACKS, tierContext, type Patterns } from './patterns';
 import { planLevel } from './level';
 import { copilotReady, hypeFor, milestoneCrossed, pay, pitchFor } from './score';
 import { corpusDigestOf, mintRunCode, parseRunCode, weakDigestOf, weakFromDigest } from './runcode';
@@ -364,18 +364,27 @@ export function feedRequests(
   for (const snippet of items) {
     // The planner takes at most one level's worth and the buffer is the
     // only thing holding the rest, so an unbounded push is a buffer a
-    // long-lived container session can grow without end. Past the cap the
-    // request is dropped, the way a second reaction before a ship is — and
-    // the caller is told how many, which is the half that was missing.
-    if (ctx.supplied.length >= cap) {
+    // long-lived container session can grow without end. Past the cap — or
+    // when a snippet has no typeable code lines — the request is dropped.
+    if (
+      ctx.supplied.length >= cap ||
+      !snippet ||
+      typeof snippet.id !== 'string' ||
+      snippet.id === '' ||
+      typeof snippet.stack !== 'string' ||
+      !(STACKS as readonly string[]).includes(snippet.stack) ||
+      typeof snippet.code !== 'string' ||
+      codeLines(snippet).length === 0
+    ) {
       dropped += 1;
       continue;
     }
     ctx.supplied.push({ snippet, levelIndex, stack: snippet.stack });
     taken += 1;
   }
-  if (product !== undefined && product !== '' && ctx.suppliedProduct === null) {
-    ctx.suppliedProduct = product;
+  const name = typeof product === 'string' ? product.trim() : '';
+  if (name !== '' && ctx.suppliedProduct === null) {
+    ctx.suppliedProduct = name;
   }
   return { taken, dropped };
 }
@@ -676,10 +685,13 @@ function forgiveWeak(state: RunState, line: string): void {
 }
 
 export function createRun(opts: CreateRunOpts): RunState {
+  const tier = opts.tier;
+  if (!Number.isInteger(tier) || tier < 0 || tier > 3) {
+    throw new Error(`createRun: tier must be 0..3 (got ${String(tier)})`);
+  }
   const set = opts.levers ?? DEFAULT_PATTERNS;
   const base = opts.corpus ?? DEFAULT_CORPUS;
   const corpus = opts.integration ? withIntegration(base, opts.integration) : base;
-  const tier = opts.tier;
   // The run code, when one was typed. A code that does not parse is a caller
   // bug and halts the way a bad plan and a bad `dt` do: the menu box asks
   // `parseRunCode` first and answers the player itself, so a code reaching
@@ -1318,7 +1330,8 @@ export function stepRun(state: RunState, input: RunInput, dt: number): RunState 
   if (typeof dt !== 'number' || !Number.isFinite(dt) || dt <= 0) {
     throw new Error('stepRun: dt must be a finite positive number of seconds');
   }
-  const ctx = runs.get(state)!;
+  const ctx = state && typeof state === 'object' ? runs.get(state) : undefined;
+  if (!ctx) throw new Error('stepRun: unknown run state');
   state.events.length = 0;
   if (state.over) return state;
   state.clock += dt;

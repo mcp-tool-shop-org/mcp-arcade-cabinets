@@ -135,7 +135,7 @@ export function seedFromTape(tape: Tape): IntegrationSeed {
     if (name !== '') tools.add(name);
   }
   return {
-    server: tape.server_name ?? tape.target_kind,
+    server: tape.server_name?.trim() || tape.target_kind,
     policy: tape.agent_policy,
     tools: [...tools].sort(),
   };
@@ -148,8 +148,9 @@ export function integrationFrom(dir: string): Snippet[] {
     names = readdirSync(dir)
       .filter((f) => f.endsWith('.tape.json'))
       .sort();
-  } catch {
-    return [];
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') return [];
+    throw new Error(`cannot read the tapes directory ${plain(dir)}`, { cause: err });
   }
   const seeds: IntegrationSeed[] = [];
   for (const name of names) {
@@ -345,13 +346,14 @@ export function play(args: PlayArgs = {}): Transcript {
   const endless = code ? code.endless : args.endless === true;
   const stack = code ? code.stack : args.stack;
   const startBand = cleanStartBand(code ? code.startBand : args.startBand);
+  const levelIndex = code?.levelIndex !== undefined ? code.levelIndex : args.level;
   const opts: CreateRunOpts = {
     seed,
     tier,
     endless,
     ...(stack ? { stack } : {}),
     ...(startBand !== undefined ? { startBand } : {}),
-    ...(args.level !== undefined ? { levelIndex: args.level } : {}),
+    ...(levelIndex !== undefined ? { levelIndex } : {}),
     ...(args.code !== undefined ? { code: args.code } : {}),
   };
   // The tapes are read for every run, not only for a run forced to the

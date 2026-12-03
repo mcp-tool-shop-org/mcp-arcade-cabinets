@@ -1195,6 +1195,22 @@ describe('the step', () => {
     expect(() => step(state)).not.toThrow();
   });
 
+  it('refuses a foreign or cloned RunState without mutating it, and validates tier in createRun', () => {
+    const state = createRun({ seed: 4, tier: 0, endless: false });
+    const cloned = JSON.parse(JSON.stringify(state)) as RunState;
+    const clockBefore = cloned.clock;
+    const eventsBefore = [...cloned.events];
+    expect(() => stepRun(cloned, {}, DT)).toThrow('stepRun: unknown run state');
+    expect(cloned.clock).toBe(clockBefore);
+    expect(cloned.events).toEqual(eventsBefore);
+
+    for (const badTier of [9, -1, 1.5, Number.NaN] as unknown as Tier[]) {
+      expect(() => createRun({ seed: 4, tier: badTier, endless: false })).toThrow(
+        /tier must be 0\.\.3/,
+      );
+    }
+  });
+
   // `built` grew one entry per request for as long as a client stayed
   // connected, and the stdio cabinet server serializes RunState for `view`
   // on a session with no natural end. The supplied buffer was capped for
@@ -1592,6 +1608,17 @@ describe('what a fed call answers', () => {
     expect(suppliedProductOf(state)).toBeNull();
     expect(feedProduct(state, 'a diary for houseplants')).toBe('set');
     expect(feedProduct(state, 'a hat rental for crows')).toBe('already set');
+  });
+
+  it('ignores whitespace product and drops blank-code snippets in feedRequests', () => {
+    const state = createRun({ seed: 5, tier: 0, endless: true });
+    const feed = seatFeed(5, 0, 1, 2);
+    const blank = { ...feed[0]!, id: 'blank-1', code: '   \n  ' };
+    const result = feedRequests(state, [blank, feed[0]!], '   ');
+    expect(result).toEqual({ taken: 1, dropped: 1 });
+    expect(suppliedCount(state)).toBe(1);
+    expect(suppliedProductOf(state)).toBeNull();
+    expect(feedProduct(state, 'a diary for houseplants')).toBe('set');
   });
 });
 

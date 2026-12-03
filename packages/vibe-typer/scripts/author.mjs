@@ -41,7 +41,15 @@
 
 import path from 'node:path';
 import os from 'node:os';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+  rmSync,
+} from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
@@ -62,11 +70,13 @@ import {
   mapLimit,
   mergeDropped,
   modelFamily,
+  numberFlag,
   parseArgv,
   parseCandidates,
   poolFilter,
   productPhrase,
   promptHash,
+  readOllamaNdjson,
   runOpts,
   sampleSnippets,
   settleDrop,
@@ -350,31 +360,32 @@ function readOpts(args, temperature = DEFAULT_TEMPERATURE) {
  * `britishHit` are the game's own and not a copy that drifts from them.
  */
 async function loadPackage() {
-  const dir = path.join(os.tmpdir(), `vibe-author-${process.pid}`);
-  mkdirSync(dir, { recursive: true });
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'vibe-author-'));
   const entry = "export * from './packages/vibe-typer/src/index.ts';\n";
-  let out;
   try {
-    const r = await build({
-      stdin: { contents: entry, resolveDir: ROOT, loader: 'ts' },
-      bundle: true,
-      platform: 'node',
-      format: 'esm',
-      write: false,
-      logLevel: 'warning',
-    });
-    out = path.join(dir, 'gate.mjs');
-    writeFileSync(out, r.outputFiles[0].text);
-  } catch (err) {
-    throw new Fail('bundle', `could not bundle the package gate: ${err.message}`);
+    let out;
+    try {
+      const r = await build({
+        stdin: { contents: entry, resolveDir: ROOT, loader: 'ts' },
+        bundle: true,
+        platform: 'node',
+        format: 'esm',
+        write: false,
+        logLevel: 'warning',
+      });
+      out = path.join(dir, 'gate.mjs');
+      writeFileSync(out, r.outputFiles[0].text);
+    } catch (err) {
+      throw new Fail('bundle', `could not bundle the package gate: ${err.message}`);
+    }
+    return await import(pathToFileURL(out).href);
+  } finally {
+    try {
+      rmSync(dir, { recursive: true, force: true });
+    } catch {
+      // A left-over temp file is not worth a halt.
+    }
   }
-  const mod = await import(pathToFileURL(out).href);
-  try {
-    rmSync(dir, { recursive: true, force: true });
-  } catch {
-    // A left-over temp file is not worth a halt.
-  }
-  return mod;
 }
 
 // ---------------------------------------------------------------------------
@@ -494,34 +505,7 @@ async function callOllama(model, system, user, opts) {
       `ollama ${model}: HTTP ${res.status}${why === '' ? '' : ` — ${why}`}`,
     );
   }
-  let text = '';
-  let tokens = { in: 0, out: 0 };
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    let nl;
-    while ((nl = buffer.indexOf('\n')) !== -1) {
-      const line = buffer.slice(0, nl).trim();
-      buffer = buffer.slice(nl + 1);
-      if (line === '') continue;
-      let obj;
-      try {
-        obj = JSON.parse(line);
-      } catch {
-        continue;
-      }
-      if (obj.error) throw new Fail('model refused', `ollama ${model}: ${obj.error}`);
-      const part = obj.message && obj.message.content;
-      if (typeof part === 'string') text += part;
-      if (obj.done) {
-        tokens = { in: obj.prompt_eval_count ?? 0, out: obj.eval_count ?? 0 };
-      }
-    }
-  }
+  const { text, tokens } = await readOllamaNdjson(res.body, model);
   if (text.trim() === '') throw new Fail('model refused', `ollama ${model}: the answer was empty`);
   return { text, tokens, cost: null };
 }
@@ -1228,8 +1212,8 @@ async function commandSample(args, gates) {
       };
 
   const opts = {
-    temperature: Number(args.flags.temperature ?? DEFAULT_TEMPERATURE),
-    timeoutMs: Number(args.flags.timeout ?? DEFAULT_TIMEOUT_MS),
+    temperature: numberFlag('temperature', args.flags.temperature, DEFAULT_TEMPERATURE),
+    timeoutMs: numberFlag('timeout', args.flags.timeout, DEFAULT_TIMEOUT_MS),
     ollama: args.flags.ollama ?? DEFAULT_OLLAMA,
   };
   const ids = snippets.map((s) => s.id);

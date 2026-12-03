@@ -11,15 +11,22 @@ import {
   BARRED_IN_CODE,
   gateCode,
   LANGUAGE_HINTS,
+  MAX_ASK_CHARS,
+  MAX_CODE_CHARS,
   MAX_COLS,
   MAX_LINES,
+  MAX_NOTE_CHARS,
+  MAX_PRODUCT_CHARS,
+  MAX_TITLE_CHARS,
   MAX_TOLERANCE,
+  MAX_TOTAL_LINES,
+  productFault,
   reasonText,
   VALUE_TOLERANCE,
   type CodeGateCtx,
   type CodeGateReason,
 } from '../src/codegate';
-import { DEFAULT_CORPUS } from '../src/corpus';
+import { DEFAULT_CORPUS, integrationSnippets } from '../src/corpus';
 import { britishHit } from '../src/spelling';
 import { value as valueOf } from '../src/difficulty';
 import { CORPUS_STACKS, DEFAULT_PATTERNS, FORM_FORBIDDEN, VOICE_FORBIDDEN } from '../src/patterns';
@@ -295,6 +302,73 @@ describe('the code gate refuses, one reason at a time', () => {
         ),
       ),
     ).toBe('bad-product');
+  });
+
+  it('refuses arbitrary JSON objects for integration without tools/call and method', () => {
+    expect(LANGUAGE_HINTS.integration.must.some((re) => re.test('{"evil": 1}'))).toBe(false);
+    expect(reasonOf(gateCode(candidate({ code: '{"evil": 1}' }), ctx('integration', 1)))).toBe(
+      'wrong-language',
+    );
+    expect(
+      reasonOf(gateCode(candidate({ code: '{"method": "other"}' }), ctx('integration', 1))),
+    ).toBe('wrong-language');
+    const hints = LANGUAGE_HINTS.integration;
+    for (const s of integrationSnippets([
+      { server: 'mcp-arcade-fixture', policy: 'naive', tools: ['echo', 'ollama_corpus_list'] },
+    ])) {
+      expect(
+        hints.must.some((re) => re.test(s.code)),
+        s.id,
+      ).toBe(true);
+      expect(
+        hints.mustNot.some((re) => re.test(s.code)),
+        s.id,
+      ).toBe(false);
+    }
+  });
+
+  it('enforces raw length caps, total blank-line limits, and trailing tab/non-ASCII refusals', () => {
+    expect(
+      reasonOf(
+        gateCode(candidate({ code: ' '.repeat(MAX_CODE_CHARS + 1) + 'x = 1' }), ctx('python', 1)),
+      ),
+    ).toBe('too-wide');
+    expect(
+      reasonOf(
+        gateCode(
+          candidate({ code: `x = 1${'\n'.repeat(MAX_TOTAL_LINES)}y = 2` }),
+          ctx('python', 1),
+        ),
+      ),
+    ).toBe('too-many-lines');
+    expect(
+      reasonOf(
+        gateCode(candidate({ code: 'total = sum(items)\t\nprint(total)' }), ctx('python', 1)),
+      ),
+    ).toBe('tab');
+    expect(
+      reasonOf(
+        gateCode(candidate({ code: 'total = sum(items)\u00a0\nprint(total)' }), ctx('python', 1)),
+      ),
+    ).toBe('not-ascii');
+    expect(
+      reasonOf(
+        gateCode(candidate({ code: 'total = sum(items)\v\nprint(total)' }), ctx('python', 1)),
+      ),
+    ).toBe('not-ascii');
+    expect(
+      reasonOf(gateCode(candidate({ ask: 'a '.repeat(MAX_ASK_CHARS) }), ctx('python', 1))),
+    ).toBe('bad-ask');
+    expect(
+      reasonOf(gateCode(candidate({ title: 'a '.repeat(MAX_TITLE_CHARS) }), ctx('python', 1))),
+    ).toBe('bad-title');
+    expect(
+      reasonOf(gateCode(candidate({ notes: ['a '.repeat(MAX_NOTE_CHARS)] }), ctx('python', 1))),
+    ).toBe('bad-notes');
+    expect(
+      reasonOf(gateCode(candidate({ product: 'a '.repeat(MAX_PRODUCT_CHARS) }), ctx('python', 1))),
+    ).toBe('bad-product');
+    expect(productFault('a'.repeat(MAX_PRODUCT_CHARS + 1))).toBe('too long');
   });
 });
 

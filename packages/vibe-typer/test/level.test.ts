@@ -283,6 +283,59 @@ describe('planning a level', () => {
     );
   });
 
+  it('drains stale supplied entries before valid ones, preserves lookahead, and skips duplicate ids', () => {
+    const python = DEFAULT_CORPUS.byStack.python!.filter((s) => s.band <= 2).slice(0, 4);
+    const at = { levelIndex: 3, endless: true, stack: 'python' as Stack, seed: 5 };
+    const stale = { snippet: python[0]!, levelIndex: 2, stack: 'python' as Stack };
+    const usedAlready = { snippet: python[1]!, levelIndex: 3, stack: 'python' as Stack };
+    const valid1 = { snippet: python[2]!, levelIndex: 3, stack: 'python' as Stack };
+    const dupValid1 = { snippet: python[2]!, levelIndex: 3, stack: 'python' as Stack };
+    const valid2 = { snippet: python[3]!, levelIndex: 3, stack: 'python' as Stack };
+    const lookahead = { snippet: python[0]!, levelIndex: 4, stack: 'python' as Stack };
+
+    const supplied = [stale, usedAlready, valid1, dupValid1, valid2, lookahead];
+    const used = new Set<string>([python[1]!.id]);
+    const made = plan({ ...at, supplied, used });
+
+    expect(made.requests.slice(0, 2).map((r) => r.snippet.id)).toEqual([
+      python[2]!.id,
+      python[3]!.id,
+    ]);
+    expect(new Set(made.requests.map((r) => r.snippet.id)).size).toBe(made.requests.length);
+    expect(supplied).toEqual([lookahead]);
+  });
+
+  it('skips whitespace-only multiline snippets when choosing a creep line', () => {
+    const levers = {
+      ...DEFAULT_PATTERNS,
+      levels: { ...DEFAULT_PATTERNS.levels, creepShare: 1 },
+    };
+    const blankOnly = {
+      id: 'blank-creep',
+      stack: 'python' as Stack,
+      band: 1 as const,
+      title: 'blank',
+      code: '   \n  \n',
+      notes: [],
+      topics: [],
+    };
+    const real = DEFAULT_CORPUS.byStack.python!.find((s) => s.band === 1)!;
+    const target = DEFAULT_CORPUS.byStack.python!.find((s) => s.band === 1 && s.id !== real.id)!;
+    const corpus = {
+      ...DEFAULT_CORPUS,
+      byStack: { ...DEFAULT_CORPUS.byStack, python: [target, real, blankOnly] },
+    };
+    const made = plan({
+      set: levers,
+      corpus,
+      stack: 'python' as Stack,
+      levelIndex: 0,
+      endless: true,
+    });
+    expect(made.requests[0]!.creep).toBeDefined();
+    expect(made.requests[0]!.creep!.line.trim()).not.toBe('');
+  });
+
   it('plans the integration stack from tape-seasoned snippets', () => {
     const snippets = integrationSnippets([
       { server: 'mcp-arcade-fixture', policy: 'naive', tools: ['echo', 'leak', 'view', 'tapes'] },
