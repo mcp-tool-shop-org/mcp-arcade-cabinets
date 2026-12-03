@@ -337,9 +337,12 @@ export async function mapLimit(items, limit, fn) {
  * it without the script's `main()` running.
  */
 export class Fail extends Error {
-  constructor(code, message) {
-    super(message);
+  constructor(code, message, options) {
+    super(message, options);
     this.code = code;
+    if (options && typeof options.status === 'number') {
+      this.status = options.status;
+    }
   }
 }
 
@@ -450,6 +453,62 @@ export async function readOllamaNdjson(body, model) {
     for (const tail of buffer.split('\n')) consumeLine(tail);
   }
   return { text, tokens };
+}
+
+/** How long a call waits out a busy queue before asking again, and how often. */
+export const BUSY_TRIES = 6;
+export const BUSY_BACKOFF_MS = 20_000;
+export const BUSY_CAP_MS = 180_000;
+
+const PERMANENT_FAIL_CODES = new Set(['missing key', 'bad model', 'timeout']);
+
+/**
+ * True when an error is deterministic (configuration, bad model, timeout, or
+ * non-429 4xx HTTP refusal) and retrying once would only waste time.
+ */
+export function isPermanentCallError(err) {
+  if (err && err.name === 'TimeoutError') return true;
+  if (err && err.cause && err.cause.name === 'TimeoutError') return true;
+  if (!(err instanceof Fail)) return false;
+  if (PERMANENT_FAIL_CODES.has(err.code)) return true;
+  if (typeof err.status === 'number') {
+    return err.status >= 400 && err.status < 500 && err.status !== 429;
+  }
+  return /\bHTTP 4\d\d\b/.test(err.message) && !/\bHTTP 429\b/.test(err.message);
+}
+
+function sleep(ms) {
+  return new Promise((done) => setTimeout(done, ms));
+}
+
+/**
+ * Call `fn`, retrying a single transient failure and backing off on `busy`
+ * without retrying deterministic configuration, timeout, or 4xx errors.
+ */
+export async function callModelWith(fn, id, system, user, opts, sleepFn = sleep) {
+  const started = Date.now();
+  let waits = 0;
+  let first = null;
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      const r = await fn(id, system, user, opts);
+      return { ...r, ms: Date.now() - started, attempts: attempt, waits };
+    } catch (err) {
+      if (err instanceof Fail && err.code === 'busy' && waits < BUSY_TRIES) {
+        const back = Math.min(BUSY_CAP_MS, BUSY_BACKOFF_MS * 2 ** waits);
+        waits += 1;
+        await sleepFn(back / 2 + Math.random() * back);
+        continue;
+      }
+      if (first === null && !isPermanentCallError(err)) {
+        first = err;
+        continue;
+      }
+      if (first === null) throw err;
+      const also = err.message === first.message ? 'twice' : `first try: ${first.message}`;
+      throw new Fail(err instanceof Fail ? err.code : 'call failed', `${err.message} (${also})`);
+    }
+  }
 }
 
 /**

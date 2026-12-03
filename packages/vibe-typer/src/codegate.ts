@@ -298,7 +298,7 @@ export interface BandRange {
   max: number;
 }
 
-const rangeCache = new WeakMap<Corpus, Map<string, BandRange | null>>();
+const rangeCache = new WeakMap<Corpus, WeakMap<DifficultySet, Map<string, BandRange | null>>>();
 
 /**
  * What a request of this band is worth in this stack, by the same formula
@@ -318,10 +318,15 @@ export function bandRange(
   bandMin: Band,
   bandMax: Band,
 ): BandRange | null {
-  let byKey = rangeCache.get(corpus);
+  let bySet = rangeCache.get(corpus);
+  if (!bySet) {
+    bySet = new WeakMap();
+    rangeCache.set(corpus, bySet);
+  }
+  let byKey = bySet.get(set);
   if (!byKey) {
     byKey = new Map();
-    rangeCache.set(corpus, byKey);
+    bySet.set(set, byKey);
   }
   const key = `${stack}:${bandMin}:${bandMax}`;
   const hit = byKey.get(key);

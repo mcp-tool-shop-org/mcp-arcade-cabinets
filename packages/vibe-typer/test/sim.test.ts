@@ -1209,6 +1209,17 @@ describe('the step', () => {
         /tier must be 0\.\.3/,
       );
     }
+    for (const badLevel of [-1, 1.5, Number.NaN]) {
+      expect(() => createRun({ seed: 4, tier: 0, endless: false, levelIndex: badLevel })).toThrow(
+        /levelIndex must be a non-negative integer/,
+      );
+    }
+
+    state.clock = Number.MAX_VALUE;
+    expect(() => stepRun(state, {}, Number.MAX_VALUE)).toThrow(
+      'stepRun: dt overflows the run clock',
+    );
+    expect(state.clock).toBe(Number.MAX_VALUE);
   });
 
   // `built` grew one entry per request for as long as a client stayed
@@ -1619,6 +1630,31 @@ describe('what a fed call answers', () => {
     expect(suppliedCount(state)).toBe(1);
     expect(suppliedProductOf(state)).toBeNull();
     expect(feedProduct(state, 'a diary for houseplants')).toBe('set');
+  });
+
+  it('drops snippets with untypeable characters or malformed metadata in feedRequests', () => {
+    const state = createRun({ seed: 5, tier: 0, endless: true });
+    const good = seatFeed(5, 0, 1, 1)[0]!;
+    const badTab = { ...good, id: 'tab-1', code: 'x = 1\t' };
+    const badAscii = { ...good, id: 'ascii-1', code: 'x = "caf\u00e9"' };
+    const badTitle = { ...good, id: 'title-1', title: 42 as unknown as string };
+    const badTopics = { ...good, id: 'topics-1', topics: null as unknown as string[] };
+    const badNotes = { ...good, id: 'notes-1', notes: [123] as unknown as string[] };
+    const res = feedRequests(state, [badTab, badAscii, badTitle, badTopics, badNotes, good]);
+    expect(res).toEqual({ taken: 1, dropped: 5 });
+    expect(suppliedCount(state)).toBe(1);
+  });
+
+  it('ignores feed calls once the run is over', () => {
+    const state = createRun({ seed: 5, tier: 0, endless: true });
+    const good = seatFeed(5, 0, 1, 1);
+    state.over = true;
+    expect(feedRequests(state, good, 'late product')).toEqual({ taken: 0, dropped: 1 });
+    expect(suppliedCount(state)).toBe(0);
+    expect(suppliedProductOf(state)).toBeNull();
+    expect(feedProduct(state, 'late product')).toBe('already set');
+    expect(feedReaction(state, 'late reaction')).toBe('dropped');
+    expect(reactionWaiting(state)).toBe(false);
   });
 });
 

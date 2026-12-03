@@ -356,6 +356,21 @@ describe('the gate halts', () => {
     const band = clone(RAW);
     band.levels.levels[0]!.bandMax = 0;
     expect(() => loadPatterns(band)).toThrow('patterns/levels.json: levels.0.bandMax');
+
+    // More than 32 listed levels overflows BITS_V2.levelIndex in runcode.ts.
+    const tooMany = loose();
+    const baseLevels = rowsOf(tooMany);
+    while (baseLevels.length < 33) {
+      const sample = clone(baseLevels[0]!);
+      sample.id = `extra-level-${baseLevels.length}`;
+      delete sample.snippets;
+      baseLevels.push(sample);
+    }
+    expect(() => loadPatterns(tooMany)).toThrow('patterns/levels.json: levels');
+
+    const lowCap = loose();
+    (lowCap.score!.hardcore as { hypeCap: number }).hypeCap = 0.5;
+    expect(() => loadPatterns(lowCap)).toThrow('patterns/score.json: hardcore.hypeCap');
   });
 
   it('halts on a missing beat word and on a beat word that cannot be said', () => {

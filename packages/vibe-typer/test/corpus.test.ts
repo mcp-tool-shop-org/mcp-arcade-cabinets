@@ -4,6 +4,7 @@ import {
   askIsBound,
   buildModel,
   codeLines,
+  corpusFingerprint,
   DEFAULT_CORPUS,
   inBand,
   integrationSnippets,
@@ -45,6 +46,22 @@ describe('the ported corpus', () => {
       CORPUS_STACKS.map((s) => [s, DEFAULT_CORPUS.byStack[s]!.map((x) => ({ ...x }))]),
     );
     expect(() => loadCorpus({ ...rest, bash: bad })).toThrow('patterns/corpus/bash.json: root');
+
+    // Non-object root, array row, and cross-stack duplicate id all fail contextually.
+    expect(() => loadCorpus(null as unknown as Record<string, unknown>)).toThrow(
+      'patterns/corpus/corpus: root',
+    );
+    expect(() => loadCorpus([] as unknown as Record<string, unknown>)).toThrow(
+      'patterns/corpus/corpus: root',
+    );
+    const arrayRow = JSON.parse(JSON.stringify(rest)) as Record<string, unknown[]>;
+    arrayRow.bash![0] = [];
+    expect(() => loadCorpus(arrayRow as Record<string, unknown>)).toThrow(
+      'patterns/corpus/bash.json: 0',
+    );
+    const crossDupe = JSON.parse(JSON.stringify(rest)) as Record<string, Record<string, unknown>[]>;
+    crossDupe.python![0]!.id = crossDupe.bash![0]!.id;
+    expect(() => loadCorpus(crossDupe)).toThrow('patterns/corpus/python.json: 0.id');
   });
 
   it('halts on a snippet ask the chat could not say', () => {
@@ -271,5 +288,22 @@ describe('the integration stack', () => {
 
   it('is the same list for the same seeds', () => {
     expect(integrationSnippets(seeds)).toEqual(integrationSnippets(seeds));
+  });
+
+  it('re-seasons idempotently without duplicating prior integration snippets', () => {
+    const first = integrationSnippets(seeds);
+    const once = withIntegration(DEFAULT_CORPUS, first);
+    const twice = withIntegration(once, first);
+    expect(twice.snippets).toHaveLength(once.snippets.length);
+    expect(twice.byStack.integration).toEqual(once.byStack.integration);
+    expect(corpusFingerprint(twice)).toBe(corpusFingerprint(once));
+    const envelope = first.find((x) => x.band >= 5)!.code;
+    expect(surprisal(twice.model, envelope)).toBe(surprisal(once.model, envelope));
+
+    // Replacing with a different integration seed set drops prior integration entries.
+    const next = integrationSnippets([{ server: 'other-srv', policy: 'naive', tools: ['ping'] }]);
+    const replaced = withIntegration(once, next);
+    expect(replaced.byStack.integration).toEqual(next);
+    expect(replaced.snippets.filter((s) => s.stack === 'integration')).toEqual(next);
   });
 });

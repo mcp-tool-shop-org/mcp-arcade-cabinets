@@ -9,13 +9,16 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import {
+  callModelWith,
   chunk,
   chunkEven,
   claimsRepeat,
   corpusTopics,
   crossBracketTwins,
+  Fail,
   familyClash,
   groupCandidates,
+  isPermanentCallError,
   keepFirstPassing,
   lineKey,
   makeGate,
@@ -171,6 +174,72 @@ describe('readOllamaNdjson', () => {
     });
     const got = await readOllamaNdjson(stream, 'test-model');
     expect(got).toEqual({ text: 'hi caf\u00e9', tokens: { in: 12, out: 7 } });
+  });
+});
+
+describe('callModelWith', () => {
+  it('does not retry permanent errors, timeouts, or non-429 4xx refusals', async () => {
+    const timeoutErr = Object.assign(new Error('timed out'), { name: 'TimeoutError' });
+    const cases = [
+      new Fail('missing key', 'OPENROUTER_API_KEY is not set'),
+      new Fail('bad model', 'unknown route'),
+      new Fail('model refused', 'openrouter x: HTTP 401 unauthorized', { status: 401 }),
+      new Fail('model refused', 'ollama x: HTTP 404 not found', { status: 404 }),
+      new Fail('timeout', 'ollama did not answer', { cause: timeoutErr }),
+      timeoutErr,
+    ];
+    for (const err of cases) {
+      expect(isPermanentCallError(err), err.message).toBe(true);
+      let calls = 0;
+      await expect(
+        callModelWith(
+          async () => {
+            calls += 1;
+            throw err;
+          },
+          'id',
+          'sys',
+          'usr',
+          {},
+          async () => {},
+        ),
+      ).rejects.toThrow();
+      expect(calls, err.message).toBe(1);
+    }
+  });
+
+  it('retries transient failures once and backs off on busy 429', async () => {
+    let calls = 0;
+    const ok = await callModelWith(
+      async () => {
+        calls += 1;
+        if (calls === 1) throw new Fail('bad answer', 'not json');
+        return { text: '["fine"]', tokens: { in: 1, out: 1 }, cost: null };
+      },
+      'id',
+      'sys',
+      'usr',
+      {},
+      async () => {},
+    );
+    expect(calls).toBe(2);
+    expect(ok.attempts).toBe(2);
+
+    let busyCalls = 0;
+    const waited = await callModelWith(
+      async () => {
+        busyCalls += 1;
+        if (busyCalls === 1) throw new Fail('busy', 'ollama x: HTTP 429', { status: 429 });
+        return { text: '["ok"]', tokens: { in: 1, out: 1 }, cost: null };
+      },
+      'id',
+      'sys',
+      'usr',
+      {},
+      async () => {},
+    );
+    expect(busyCalls).toBe(2);
+    expect(waited.waits).toBe(1);
   });
 });
 

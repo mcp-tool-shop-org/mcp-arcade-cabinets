@@ -79,20 +79,21 @@ export function askIsBound(ask: string): boolean {
   return STORY_NOUN.test(ask);
 }
 
-function loadStack(raw: unknown, stack: Stack): Snippet[] {
+function loadStack(raw: unknown, stack: Stack, seenIds: Set<string> = new Set()): Snippet[] {
   const file = `${stack}.json`;
   if (!Array.isArray(raw)) fail(file, 'root', 'a corpus file is a list of snippets');
   if (raw.length < 20) fail(file, 'root', 'a stack carries at least 20 snippets');
-  const ids = new Set<string>();
   return raw.map((row, i) => {
-    if (typeof row !== 'object' || row === null) fail(file, String(i), 'a snippet is an object');
+    if (typeof row !== 'object' || row === null || Array.isArray(row)) {
+      fail(file, String(i), 'a snippet is an object');
+    }
     const rec = row as Record<string, unknown>;
     const key = (k: string) => `${i}.${k}`;
     const id = rec.id;
-    if (typeof id !== 'string' || id.trim() === '' || ids.has(id)) {
+    if (typeof id !== 'string' || id.trim() === '' || seenIds.has(id)) {
       fail(file, key('id'), 'an id is a non-empty string and no two snippets share one');
     }
-    ids.add(id);
+    seenIds.add(id);
     if (rec.stack !== stack) fail(file, key('stack'), `a snippet in this file says it is ${stack}`);
     const band = rec.band;
     if (typeof band !== 'number' || !Number.isInteger(band) || band < 1 || band > 7) {
@@ -271,10 +272,14 @@ export function codeLines(snippet: Snippet): string[] {
 }
 
 export function loadCorpus(raw: Record<string, unknown>): Corpus {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    fail('corpus', 'root', 'a corpus pack is an object keyed by stack');
+  }
   const byStack: Record<string, Snippet[]> = {};
   const snippets: Snippet[] = [];
+  const seenIds = new Set<string>();
   for (const stack of CORPUS_STACKS) {
-    const list = loadStack(raw[stack], stack);
+    const list = loadStack(raw[stack], stack, seenIds);
     byStack[stack] = list;
     snippets.push(...list);
   }
@@ -418,7 +423,9 @@ export function withIntegration(corpus: Corpus, snippets: readonly Snippet[]): C
   if (snippets.length === 0) return corpus;
   // The model is rebuilt over the seasoned corpus so an integration snippet is
   // valued by a model that has seen its envelopes (the review's second change).
-  const all = [...corpus.snippets, ...snippets];
+  // Strip any prior integration snippets so re-seasoning stays idempotent.
+  const base = corpus.snippets.filter((s) => s.stack !== 'integration');
+  const all = [...base, ...snippets];
   return {
     snippets: all,
     byStack: { ...corpus.byStack, integration: [...snippets] },

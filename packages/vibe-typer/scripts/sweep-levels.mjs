@@ -165,6 +165,7 @@ function runOne(pkg, integration, { level, tier, bot, seed, cap }) {
     }
   }
   return {
+    drainPerSec: state.plan.drainPerSec,
     seconds: ticks * pkg.DT,
     compactions,
     nags,
@@ -351,6 +352,9 @@ async function main() {
   }
   const { seeds, cap } = readFlags(flags);
   const pkg = await loadPackage();
+  if (flags.bot !== undefined && !pkg.parseBot(String(flags.bot))) {
+    die(`unknown bot ${flags.bot}`);
+  }
   const integration = pkg.integrationFrom(path.resolve(ROOT, 'fixtures/tapes'));
   const levels = pkg.DEFAULT_PATTERNS.levels.levels;
 
@@ -385,8 +389,12 @@ async function main() {
 
   const rows = [];
   for (const { tier, bot } of runs) {
+    const resolvedTier = pkg.tierContext(pkg.DEFAULT_PATTERNS, tier);
     for (const [i, def] of levels.entries()) {
       const out = seeds.map((seed) => runOne(pkg, integration, { level: i, tier, bot, seed, cap }));
+      const resolvedDrain =
+        out[0]?.drainPerSec ??
+        (def.drainPerSec ?? resolvedTier.drainPerSec) * resolvedTier.drainScale;
       rows.push({
         level: i,
         id: def.id,
@@ -394,7 +402,7 @@ async function main() {
         band: `${def.bandMin}-${def.bandMax}`,
         tier,
         bot,
-        drainPerSec: def.drainPerSec,
+        drainPerSec: Number(resolvedDrain.toFixed(6)),
         seconds: Math.round(mean(out.map((r) => r.seconds))),
         compactions: out.reduce((a, r) => a + r.compactions, 0),
         nags: out.map((r) => r.nags),

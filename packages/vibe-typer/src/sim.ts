@@ -340,6 +340,20 @@ export function corpusOf(state: RunState): Corpus {
  * first one offered for a buffer wins, and the planner drops it once the
  * level has taken its requests.
  */
+function isFeedableSnippet(snippet: unknown): snippet is Snippet {
+  if (!snippet || typeof snippet !== 'object' || Array.isArray(snippet)) return false;
+  const s = snippet as Snippet;
+  if (typeof s.id !== 'string' || s.id === '') return false;
+  if (typeof s.stack !== 'string' || !(STACKS as readonly string[]).includes(s.stack)) {
+    return false;
+  }
+  if (typeof s.title !== 'string') return false;
+  if (!Array.isArray(s.topics) || s.topics.some((t) => typeof t !== 'string')) return false;
+  if (!Array.isArray(s.notes) || s.notes.some((n) => typeof n !== 'string')) return false;
+  if (typeof s.code !== 'string' || /[^\x20-\x7e\n]/.test(s.code)) return false;
+  return codeLines(s).length > 0;
+}
+
 export function feedRequests(
   state: RunState,
   items: readonly Snippet[],
@@ -351,7 +365,7 @@ export function feedRequests(
   // all, so a client that sent twelve requests into a buffer with room for
   // two was told the call succeeded — and the shell's prefetch had to guess
   // from `suppliedCount`.
-  if (!ctx) return { taken: 0, dropped: items.length };
+  if (!ctx || state.over) return { taken: 0, dropped: items.length };
   if (items.length === 0) return { taken: 0, dropped: 0 };
   // The level these were written for: a client peeks the next level and
   // writes against its stack, its band and its product, so that is the
@@ -365,17 +379,8 @@ export function feedRequests(
     // The planner takes at most one level's worth and the buffer is the
     // only thing holding the rest, so an unbounded push is a buffer a
     // long-lived container session can grow without end. Past the cap — or
-    // when a snippet has no typeable code lines — the request is dropped.
-    if (
-      ctx.supplied.length >= cap ||
-      !snippet ||
-      typeof snippet.id !== 'string' ||
-      snippet.id === '' ||
-      typeof snippet.stack !== 'string' ||
-      !(STACKS as readonly string[]).includes(snippet.stack) ||
-      typeof snippet.code !== 'string' ||
-      codeLines(snippet).length === 0
-    ) {
+    // when a snippet is malformed or untypeable — the request is dropped.
+    if (ctx.supplied.length >= cap || !isFeedableSnippet(snippet)) {
       dropped += 1;
       continue;
     }
@@ -414,7 +419,7 @@ export function feedProduct(state: RunState, product: string): 'set' | 'already 
   const ctx = runs.get(state);
   // No run context at all is a caller bug — a state this module did not
   // mint — and reads as a name that cannot be taken.
-  if (!ctx) return 'already set';
+  if (!ctx || state.over) return 'already set';
   if (ctx.suppliedProduct !== null) return 'already set';
   const name = product.trim();
   if (name === '') return 'empty';
@@ -434,7 +439,7 @@ export function feedReaction(
   requestId?: string,
 ): 'waiting' | 'dropped' {
   const ctx = runs.get(state);
-  if (!ctx) return 'dropped';
+  if (!ctx || state.over) return 'dropped';
   if (ctx.reaction !== null) return 'dropped';
   const text = line.trim();
   if (text === '') return 'dropped';
@@ -688,6 +693,15 @@ export function createRun(opts: CreateRunOpts): RunState {
   const tier = opts.tier;
   if (!Number.isInteger(tier) || tier < 0 || tier > 3) {
     throw new Error(`createRun: tier must be 0..3 (got ${String(tier)})`);
+  }
+  if (
+    !opts.endless &&
+    opts.levelIndex !== undefined &&
+    (!Number.isInteger(opts.levelIndex) || opts.levelIndex < 0)
+  ) {
+    throw new Error(
+      `createRun: levelIndex must be a non-negative integer (got ${String(opts.levelIndex)})`,
+    );
   }
   const set = opts.levers ?? DEFAULT_PATTERNS;
   const base = opts.corpus ?? DEFAULT_CORPUS;
@@ -1332,6 +1346,9 @@ export function stepRun(state: RunState, input: RunInput, dt: number): RunState 
   }
   const ctx = state && typeof state === 'object' ? runs.get(state) : undefined;
   if (!ctx) throw new Error('stepRun: unknown run state');
+  if (!Number.isFinite(state.clock + dt)) {
+    throw new Error('stepRun: dt overflows the run clock');
+  }
   state.events.length = 0;
   if (state.over) return state;
   state.clock += dt;

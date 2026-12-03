@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
+import { gateCode, VALUE_TOLERANCE } from '../src/codegate';
 import { DEFAULT_CORPUS, integrationSnippets, withIntegration } from '../src/corpus';
 import { LinePicker } from '../src/lines';
 import { DEFAULT_PATTERNS, lineFault } from '../src/patterns';
-import { levelDefAt, planLevel, type PlanOpts } from '../src/level';
+import { endlessPeek, levelDefAt, planLevel, type PlanOpts } from '../src/level';
+import { createRun, feedRequests } from '../src/sim';
 import { seededRandom } from '../src/seed';
-import type { LevelPlan, Stack, Tier } from '../src/types';
+import type { LevelPlan, Snippet, Stack, Tier } from '../src/types';
 
 /**
  * The corpus every test here plans from: the default one with the integration
@@ -334,6 +336,43 @@ describe('planning a level', () => {
     });
     expect(made.requests[0]!.creep).toBeDefined();
     expect(made.requests[0]!.creep!.line.trim()).not.toBe('');
+  });
+
+  it('falls back cleanly to the corpus when endless seat feeding yields no usable requests', () => {
+    const seed = 9;
+    const tier: Tier = 0;
+    const levelIndex = 1;
+    const peeked = endlessPeek({ set: DEFAULT_PATTERNS, seed, tier, levelIndex });
+
+    // All-rejected candidates through gateCode yield 0 usable snippets for feedRequests.
+    const rejected: Snippet[] = [];
+    for (const bad of ['x = 1\t', 'not ascii \u2014', '']) {
+      const gated = gateCode(
+        { ask: 'make {product} run this', code: bad, title: 'bad', notes: [] },
+        {
+          stack: peeked.stack,
+          bandMin: peeked.bandMin,
+          bandMax: peeked.bandMax,
+          corpus: DEFAULT_CORPUS,
+          set: DEFAULT_PATTERNS.difficulty,
+          tolerance: VALUE_TOLERANCE,
+        },
+      );
+      if (gated.ok) rejected.push(gated.snippet);
+    }
+    expect(rejected).toHaveLength(0);
+
+    const state = createRun({ seed, tier, endless: true });
+    expect(feedRequests(state, rejected)).toEqual({ taken: 0, dropped: 0 });
+
+    const baseline = plan({ levelIndex, seed, tier, endless: true });
+    const withEmptySupplied = plan({ levelIndex, seed, tier, endless: true, supplied: [] });
+    expect(withEmptySupplied.stack).toBe(peeked.stack);
+    expect(withEmptySupplied.product).toBe(peeked.product);
+    expect(withEmptySupplied.requests).toHaveLength(DEFAULT_PATTERNS.levels.endless.requests);
+    expect(withEmptySupplied.requests.map((r) => r.snippet.id)).toEqual(
+      baseline.requests.map((r) => r.snippet.id),
+    );
   });
 
   it('plans the integration stack from tape-seasoned snippets', () => {

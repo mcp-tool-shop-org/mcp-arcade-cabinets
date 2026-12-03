@@ -504,6 +504,14 @@ describe('the parts the gate is built from', () => {
     expect(a).toBe(b);
     expect(a!.min).toBeLessThanOrEqual(a!.max);
     expect(bandRange(DEFAULT_CORPUS, SET, 'integration', 1, 7)).toBeNull();
+
+    // Distinct DifficultySet instances on the same Corpus must not hit a stale cache entry.
+    const doubledSet = { ...SET, weights: { ...SET.weights, scale: SET.weights.scale * 2 } };
+    const c = bandRange(DEFAULT_CORPUS, doubledSet, 'python', 1, 2);
+    expect(c).not.toBeNull();
+    expect(c!.min).toBeCloseTo(a!.min * 2, 6);
+    expect(c!.max).toBeCloseTo(a!.max * 2, 6);
+    expect(bandRange(DEFAULT_CORPUS, SET, 'python', 1, 2)).toBe(a);
   });
 });
 
