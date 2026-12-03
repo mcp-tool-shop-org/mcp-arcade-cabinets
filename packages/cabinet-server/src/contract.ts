@@ -112,8 +112,16 @@ let FILE = 'tools.json';
  * operator who meets it has nothing to change, and a message that reads like
  * a setting they got wrong sends them looking for one.
  */
-const BUILD_FAULT =
+export const BUILD_FAULT =
   'the listing shipped with this build and its tool contract disagree; this is a build fault, not a setting';
+
+export function parseCatalogListing(raw: string, file: string): unknown {
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    throw new Error(`${file}: invalid json; ${BUILD_FAULT}`);
+  }
+}
 
 let REMEDY: string | null = null;
 

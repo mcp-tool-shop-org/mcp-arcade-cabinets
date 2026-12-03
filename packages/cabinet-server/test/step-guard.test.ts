@@ -76,7 +76,7 @@ describe('the step guard', () => {
     step(0.01);
     step(0.02);
     expect(seen).toEqual([0.01, 0.02]);
-    expect(faults).toEqual({ count: 0, said: false });
+    expect(faults).toEqual({ count: 0, consecutive: 0, said: false });
   });
 
   it('calls the round stuck only after a couple of ticks, not on one bad tick', () => {
@@ -95,5 +95,35 @@ describe('the step guard', () => {
     for (let n = 1; n < STUCK_FAULTS; n++) step(0.01);
     expect(faults.count).toBe(STUCK_FAULTS);
     expect(isStuck(faults)).toBe(true);
+  });
+
+  it('resets consecutive faults on a successful step so isolated faults do not stick', () => {
+    const faults = createStepFaults();
+    let bad = true;
+    const step = guardStep(
+      () => {
+        if (bad) throw new Error('transient');
+      },
+      faults,
+      () => {},
+    );
+    step(0.01);
+    step(0.01);
+    expect(isStuck(faults)).toBe(false);
+    bad = false;
+    step(0.01);
+    expect(faults.count).toBe(2);
+    expect(faults.consecutive).toBe(0);
+    bad = true;
+    step(0.01);
+    step(0.01);
+    expect(faults.count).toBe(4);
+    expect(faults.consecutive).toBe(2);
+    expect(isStuck(faults)).toBe(false);
+    step(0.01);
+    expect(isStuck(faults)).toBe(true);
+    bad = false;
+    step(0.01);
+    expect(isStuck(faults)).toBe(false);
   });
 });

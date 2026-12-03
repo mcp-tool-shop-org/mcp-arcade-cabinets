@@ -93,6 +93,9 @@ function walkForbidden(
   seen.add(value);
   try {
     if (Array.isArray(value)) {
+      if (path !== 'atoms' && path !== 'rows' && path !== 'facts') {
+        throw new TapeError(`${path || '(root)'} must not be an array`);
+      }
       for (let i = 0; i < value.length; i++) {
         walkForbidden(value[i], `${path}[${i}]`, depth + 1, seen);
       }
@@ -132,6 +135,10 @@ function asStringOrNull(value: unknown, path: string): string | null {
   return asString(value, path);
 }
 
+const HEADER_UNPRINTABLE =
+  // eslint-disable-next-line no-control-regex -- C0, DEL, C1, separators, zero-width, and bidi controls are rejected in headers
+  /[\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/;
+
 /**
  * A header field that reaches a cabinet's field. Same string rules as
  * `asString` plus the header constraint: one line, bounded, and never a
@@ -143,11 +150,8 @@ function asHeaderString(value: unknown, path: string): string {
   if (s.length > HEADER_MAX_CHARS) {
     throw new TapeError(`${path} must be at most ${HEADER_MAX_CHARS} characters, got ${s.length}`);
   }
-  for (let i = 0; i < s.length; i++) {
-    const code = s.charCodeAt(i);
-    if (code < 0x20 || code === 0x7f) {
-      throw new TapeError(`${path} must be one line of printable text`);
-    }
+  if (HEADER_UNPRINTABLE.test(s)) {
+    throw new TapeError(`${path} must be one line of printable text`);
   }
   // Name the field and the class, never the value: this message is rendered
   // straight into a player-facing transcript by the cabinets' load-failure

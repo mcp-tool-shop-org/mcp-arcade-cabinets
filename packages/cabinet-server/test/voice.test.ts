@@ -522,5 +522,25 @@ describe('a live worker that answers with something else', () => {
     expect(seenInit[1]?.redirect).toBe('error');
     expect(big.status).toBe('receipt failed');
     expect(big.error).toBe(BAD_PAYLOAD);
+
+    for (const nonTrueOk of ['false', 1, 'true']) {
+      const truthyFetch = (async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({ ...receipt(true).receipt, ok: nonTrueOk, url: TAKE_URL }),
+      })) as unknown as typeof fetch;
+      const res = await speakLine(JOB, { url: '/voice', fetchImpl: truthyFetch });
+      expect(res.status, String(nonTrueOk)).toBe('receipt failed');
+    }
+
+    const rejected = createVoicer({
+      speak: () => Promise.reject(new Error('unexpected throw')),
+      play: () => expect.unreachable('nothing plays on rejection'),
+      captionSeconds: 2.4,
+    });
+    rejected.job(JOB);
+    await flush();
+    expect(rejected.stats().noWorker).toBe(1);
+    expect(rejected.status()).toBe(VOICE_WORDS.noAnswer);
   });
 });

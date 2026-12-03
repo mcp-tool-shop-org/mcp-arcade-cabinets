@@ -29,7 +29,7 @@ import {
 } from '@mcp-arcade-cabinets/vibe-typer';
 import { botFor, integrationFrom, parseBot } from '@mcp-arcade-cabinets/vibe-typer/src/play';
 
-import { assertCatalogTools, VIBE_CONTRACT, type ToolDef } from './contract';
+import { assertCatalogTools, parseCatalogListing, VIBE_CONTRACT, type ToolDef } from './contract';
 import {
   BOT_NOTE,
   leverRows,
@@ -93,7 +93,11 @@ function checkVibeCatalogListing(): void {
   } catch {
     return;
   }
-  assertCatalogTools(JSON.parse(raw) as unknown, VIBE_CONTRACT, 'catalog/tools.vibe.json');
+  assertCatalogTools(
+    parseCatalogListing(raw, 'catalog/tools.vibe.json'),
+    VIBE_CONTRACT,
+    'catalog/tools.vibe.json',
+  );
 }
 
 /**
@@ -377,12 +381,19 @@ export async function startVibeStdio(
     clearInterval(timer);
   };
   const transport = new StdioServerTransport();
-  transport.onclose = clearTimers;
   onShutdown?.(async () => {
     clearTimers();
     await transport.close();
   });
   await server.connect(transport);
+  const prevOnClose = transport.onclose;
+  transport.onclose = () => {
+    try {
+      clearTimers();
+    } finally {
+      prevOnClose?.();
+    }
+  };
   process.stderr.write(
     vibeTagged(`${VIBE_SERVER_VERSION}: endless under ${h.bot}, tools listed\n`),
   );

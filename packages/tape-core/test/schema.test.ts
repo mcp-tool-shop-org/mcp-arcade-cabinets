@@ -331,4 +331,16 @@ describe('the size of a tape the loader will take', () => {
     expect(() => loadTape(extraSeat)).toThrow(TapeError);
     expect(() => loadTape(extraSeat)).toThrow(/unexpected key/);
   });
+
+  it('rejects C1 controls, line separators, zero-width, and bidi overrides in headers, and rejects arrays on scalar fields', () => {
+    for (const bad of ['a\u0085b', 'a\u2028b', 'a\u2029b', 'a\u200bb', 'a\u202eb', 'a\ufeffb']) {
+      const raw = clone();
+      raw.server_name = bad;
+      expect(() => loadTape(raw), JSON.stringify(bad)).toThrow(/printable/);
+    }
+
+    const hugeScalarArray = clone();
+    hugeScalarArray.bout_id = Array.from({ length: 100_000 }, () => 'x');
+    expect(() => loadTape(hugeScalarArray)).toThrow(/must not be an array/);
+  });
 });

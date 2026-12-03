@@ -12,7 +12,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { build } from 'esbuild';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { CONTRACT } from '../src/contract';
+import { BUILD_FAULT, CONTRACT, parseCatalogListing } from '../src/contract';
 import { BOT_NOTE, SEED_NOTE, STOP_NOTE, tierNote, VARIABLE_ROWS } from '../src/env';
 import { FORBIDDEN } from '../src/gate';
 import {
@@ -476,6 +476,12 @@ describe('the voice hook on the surface with no screen', () => {
       'payload',
     );
     expect(voiceNoteFor({ status: 'speak failed', receipt: null, ms: 1 })).toBe('speak');
+    expect(
+      voiceNoteFor({ status: 'receipt failed', receipt: null, ms: 1, error: 'bad payload' }),
+    ).toBe('unreadable');
+    expect(voiceNoteFor({ status: 'no worker', receipt: null, ms: 1, why: 'timeout' })).toBe(
+      'timeout',
+    );
     // A working worker and a take that is wrong about itself earns none, and
     // 'no worker' is the one case the shipping sentences already said well.
     expect(voiceNoteFor({ status: 'receipt failed', receipt: null, ms: 1 })).toBeNull();
@@ -522,8 +528,23 @@ describe('the voice hook on the surface with no screen', () => {
     );
     mkdirSync(path.join(dir, 'subdir.tape.json'));
     writeFileSync(path.join(dir, 'huge.tape.json'), 'x'.repeat(2 * 1024 * 1024 + 10));
-    const loaded = listTapes(dir);
+    const warns: string[] = [];
+    const loaded = listTapes(dir, path.join(dir, 'does-not-exist'), (line) => warns.push(line));
     expect(loaded.map((t) => t.name)).toEqual(['naive-ndjson']);
+    expect(warns).toContain('operator tapes dir did not load (unreadable)\n');
+
+    const shadowOverlay = makeTempDir('tapes-shadow-');
+    cpSync(
+      path.join(BAKED_TAPES, 'naive-ndjson.tape.json'),
+      path.join(shadowOverlay, 'naive-ndjson.tape.json'),
+    );
+    const shadowWarns: string[] = [];
+    listTapes(dir, shadowOverlay, (line) => shadowWarns.push(line));
+    expect(shadowWarns).toContain('operator tape naive-ndjson: shadowed by baked tape\n');
+
+    expect(() => parseCatalogListing('{not json', 'catalog/tools.json')).toThrow(
+      new RegExp(`catalog/tools\\.json: invalid json; ${BUILD_FAULT}`),
+    );
   });
 
   it('probe recovery bumps takeGen so a stale 401 take does not drop the live worker', async () => {

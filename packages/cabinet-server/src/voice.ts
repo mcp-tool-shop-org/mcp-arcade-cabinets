@@ -97,7 +97,7 @@ function baseUrl(url: string): string {
   return url.replace(/\/+$/, '');
 }
 
-async function readJsonCapped(res: Response, maxBytes: number): Promise<unknown> {
+export async function readJsonCapped(res: Response, maxBytes: number): Promise<unknown> {
   const lenHeader = res.headers?.get?.('content-length');
   if (lenHeader !== null && lenHeader !== undefined) {
     const declared = Number(lenHeader);
@@ -255,7 +255,7 @@ export async function speakLine(
       return { receipt: null, status: 'receipt failed', ms, error: BAD_PAYLOAD };
     }
     const r = raw as unknown as VoiceReceipt;
-    if (!r.ok) return { receipt: r, status: 'receipt failed', ms };
+    if (r.ok !== true) return { receipt: r, status: 'receipt failed', ms };
     // A passed receipt whose url is not the worker's own take path is not a
     // take: treat it as a failed receipt so nothing downstream plays it.
     if (typeof r.url !== 'string' || !AUDIO_URL.test(r.url)) {
@@ -385,41 +385,49 @@ export function createVoicer(opts: VoicerOpts): Voicer {
       }
       stats.asked += 1;
       say(VOICE_WORDS.asked);
-      void opts.speak(job).then((a) => {
-        if (!pending || pending.token !== mine) return;
-        pending = null;
-        stats.msSum += a.ms;
-        if (a.status === 'voiced' && a.receipt?.url) {
-          stats.voiced += 1;
-          if (a.receipt.cached) stats.cached += 1;
-          ready = { job, url: a.receipt.url };
-          say(VOICE_WORDS.receipt);
-          return;
-        }
-        if (a.status === 'receipt failed') {
-          stats.receiptFailed += 1;
-          say(receiptWords(a.error));
-          return;
-        }
-        if (a.status === 'speak failed') {
-          stats.speakFailed += 1;
-          say(VOICE_WORDS.speakFailed);
-          return;
-        }
-        if (a.status === 'no worker') {
+      void opts
+        .speak(job)
+        .then((a) => {
+          if (!pending || pending.token !== mine) return;
+          pending = null;
+          stats.msSum += a.ms;
+          if (a.status === 'voiced' && a.receipt?.url) {
+            stats.voiced += 1;
+            if (a.receipt.cached) stats.cached += 1;
+            ready = { job, url: a.receipt.url };
+            say(VOICE_WORDS.receipt);
+            return;
+          }
+          if (a.status === 'receipt failed') {
+            stats.receiptFailed += 1;
+            say(receiptWords(a.error));
+            return;
+          }
+          if (a.status === 'speak failed') {
+            stats.speakFailed += 1;
+            say(VOICE_WORDS.speakFailed);
+            return;
+          }
+          if (a.status === 'no worker') {
+            stats.noWorker += 1;
+            say(noWorkerWords(a.why));
+            return;
+          }
+          stats.refused += 1;
+          // One static phrase per class, and never `a.error`. This used to
+          // interpolate the worker's own error word behind a filter of digits
+          // and path separators only, so an engine, a model or a vendor name
+          // in a worker's refusal body landed on the bezel. The sibling
+          // voicer refused exactly this and wrote down why; the rule is one
+          // rule and this is the half that was not keeping it (G17).
+          say(refusedWords(a.refused));
+        })
+        .catch(() => {
+          if (!pending || pending.token !== mine) return;
+          pending = null;
           stats.noWorker += 1;
-          say(noWorkerWords(a.why));
-          return;
-        }
-        stats.refused += 1;
-        // One static phrase per class, and never `a.error`. This used to
-        // interpolate the worker's own error word behind a filter of digits
-        // and path separators only, so an engine, a model or a vendor name
-        // in a worker's refusal body landed on the bezel. The sibling
-        // voicer refused exactly this and wrote down why; the rule is one
-        // rule and this is the half that was not keeping it (G17).
-        say(refusedWords(a.refused));
-      });
+          say(VOICE_WORDS.noAnswer);
+        });
     },
     tick(t, caption, breather, ended) {
       now = t;

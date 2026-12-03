@@ -177,7 +177,8 @@ export const GATE_FIX: Record<GateReason, string> = {
 };
 
 function argOf(args: unknown, key: string): unknown {
-  if (typeof args !== 'object' || args === null) return undefined;
+  if (typeof args !== 'object' || args === null || Array.isArray(args)) return undefined;
+  if (!Object.hasOwn(args, key)) return undefined;
   return (args as Record<string, unknown>)[key];
 }
 

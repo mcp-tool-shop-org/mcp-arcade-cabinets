@@ -19,12 +19,14 @@
 export interface StepFaults {
   /** Steps that threw and were swallowed since the server started. */
   count: number;
+  /** Consecutive steps that threw; reset to 0 on any successful step. */
+  consecutive: number;
   /** Whether the one line has been written. */
   said: boolean;
 }
 
 export function createStepFaults(): StepFaults {
-  return { count: 0, said: false };
+  return { count: 0, consecutive: 0, said: false };
 }
 
 /** The one line a fault writes, in the same words as the other misses here. */
@@ -44,7 +46,7 @@ export const STUCK_FAULTS = 3;
 
 /** Whether the round has stopped moving. The counter already existed; this is the reading. */
 export function isStuck(faults: StepFaults): boolean {
-  return faults.count >= STUCK_FAULTS;
+  return faults.consecutive >= STUCK_FAULTS;
 }
 
 /**
@@ -71,8 +73,10 @@ export function guardStep(
   return (dt: number) => {
     try {
       step(dt);
+      faults.consecutive = 0;
     } catch {
       faults.count += 1;
+      faults.consecutive += 1;
       if (!faults.said) {
         faults.said = true;
         write(STEP_FAULT_LINE);

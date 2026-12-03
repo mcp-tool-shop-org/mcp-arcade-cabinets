@@ -95,6 +95,32 @@ describe('the hand-written statements of the tool set', () => {
     );
   });
 
+  it("the typing cabinet's Catalog listing prose names the count and every lever it carries", () => {
+    const yaml = read('catalog/server.vibe.yaml');
+    const flat = flatten(yaml);
+
+    const stated = matchAll(flat, /\b(\w+) tools:/gi).map((w) => w.toLowerCase());
+    expect(
+      stated,
+      'catalog/server.vibe.yaml no longer states the tool set the way this gate reads it',
+    ).toHaveLength(1);
+    expect(stated[0]).toBe(countWord(VIBE_TOOL_NAMES.length));
+
+    const startIdx = flat.toLowerCase().indexOf(`${stated[0]} tools:`);
+    const listing = flat.slice(startIdx);
+    for (const name of VIBE_TOOL_NAMES) {
+      expect(listing, `catalog/server.vibe.yaml does not name ${name}`).toMatch(
+        new RegExp(`\\b${name}\\b`),
+      );
+    }
+
+    const every = matchAll(flat, /\b(\w+) tools(?![.\w])/gi).map((w) => w.toLowerCase());
+    expect(
+      every,
+      'a statement of the tool set in catalog/server.vibe.yaml that nothing checks',
+    ).toEqual(stated);
+  });
+
   it("the image header and the image label state each cabinet's own count", () => {
     const flat = flatten(read('Dockerfile'));
 
@@ -172,16 +198,10 @@ describe('the hand-written statements of the tool set', () => {
    * it into release.yml, which is another domain's file.
    */
   it.runIf(process.env.CABINET_PIN_GATE === 'on')(
-    'the listing pin is an ancestor of HEAD and no older than the newest src commit',
+    'the listing pins are ancestors of HEAD and no older than the newest src commit',
     () => {
-      const yaml = read('catalog/server.yaml');
-      const pin = /^\s*commit:\s*([0-9a-f]{40})\s*$/m.exec(yaml)?.[1];
-      expect(pin, 'catalog/server.yaml carries no source.commit').toBeDefined();
-
       const git = (args: string[]) =>
         execFileSync('git', args, { cwd: ROOT, encoding: 'utf8' }).trim();
-
-      expect(() => git(['merge-base', '--is-ancestor', pin!, 'HEAD'])).not.toThrow();
 
       const newestSrc = git([
         'log',
@@ -192,11 +212,18 @@ describe('the hand-written statements of the tool set', () => {
         'packages/cabinet-server/src',
       ]);
       expect(newestSrc, 'no commit touching the cabinet server source').not.toBe('');
-      // The pin is fresh when the newest src commit is at or behind it.
-      expect(
-        () => git(['merge-base', '--is-ancestor', newestSrc, pin!]),
-        'src has moved past the listing pin; bump source.commit to the landing SHA',
-      ).not.toThrow();
+
+      for (const catalogFile of ['catalog/server.yaml', 'catalog/server.vibe.yaml']) {
+        const yaml = read(catalogFile);
+        const pin = /^\s*commit:\s*([0-9a-f]{40})\s*$/m.exec(yaml)?.[1];
+        expect(pin, `${catalogFile} carries no source.commit`).toBeDefined();
+        expect(() => git(['merge-base', '--is-ancestor', pin!, 'HEAD'])).not.toThrow();
+        // The pin is fresh when the newest src commit is at or behind it.
+        expect(
+          () => git(['merge-base', '--is-ancestor', newestSrc, pin!]),
+          `${catalogFile}: src has moved past the listing pin; bump source.commit to the landing SHA`,
+        ).not.toThrow();
+      }
     },
   );
 });

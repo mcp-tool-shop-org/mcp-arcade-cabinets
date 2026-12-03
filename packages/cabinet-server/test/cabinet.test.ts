@@ -546,6 +546,11 @@ describe('the boundary', () => {
     const noHistory = createCabinet(fakeHost(), { maxLog: 0 });
     noHistory.call('view', {});
     expect(noHistory.log).toHaveLength(0);
+
+    // Arrays and inherited prototype properties are rejected by argOf.
+    expect(cab.call('fire', ['spread']).isError).toBe(true);
+    const inherited = Object.create({ verb: 'spread' }) as Record<string, unknown>;
+    expect(cab.call('fire', inherited).isError).toBe(true);
   });
 
   it('allows retrying speak when a voice attempt fails via onFail', () => {

@@ -167,6 +167,18 @@ describe('what the seat sends back', () => {
     const ok = parseRequest({ ...good, notes: ['d'.repeat(200), 'e', 'f', 'g', 'h'] });
     expect(ok?.notes).toHaveLength(3);
   });
+
+  it('preserves inner triple backticks in code and rejects malformed notes', () => {
+    const withTicks = {
+      ...good,
+      code: 's = "```md\\nhi\\n```"\nprint(s)',
+    };
+    const fenced = `\`\`\`json\n${JSON.stringify(withTicks)}\n\`\`\``;
+    expect(parseRequest(fenced)?.code).toBe(withTicks.code);
+    expect(parseRequest(JSON.stringify(withTicks))?.code).toBe(withTicks.code);
+    expect(parseRequest({ ...good, notes: 'not an array' })).toBeNull();
+    expect(parseRequest({ ...good, notes: ['ok', 42] })).toBeNull();
+  });
 });
 
 describe('askEndlessFor over an Ollama daemon', () => {

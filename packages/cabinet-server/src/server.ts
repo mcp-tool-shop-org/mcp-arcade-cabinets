@@ -25,11 +25,11 @@ import { botFor } from '@mcp-arcade-cabinets/ghost-on-the-menu/src/play';
 import { loadTape, TapeError, type Tape } from '@mcp-arcade-cabinets/tape-core';
 
 import { createCabinet, type Cabinet, type TapeSource } from './cabinet';
-import { assertCatalogTools, CONTRACT, type ToolDef } from './contract';
+import { assertCatalogTools, CONTRACT, parseCatalogListing, type ToolDef } from './contract';
 import { leverRows, SEED_NOTE, setEnv, STOP_NOTE, tierNote, VARIABLE_ROWS, wholeEnv } from './env';
 import { hostForRound, tapeCards, type Live } from './host';
 import { createStepFaults, guardStep, isStuck } from './step-guard';
-import { speakLine, voiceHealth, type SpeakAnswer } from './voice';
+import { BAD_PAYLOAD, speakLine, voiceHealth, type SpeakAnswer } from './voice';
 
 /** Seconds between liveness probes of the voice worker, off the beat. */
 export const VOICE_PROBE_S = 15;
@@ -76,13 +76,18 @@ export const DEFAULT_TAPES_DIR = path.resolve(here, '..', '..', '..', 'fixtures'
 
 const MAX_TAPE_FILE_BYTES = 2 * 1024 * 1024;
 
-function listTapesDir(dir: string, warnMissing: boolean): { name: string; tape: Tape }[] {
+function listTapesDir(
+  dir: string,
+  warnMissing: boolean,
+  warn: (line: string) => void = warnLine,
+  missingLine = 'tapes dir did not load (unreadable)\n',
+): { name: string; tape: Tape }[] {
   let names: string[];
   try {
     names = readdirSync(dir).sort();
   } catch {
     // Menu-shaped miss: never dump ENOENT/EACCES with a machine path.
-    if (warnMissing) warnLine('tapes dir did not load (unreadable)\n');
+    if (warnMissing) warn(missingLine);
     return [];
   }
   const out: { name: string; tape: Tape }[] = [];
@@ -93,11 +98,11 @@ function listTapesDir(dir: string, warnMissing: boolean): { name: string; tape: 
     try {
       const st = lstatSync(full);
       if (!st.isFile()) {
-        warnLine(`tape ${name}: unreadable\n`);
+        warn(`tape ${name}: unreadable\n`);
         continue;
       }
       if (st.size > MAX_TAPE_FILE_BYTES) {
-        warnLine(`tape ${name}: too large\n`);
+        warn(`tape ${name}: too large\n`);
         continue;
       }
       out.push({ name, tape: loadTape(JSON.parse(readFileSync(full, 'utf8'))) });
@@ -108,7 +113,7 @@ function listTapesDir(dir: string, warnMissing: boolean): { name: string; tape: 
           : err instanceof SyntaxError
             ? 'invalid json'
             : 'unreadable';
-      warnLine(`tape ${name}: ${why}\n`);
+      warn(`tape ${name}: ${why}\n`);
     }
   }
   return out;
@@ -132,14 +137,21 @@ export interface MenuTape {
  * the baked one; the mark is what lets the answer a client reads tell the
  * two apart from a mount that worked.
  */
-export function listTapes(dir: string, overlayDir?: string): MenuTape[] {
-  const baked: MenuTape[] = listTapesDir(dir, true).map((t) => ({ ...t, from: 'baked' }));
+export function listTapes(
+  dir: string,
+  overlayDir?: string,
+  warn: (line: string) => void = warnLine,
+): MenuTape[] {
+  const baked: MenuTape[] = listTapesDir(dir, true, warn).map((t) => ({ ...t, from: 'baked' }));
   const overlay = overlayDir?.trim();
   if (!overlay) return baked;
-  const extra = listTapesDir(overlay, false);
+  const extra = listTapesDir(overlay, true, warn, 'operator tapes dir did not load (unreadable)\n');
   const seen = new Set(baked.map((t) => t.name));
   for (const t of extra) {
-    if (seen.has(t.name)) continue;
+    if (seen.has(t.name)) {
+      warn(`operator tape ${t.name}: shadowed by baked tape\n`);
+      continue;
+    }
     baked.push({ ...t, from: 'operator' });
     seen.add(t.name);
   }
@@ -156,7 +168,7 @@ function checkCatalogListing(): void {
   } catch {
     return;
   }
-  assertCatalogTools(JSON.parse(raw) as unknown);
+  assertCatalogTools(parseCatalogListing(raw, 'catalog/tools.json'));
 }
 
 /**
@@ -217,17 +229,22 @@ export const VOICE_NOTES = {
   auth: "the voice worker refused this cabinet's token; the cabinet plays silent\n",
   payload: 'the voice worker refused the job; nothing was spoken\n',
   speak: 'the voice worker could not speak; the cabinet plays on\n',
+  unreadable: 'the voice worker answered with something unreadable; the cabinet plays on\n',
+  timeout: 'the voice worker timed out; the cabinet plays on\n',
 } as const;
 
 /**
  * Which note a take's outcome earns, or null for one that earns none. A
- * receipt that failed is the worker working and the take being wrong about
- * itself, and 'no worker' is already the one case both shipping sentences
- * covered honestly.
+ * normal receipt rejection is the worker working and the take being wrong
+ * about itself, and an unreachable worker is already covered by 'no worker' —
+ * except unreadable payloads (e.g. HTML 200) and timeouts, which otherwise
+ * look identical to an absent worker or silence.
  */
 export function voiceNoteFor(answer: SpeakAnswer): keyof typeof VOICE_NOTES | null {
   if (answer.status === 'refused') return answer.refused === 'auth' ? 'auth' : 'payload';
   if (answer.status === 'speak failed') return 'speak';
+  if (answer.status === 'receipt failed' && answer.error === BAD_PAYLOAD) return 'unreadable';
+  if (answer.status === 'no worker' && answer.why === 'timeout') return 'timeout';
   return null;
 }
 
@@ -248,8 +265,9 @@ export function voiceNotes(write: (line: string) => void): (answer: SpeakAnswer)
 
 /** A headless round the tools act on. Stepped by `step(dt)`; restarts at the scene. */
 export function headlessRound(opts: HeadlessOpts = {}) {
+  const warn = opts.warn ?? warnLine;
   const dir = opts.tapesDir ?? DEFAULT_TAPES_DIR;
-  const tapes = listTapes(dir, opts.tapesUserDir);
+  const tapes = listTapes(dir, opts.tapesUserDir, warn);
   const fixture = opts.fixture ?? DEFAULT_FIXTURE;
   const found = tapes.find((t) => t.name === fixture);
   if (!found) {
@@ -290,7 +308,8 @@ export function headlessRound(opts: HeadlessOpts = {}) {
   const voiceUrl = rawVoiceUrl
     ? voiceUrlOf(rawVoiceUrl.trim(), Boolean(opts.voiceToken?.trim()))
     : null;
-  const note = voiceNotes(opts.warn ?? warnLine);
+  const note = voiceNotes(warn);
+  let speakFaultSaid = false;
   // Whether the worker will speak for us. Probed via authenticated GET /stats
   // (bearer when set) with a short abort at start and on a cadence, and set
   // by every take's outcome; never on the beat. Open GET /health is not this.
@@ -407,6 +426,10 @@ export function headlessRound(opts: HeadlessOpts = {}) {
               })
               .catch(() => {
                 retry?.();
+                if (!speakFaultSaid) {
+                  speakFaultSaid = true;
+                  warn('the voice request faulted; the cabinet plays on\n');
+                }
               });
           },
         }
@@ -703,12 +726,19 @@ export async function startStdio(
     clearInterval(probeTimer);
   };
   const transport = new StdioServerTransport();
-  transport.onclose = clearTimers;
   onShutdown?.(async () => {
     clearTimers();
     await transport.close();
   });
   await server.connect(transport);
+  const prevOnClose = transport.onclose;
+  transport.onclose = () => {
+    try {
+      clearTimers();
+    } finally {
+      prevOnClose?.();
+    }
+  };
   process.stderr.write(tagged(`${SERVER_VERSION}: ${h.fixture}, tools listed\n`));
   return transport;
 }

@@ -894,6 +894,11 @@ describe('a reaction names the request it was written about', () => {
       ok: false,
       reason: 'that line was just said',
     });
+
+    // Arrays and inherited prototype properties are rejected by argOf.
+    expect(cab.call('product', ['a hat']).isError).toBe(true);
+    const inherited = Object.create({ text: 'lovely' }) as Record<string, unknown>;
+    expect(cab.call('react', inherited).isError).toBe(true);
   });
 
   it('handles upcoming queued handles, multi-level gone handles, and empty about cleanly', () => {

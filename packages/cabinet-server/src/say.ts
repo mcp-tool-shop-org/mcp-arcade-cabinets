@@ -122,9 +122,22 @@ function parseCall(args: unknown): SayCall | null {
   return { text, lead: lead as Lead };
 }
 
+const sayClients = new Map<string, Anthropic>();
+
+function claudeSayClient(key: string): Anthropic {
+  const trimmed = key.trim();
+  let client = sayClients.get(trimmed);
+  if (!client) {
+    if (sayClients.size >= 8) sayClients.clear();
+    client = new Anthropic({ apiKey: trimmed, timeout: 8_000, maxRetries: 0 });
+    sayClients.set(trimmed, client);
+  }
+  return client;
+}
+
 async function askClaude(prompt: SayPrompt, key: string): Promise<SayAnswer> {
   const t0 = Date.now();
-  const client = new Anthropic({ apiKey: key.trim(), timeout: 8_000, maxRetries: 0 });
+  const client = claudeSayClient(key);
   const def = toolDef('say');
   try {
     const response = await client.beta.messages.create({
@@ -151,8 +164,11 @@ async function askClaude(prompt: SayPrompt, key: string): Promise<SayAnswer> {
     let call: SayCall | null = null;
     let prose = false;
     for (const block of response.content) {
-      if (block.type === 'tool_use' && block.name === 'say') call = parseCall(block.input);
-      else if (block.type === 'text' && block.text.trim() !== '') prose = true;
+      if (block.type === 'tool_use' && block.name === 'say') {
+        if (call === null) call = parseCall(block.input);
+      } else if (block.type === 'text' && block.text.trim() !== '') {
+        prose = true;
+      }
     }
     return { call, tier: 'claude', model: CLAUDE_MODEL, ms, suppressed: call === null && prose };
   } catch (err) {

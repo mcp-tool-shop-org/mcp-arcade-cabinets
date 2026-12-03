@@ -15,6 +15,7 @@ import {
 import type { SeatView } from './cabinet';
 import { enumOf, toolDef, type ToolDef } from './contract';
 import { FORBIDDEN } from './gate';
+import { readJsonCapped } from './voice';
 
 export interface ChatOpts {
   /** `.../api/chat`. */
@@ -122,6 +123,9 @@ function isAbort(err: unknown): boolean {
   return false;
 }
 
+const MAX_CHAT_BYTES = 256 * 1024;
+const MAX_CHAT_ERROR_BYTES = 16 * 1024;
+
 /**
  * Map a hung or down daemon to a digit-free transport word. Same envelope as
  * ghost-on-the-menu `generate()`: timeout / down / missing / bad payload.
@@ -131,8 +135,23 @@ export function mapTransport(err: unknown, daemon: 'ollama' | 'claude'): Error {
     return new Error(`${daemon} timeout`);
   }
   const code = errCode(err);
-  if (code === 'ECONNREFUSED' || code === 'ENOTFOUND' || err instanceof TypeError) {
+  if (
+    code === 'ECONNREFUSED' ||
+    code === 'ENOTFOUND' ||
+    err instanceof TypeError ||
+    errName(err) === 'APIConnectionError'
+  ) {
     return new Error(`${daemon} down`);
+  }
+  const status =
+    err && typeof err === 'object' && 'status' in err && typeof err.status === 'number'
+      ? err.status
+      : undefined;
+  if (status !== undefined) {
+    if (status === 401 || status === 403) return new Error(`${daemon} refused`);
+    if (status === 404) return new Error(`${daemon} missing`);
+    if (status === 429) return new Error(`${daemon} rate limited`);
+    return new Error(`${daemon} error`);
   }
   return err instanceof Error ? err : new Error(String(err));
 }
@@ -150,12 +169,12 @@ export function mapTransport(err: unknown, daemon: 'ollama' | 'claude'): Error {
  * produce the word.
  *
  * Digit-free, like everything the seat may put on a status line. The body is
- * already bounded in time by the abort on the request.
+ * bounded in both time and bytes.
  */
 async function statusError(res: Response): Promise<string> {
   let error = '';
   try {
-    const j = (await res.json()) as unknown;
+    const j = await readJsonCapped(res, MAX_CHAT_ERROR_BYTES);
     if (typeof j === 'object' && j !== null && !Array.isArray(j) && 'error' in j) {
       const e = (j as { error?: unknown }).error;
       if (typeof e === 'string') error = e;
@@ -238,7 +257,7 @@ async function chatOnce(
   }
   let raw: unknown;
   try {
-    raw = (await res.json()) as unknown;
+    raw = await readJsonCapped(res, MAX_CHAT_BYTES);
   } catch {
     throw new Error('ollama bad payload');
   }
