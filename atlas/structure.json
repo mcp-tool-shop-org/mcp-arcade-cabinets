@@ -5638,7 +5638,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "6f9f2eee3b056881e49abbeb8034cc13d6a98c001a8e0050818ce4c1a9500339",
+          "hash": "bec033f489e1cc22796a159701a0f653da39873eb606bc1d57872c9b620d2a42",
           "importNames": [
             {
               "form": "import",
@@ -8325,62 +8325,57 @@
             {
               "in": "validateOllamaUrl",
               "kind": "catch",
-              "line": 365
-            },
-            {
-              "in": "validateOllamaUrl",
-              "kind": "throw",
               "line": 366
             },
             {
               "in": "validateOllamaUrl",
               "kind": "throw",
-              "line": 369
+              "line": 367
             },
             {
               "in": "validateOllamaUrl",
               "kind": "throw",
-              "line": 372
+              "line": 370
             },
             {
               "in": "validateOllamaUrl",
               "kind": "throw",
-              "line": 376
+              "line": 373
+            },
+            {
+              "in": "validateOllamaUrl",
+              "kind": "throw",
+              "line": 377
             },
             {
               "in": "readCapped",
               "kind": "throw",
-              "line": 390
+              "line": 391
             },
             {
               "in": "readCapped",
               "kind": "throw",
-              "line": 403
+              "line": 404
             },
             {
               "in": "readCapped",
               "kind": "catch",
-              "line": 409
+              "line": 410
             },
             {
               "in": "cappedField",
               "kind": "throw",
-              "line": 425
+              "line": 426
             },
             {
               "in": "generate",
               "kind": "catch",
-              "line": 467
+              "line": 469
             },
             {
               "in": "generate",
               "kind": "throw",
-              "line": 468
-            },
-            {
-              "in": "generate",
-              "kind": "throw",
-              "line": 471
+              "line": 470
             },
             {
               "in": "generate",
@@ -8390,17 +8385,17 @@
             {
               "in": "generate",
               "kind": "throw",
-              "line": 483
-            },
-            {
-              "in": "generate",
-              "kind": "catch",
-              "line": 488
+              "line": 475
             },
             {
               "in": "generate",
               "kind": "throw",
-              "line": 492
+              "line": 485
+            },
+            {
+              "in": "generate",
+              "kind": "catch",
+              "line": 490
             },
             {
               "in": "generate",
@@ -8410,80 +8405,85 @@
             {
               "in": "generate",
               "kind": "throw",
-              "line": 495
-            },
-            {
-              "in": "generate",
-              "kind": "throw",
               "line": 496
             },
             {
               "in": "generate",
+              "kind": "throw",
+              "line": 497
+            },
+            {
+              "in": "generate",
+              "kind": "throw",
+              "line": 498
+            },
+            {
+              "in": "generate",
               "kind": "catch",
-              "line": 506
+              "line": 508
             },
             {
               "in": "generate",
               "kind": "throw",
-              "line": 507
+              "line": 509
             },
             {
               "in": "generate",
               "kind": "throw",
-              "line": 511
+              "line": 513
             },
             {
               "in": "generate",
               "kind": "throw",
-              "line": 512
+              "line": 514
             },
             {
               "in": "ask",
               "kind": "throw",
-              "line": 530
+              "line": 532
             },
             {
               "in": "ask",
               "kind": "catch",
-              "line": 544
-            },
-            {
-              "in": "ask",
-              "kind": "throw",
               "line": 546
+            },
+            {
+              "in": "ask",
+              "kind": "throw",
+              "line": 548
             },
             {
               "in": "nextPrompt",
               "kind": "throw",
-              "line": 604
+              "line": 606
             },
             {
               "in": "askNextIntents",
               "kind": "catch",
-              "line": 636
+              "line": 638
             },
             {
               "in": "askNextIntents",
               "kind": "catch",
-              "line": 641
+              "line": 643
             },
             {
               "in": "askOllamaLine",
               "kind": "catch",
-              "line": 666
+              "line": 668
             },
             {
               "in": "askOllamaLine",
               "kind": "catch",
-              "line": 670
+              "line": 672
             },
             {
               "in": "askOllamaLine",
               "kind": "throw",
-              "line": 674
+              "line": 676
             }
           ],
-          "hash": "c09900c4bed7812ae572e8000bcd4eae1b190a9d7e5c1e7a45fc5ec7cc654b89",
+          "hash": "77121cc67745b22f004e84afafe5f9c810f00e1d995f82da0a10716f7fd4696f",
           "path": "packages/ghost-on-the-menu/src/pilot.ts"
         },
         {
@@ -9852,14 +9852,14 @@
       "origin": "authored",
       "outsidePlaces": [
         {
-          "reads": 24,
+          "reads": 23,
           "where": [
             "caller"
           ],
           "writes": 0
         }
       ],
-      "outsideReads": 24,
+      "outsideReads": 23,
       "role": "code",
       "testRunners": [
         "vitest"
@@ -18587,7 +18587,7 @@
   ],
   "engine": "1.27.0",
   "generatedFrom": {
-    "commit": "14cb9385c2a47597fe5cd124ccc5b83ae1453e0b",
+    "commit": "f36c031eb7f0fe4e7c44b6d9c6310e823a62a095",
     "tracked": 794
   },
   "landings": [

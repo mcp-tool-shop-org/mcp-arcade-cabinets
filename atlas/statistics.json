@@ -53,7 +53,7 @@
       "confidence": "full",
       "highWater": 1,
       "name": "cabinets",
-      "qualifyingSourceCommits": 88,
+      "qualifyingSourceCommits": 89,
       "rebaseline": null
     },
     {
@@ -138,7 +138,7 @@
       "confidence": "full",
       "highWater": 1,
       "name": "ghost-on-the-menu",
-      "qualifyingSourceCommits": 88,
+      "qualifyingSourceCommits": 89,
       "rebaseline": null
     },
     {
@@ -1343,8 +1343,8 @@
         "path": "apps/cabinets/test/main-routes.test.ts"
       },
       {
-        "commits": 19,
-        "lines": 2146,
+        "commits": 20,
+        "lines": 2148,
         "path": "apps/cabinets/test/typer-audio.test.ts"
       },
       {
@@ -1388,8 +1388,8 @@
         "path": "apps/cabinets/vite.config.ts"
       },
       {
-        "commits": 8,
-        "lines": 459,
+        "commits": 9,
+        "lines": 475,
         "path": "atlas/README.md"
       },
       {
@@ -1398,18 +1398,18 @@
         "path": "atlas/boundaries.yaml"
       },
       {
-        "commits": 8,
-        "lines": 2322,
+        "commits": 9,
+        "lines": 2398,
         "path": "atlas/page.json"
       },
       {
-        "commits": 8,
-        "lines": 12620,
+        "commits": 9,
+        "lines": 12692,
         "path": "atlas/statistics.json"
       },
       {
-        "commits": 8,
-        "lines": 31153,
+        "commits": 9,
+        "lines": 31278,
         "path": "atlas/structure.json"
       },
       {
@@ -3313,8 +3313,8 @@
         "path": "packages/ghost-on-the-menu/src/patterns.ts"
       },
       {
-        "commits": 16,
-        "lines": 1006,
+        "commits": 17,
+        "lines": 1010,
         "path": "packages/ghost-on-the-menu/src/pilot.ts"
       },
       {
@@ -4448,9 +4448,9 @@
     "level": "full",
     "reason": "at least 30 qualifying commits, and at least 20 source files reach 10 revisions"
   },
-  "generatedAt": "2026-12-03T19:33:49.550Z",
+  "generatedAt": "2026-12-03T19:36:23.913Z",
   "generatedFrom": {
-    "commit": "14cb9385c2a47597fe5cd124ccc5b83ae1453e0b"
+    "commit": "f36c031eb7f0fe4e7c44b6d9c6310e823a62a095"
   },
   "packageImports": {
     "filesWithLeftOutImports": 0,
@@ -4983,16 +4983,16 @@
     "floor": "strong",
     "floorHeld": false,
     "floorTrigger": null,
-    "headDate": "2026-12-03T14:33:39-05:00",
+    "headDate": "2026-12-03T14:36:14-05:00",
     "inScopeFiles": 799,
     "pinnedStart": null,
     "priorFloor": "strong",
-    "qualifyingCommits": 373,
+    "qualifyingCommits": 375,
     "qualifyingMinimum": 30,
     "revisions": 5,
     "shared": 10,
     "sharedFloorUsed": 10,
-    "since": "2026-06-06T19:33:39.000Z",
+    "since": "2026-06-06T19:36:14.000Z",
     "sourceExtensions": [
       ".js",
       ".mjs",

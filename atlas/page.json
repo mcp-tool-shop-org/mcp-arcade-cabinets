@@ -100,7 +100,7 @@
     "fileCounts": {
       "added": 0,
       "assigned": 0,
-      "changed": 10,
+      "changed": 2,
       "moved": 0,
       "parts": 2,
       "removed": 0,
@@ -109,13 +109,13 @@
     "items": [
       {
         "kind": "counts",
-        "sentence": "Nothing structural changed since 2026-12-03; 10 files changed content.",
+        "sentence": "Nothing structural changed since 2026-12-03; 2 files changed content.",
         "subjects": []
       }
     ],
     "since": {
-      "commit": "2df628bcaad3909e7fe1d7b97d3e676a933151ab",
-      "generatedAt": "2026-12-03T19:32:45.502Z"
+      "commit": "14cb9385c2a47597fe5cd124ccc5b83ae1453e0b",
+      "generatedAt": "2026-12-03T19:33:49.550Z"
     },
     "unchanged": true
   },
@@ -186,7 +186,7 @@
     "Window: 180 days; a pair counts from 10 shared commits, since 43 source files reach 10 revisions; the floor falls to 3 when fewer than 20 do."
   ],
   "changesTogetherWithTests": 6,
-  "commit": "14cb9385c2a47597fe5cd124ccc5b83ae1453e0b",
+  "commit": "f36c031eb7f0fe4e7c44b6d9c6310e823a62a095",
   "defaultBranch": "main",
   "derived": "16 parts, mostly TypeScript (184 files), JavaScript (24), Python (6), CSS (2), Astro (1) and HTML (1). Work enters through 6 doors; the busiest is CI, which reaches 12 parts. It publishes @mcptoolshop/ghost-on-the-menu (packages/launcher) and @mcptoolshop/vibe-typer (packages/launcher-vibe-typer) to npm. It deploys a site to GitHub Pages. People run ghost-on-the-menu and vibe-typer.",
   "doors": [
@@ -921,11 +921,11 @@
       ]
     }
   ],
-  "generatedAt": "2026-12-03T19:33:49.550Z",
+  "generatedAt": "2026-12-03T19:36:23.913Z",
   "limits": [
     "10 imports could not be resolved: `packages/compact/scripts/sweep-band.mjs` imports a path built at run time; `packages/launcher/src/serve.ts` imports a path built at run time, twice; `packages/vibe-typer/scripts/author.mjs` imports a path built at run time; and 6 more.",
     "8 writes and 11 reads use paths built at run time and are not named here.",
-    "8 writes and 100 reads go to a path their caller passes, not to this repository.",
+    "8 writes and 99 reads go to a path their caller passes, not to this repository.",
     "8 reads go to the directory the command is run in (catalog/ and fixtures/), not to this repository.",
     "5 reads go to the directory the command is run in (fixtures/, ghost and packages/) or a path their caller passes, not to this repository.",
     "3 writes go to a temporary directory, not to this repository.",

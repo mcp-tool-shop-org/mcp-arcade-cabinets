@@ -1,14 +1,14 @@
 # mcp-arcade-cabinets: how it works
 
-Mapped at 2026-12-03 from commit 14cb938 by Atlas 1.27.0.
+Mapped at 2026-12-03 from commit f36c031 by Atlas 1.27.0.
 
 ## What this is
 
 16 parts, mostly TypeScript (184 files), JavaScript (24), Python (6), CSS (2), Astro (1) and HTML (1). Work enters through 6 doors; the busiest is CI, which reaches 12 parts. It publishes @mcptoolshop/ghost-on-the-menu (packages/launcher) and @mcptoolshop/vibe-typer (packages/launcher-vibe-typer) to npm. It deploys a site to GitHub Pages. People run ghost-on-the-menu and vibe-typer.
 
-## What changed since 2026-12-03 (2df628b)
+## What changed since 2026-12-03 (14cb938)
 
-Nothing structural changed since 2026-12-03; 10 files changed content.
+Nothing structural changed since 2026-12-03; 2 files changed content.
 
 ## What comes in
 
@@ -114,7 +114,7 @@ Read those in order to follow one pull request end to end.
 
 - 10 imports could not be resolved: `packages/compact/scripts/sweep-band.mjs` imports a path built at run time; `packages/launcher/src/serve.ts` imports a path built at run time, twice; `packages/vibe-typer/scripts/author.mjs` imports a path built at run time; and 6 more.
 - 8 writes and 11 reads use paths built at run time and are not named here.
-- 8 writes and 100 reads go to a path their caller passes, not to this repository.
+- 8 writes and 99 reads go to a path their caller passes, not to this repository.
 - 8 reads go to the directory the command is run in (catalog/ and fixtures/), not to this repository.
 - 5 reads go to the directory the command is run in (fixtures/, ghost and packages/) or a path their caller passes, not to this repository.
 - 3 writes go to a temporary directory, not to this repository.
