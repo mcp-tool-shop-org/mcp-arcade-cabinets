@@ -9,7 +9,7 @@
       "externals": 0,
       "files": [
         {
-          "hash": "57fb7bfac157f7bbace0495ffaca14f795e0b14da014af5e12b854c4b707acca",
+          "hash": "3818c7b189a3a64e2abf32b34a98a419db25e7e5001a1728d5d270f7fc39e46c",
           "path": ".github/workflows/ci.yml"
         },
         {
@@ -17,7 +17,7 @@
           "path": ".github/workflows/pages.yml"
         },
         {
-          "hash": "0f87ea0073cdfb0b80de165ebf4a9d1e2a7c150e664bbc1fdc189858c4dbc241",
+          "hash": "fccbf409d7517e0f5ac22c9bca5341831850ab99868c9c63b8f8c61e6cc3a70d",
           "path": ".github/workflows/release.yml"
         }
       ],
@@ -51,7 +51,7 @@
           "path": "packages/cabinet-server/personas.json"
         },
         {
-          "hash": "8b3e147353a88ae50b2b2273a7b284f19d5746e28095a95d025651b43f11ae36",
+          "hash": "caf1f721e7d8e5ac0f8196b921a1d6cfa97c0c5ebd531eac02509b9158ab02a7",
           "importOrder": [
             "packages/cabinet-server/src/contract.ts",
             "packages/cabinet-server/src/gate.ts",
@@ -624,7 +624,7 @@
           ]
         },
         {
-          "hash": "5dfaed1733384f6c07dd174cc448d5a08dcfe99d9cd9e0c1ff60305b0278f013",
+          "hash": "736008e1d541ad2cc1c44561fe6078590a0d5c956eedf38e6a7d802944deb6ad",
           "importOrder": [
             "packages/cabinet-server/src/contract.ts",
             "packages/cabinet-server/src/gate.ts",
@@ -998,35 +998,35 @@
             {
               "in": "listTapesDir",
               "kind": "catch",
-              "line": 98
+              "line": 104
             },
             {
               "in": "listTapesDir",
               "kind": "catch",
-              "line": 119
+              "line": 125
             },
             {
               "in": "checkCatalogListing",
               "kind": "catch",
-              "line": 178
+              "line": 184
             },
             {
               "in": "headlessRound",
               "kind": "throw",
-              "line": 292
+              "line": 304
             },
             {
               "in": "headlessRound",
               "kind": "throw",
-              "line": 297
+              "line": 309
             },
             {
               "in": "diagnoseVoiceUrl",
               "kind": "catch",
-              "line": 561
+              "line": 590
             }
           ],
-          "hash": "0b166caec2702e9f71a87ff18b4a4a4350616a567ef50abaa1b75721db0bc514",
+          "hash": "2f27c38a687b2a28574128b3ee475fa6445ec76e286394272cb3d6b875b10f4c",
           "importNames": [
             {
               "form": "import",
@@ -1163,7 +1163,7 @@
             {
               "calls": [
                 {
-                  "line": 118,
+                  "line": 124,
                   "name": "loadTape",
                   "target": {
                     "file": "packages/tape-core/src/index.ts"
@@ -1178,7 +1178,7 @@
             {
               "calls": [
                 {
-                  "line": 118,
+                  "line": 124,
                   "name": "loadTape",
                   "target": {
                     "file": "packages/tape-core/src/index.ts"
@@ -1194,14 +1194,14 @@
             {
               "calls": [
                 {
-                  "line": 181,
+                  "line": 187,
                   "name": "parseCatalogListing",
                   "target": {
                     "file": "packages/cabinet-server/src/contract.ts"
                   }
                 },
                 {
-                  "line": 181,
+                  "line": 187,
                   "name": "assertCatalogTools",
                   "target": {
                     "file": "packages/cabinet-server/src/contract.ts"
@@ -1216,7 +1216,7 @@
             {
               "calls": [
                 {
-                  "line": 118,
+                  "line": 124,
                   "name": "loadTape",
                   "target": {
                     "file": "packages/tape-core/src/index.ts"
@@ -1224,7 +1224,7 @@
                   "via": "listTapesDir"
                 },
                 {
-                  "line": 303,
+                  "line": 315,
                   "name": "prepassRound",
                   "target": {
                     "file": "packages/ghost-on-the-menu/src/index.ts"
@@ -1232,50 +1232,50 @@
                   "via": "makeRound"
                 },
                 {
-                  "line": 309,
+                  "line": 321,
                   "name": "createRoundState",
                   "target": {
                     "file": "packages/ghost-on-the-menu/src/index.ts"
                   }
                 },
                 {
-                  "line": 310,
+                  "line": 322,
                   "name": "botFor",
                   "target": {
                     "file": "packages/ghost-on-the-menu/src/play.ts"
                   }
                 },
                 {
-                  "line": 316,
+                  "line": 328,
                   "name": "createStepFaults",
                   "target": {
                     "file": "packages/cabinet-server/src/step-guard.ts"
                   }
                 },
                 {
-                  "line": 318,
+                  "line": 330,
                   "name": "hasControlChars",
                   "target": {
                     "file": "packages/cabinet-server/src/env.ts"
                   }
                 },
                 {
-                  "line": 365,
-                  "name": "voiceHealth",
+                  "line": 383,
+                  "name": "probeVoiceHealth",
                   "target": {
                     "file": "packages/cabinet-server/src/voice.ts"
                   },
                   "via": "probe"
                 },
                 {
-                  "line": 381,
+                  "line": 409,
                   "name": "hostForRound",
                   "target": {
                     "file": "packages/cabinet-server/src/host.ts"
                   }
                 },
                 {
-                  "line": 448,
+                  "line": 477,
                   "name": "createCabinet",
                   "target": {
                     "file": "packages/cabinet-server/src/cabinet.ts"
@@ -1290,28 +1290,28 @@
             {
               "calls": [
                 {
-                  "line": 590,
+                  "line": 619,
                   "name": "trimmedEnv",
                   "target": {
                     "file": "packages/cabinet-server/src/env.ts"
                   }
                 },
                 {
-                  "line": 597,
+                  "line": 626,
                   "name": "wholeEnv",
                   "target": {
                     "file": "packages/cabinet-server/src/env.ts"
                   }
                 },
                 {
-                  "line": 600,
+                  "line": 629,
                   "name": "setEnv",
                   "target": {
                     "file": "packages/cabinet-server/src/env.ts"
                   }
                 },
                 {
-                  "line": 601,
+                  "line": 630,
                   "name": "SEED_NOTE",
                   "passed": true,
                   "target": {
@@ -1319,42 +1319,42 @@
                   }
                 },
                 {
-                  "line": 605,
+                  "line": 634,
                   "name": "wholeEnv",
                   "target": {
                     "file": "packages/cabinet-server/src/env.ts"
                   }
                 },
                 {
-                  "line": 608,
+                  "line": 637,
                   "name": "setEnv",
                   "target": {
                     "file": "packages/cabinet-server/src/env.ts"
                   }
                 },
                 {
-                  "line": 609,
+                  "line": 638,
                   "name": "tierNote",
                   "target": {
                     "file": "packages/cabinet-server/src/env.ts"
                   }
                 },
                 {
-                  "line": 614,
+                  "line": 643,
                   "name": "setEnv",
                   "target": {
                     "file": "packages/cabinet-server/src/env.ts"
                   }
                 },
                 {
-                  "line": 618,
+                  "line": 647,
                   "name": "trimmedEnv",
                   "target": {
                     "file": "packages/cabinet-server/src/env.ts"
                   }
                 },
                 {
-                  "line": 621,
+                  "line": 650,
                   "name": "hasControlChars",
                   "target": {
                     "file": "packages/cabinet-server/src/env.ts"
@@ -1369,14 +1369,14 @@
             {
               "calls": [
                 {
-                  "line": 685,
+                  "line": 714,
                   "name": "leverRows",
                   "target": {
                     "file": "packages/cabinet-server/src/env.ts"
                   }
                 },
                 {
-                  "line": 685,
+                  "line": 714,
                   "name": "CONTRACT",
                   "passed": true,
                   "target": {
@@ -1392,7 +1392,7 @@
             {
               "calls": [
                 {
-                  "line": 181,
+                  "line": 187,
                   "name": "parseCatalogListing",
                   "target": {
                     "file": "packages/cabinet-server/src/contract.ts"
@@ -1400,7 +1400,7 @@
                   "via": "checkCatalogListing"
                 },
                 {
-                  "line": 181,
+                  "line": 187,
                   "name": "assertCatalogTools",
                   "target": {
                     "file": "packages/cabinet-server/src/contract.ts"
@@ -1408,7 +1408,7 @@
                   "via": "checkCatalogListing"
                 },
                 {
-                  "line": 590,
+                  "line": 619,
                   "name": "trimmedEnv",
                   "target": {
                     "file": "packages/cabinet-server/src/env.ts"
@@ -1416,7 +1416,7 @@
                   "via": "ghostEnv"
                 },
                 {
-                  "line": 597,
+                  "line": 626,
                   "name": "wholeEnv",
                   "target": {
                     "file": "packages/cabinet-server/src/env.ts"
@@ -1424,7 +1424,7 @@
                   "via": "ghostEnv"
                 },
                 {
-                  "line": 600,
+                  "line": 629,
                   "name": "setEnv",
                   "target": {
                     "file": "packages/cabinet-server/src/env.ts"
@@ -1432,7 +1432,7 @@
                   "via": "ghostEnv"
                 },
                 {
-                  "line": 601,
+                  "line": 630,
                   "name": "SEED_NOTE",
                   "passed": true,
                   "target": {
@@ -1441,7 +1441,7 @@
                   "via": "ghostEnv"
                 },
                 {
-                  "line": 605,
+                  "line": 634,
                   "name": "wholeEnv",
                   "target": {
                     "file": "packages/cabinet-server/src/env.ts"
@@ -1449,7 +1449,7 @@
                   "via": "ghostEnv"
                 },
                 {
-                  "line": 608,
+                  "line": 637,
                   "name": "setEnv",
                   "target": {
                     "file": "packages/cabinet-server/src/env.ts"
@@ -1457,7 +1457,7 @@
                   "via": "ghostEnv"
                 },
                 {
-                  "line": 609,
+                  "line": 638,
                   "name": "tierNote",
                   "target": {
                     "file": "packages/cabinet-server/src/env.ts"
@@ -1465,7 +1465,7 @@
                   "via": "ghostEnv"
                 },
                 {
-                  "line": 614,
+                  "line": 643,
                   "name": "setEnv",
                   "target": {
                     "file": "packages/cabinet-server/src/env.ts"
@@ -1473,7 +1473,7 @@
                   "via": "ghostEnv"
                 },
                 {
-                  "line": 618,
+                  "line": 647,
                   "name": "trimmedEnv",
                   "target": {
                     "file": "packages/cabinet-server/src/env.ts"
@@ -1481,7 +1481,7 @@
                   "via": "ghostEnv"
                 },
                 {
-                  "line": 621,
+                  "line": 650,
                   "name": "hasControlChars",
                   "target": {
                     "file": "packages/cabinet-server/src/env.ts"
@@ -1489,7 +1489,7 @@
                   "via": "ghostEnv"
                 },
                 {
-                  "line": 118,
+                  "line": 124,
                   "name": "loadTape",
                   "target": {
                     "file": "packages/tape-core/src/index.ts"
@@ -1497,7 +1497,7 @@
                   "via": "listTapesDir"
                 },
                 {
-                  "line": 303,
+                  "line": 315,
                   "name": "prepassRound",
                   "target": {
                     "file": "packages/ghost-on-the-menu/src/index.ts"
@@ -1505,7 +1505,7 @@
                   "via": "makeRound"
                 },
                 {
-                  "line": 309,
+                  "line": 321,
                   "name": "createRoundState",
                   "target": {
                     "file": "packages/ghost-on-the-menu/src/index.ts"
@@ -1513,7 +1513,7 @@
                   "via": "headlessRound"
                 },
                 {
-                  "line": 310,
+                  "line": 322,
                   "name": "botFor",
                   "target": {
                     "file": "packages/ghost-on-the-menu/src/play.ts"
@@ -1521,7 +1521,7 @@
                   "via": "headlessRound"
                 },
                 {
-                  "line": 316,
+                  "line": 328,
                   "name": "createStepFaults",
                   "target": {
                     "file": "packages/cabinet-server/src/step-guard.ts"
@@ -1529,7 +1529,7 @@
                   "via": "headlessRound"
                 },
                 {
-                  "line": 318,
+                  "line": 330,
                   "name": "hasControlChars",
                   "target": {
                     "file": "packages/cabinet-server/src/env.ts"
@@ -1552,15 +1552,15 @@
                       "via": "readJsonCapped"
                     }
                   ],
-                  "line": 365,
-                  "name": "voiceHealth",
+                  "line": 383,
+                  "name": "probeVoiceHealth",
                   "target": {
                     "file": "packages/cabinet-server/src/voice.ts"
                   },
                   "via": "probe"
                 },
                 {
-                  "line": 381,
+                  "line": 409,
                   "name": "hostForRound",
                   "target": {
                     "file": "packages/cabinet-server/src/host.ts"
@@ -1584,7 +1584,7 @@
                       }
                     }
                   ],
-                  "line": 448,
+                  "line": 477,
                   "name": "createCabinet",
                   "target": {
                     "file": "packages/cabinet-server/src/cabinet.ts"
@@ -1592,7 +1592,7 @@
                   "via": "headlessRound"
                 },
                 {
-                  "line": 748,
+                  "line": 777,
                   "name": "guardStep",
                   "target": {
                     "file": "packages/cabinet-server/src/step-guard.ts"
@@ -1829,6 +1829,7 @@
           "entryRule": 4,
           "exports": [
             "createVoicer",
+            "probeVoiceHealth",
             "readJsonCapped",
             "speakLine",
             "voiceHealth",
@@ -1856,22 +1857,22 @@
               "line": 157
             },
             {
-              "in": "voiceHealth",
+              "in": "probeVoiceHealth",
               "kind": "catch",
-              "line": 202
+              "line": 203
             },
             {
               "in": "speakLine",
               "kind": "catch",
-              "line": 251
+              "line": 266
             },
             {
               "in": "speakLine",
               "kind": "catch",
-              "line": 265
+              "line": 280
             }
           ],
-          "hash": "47f5d7e0d2485a303b0eb788b8858c20c15e2a72928844ef0060d7918549a789",
+          "hash": "b92044af0ad7ff72408366545cfb0c9faebd21c9657815b9665170af4d7d877a",
           "importsFiles": [
             "packages/cabinet-server/src/host.ts",
             "packages/cabinet-server/src/voice-words.ts"
@@ -1917,6 +1918,27 @@
               "invokedAtTopLevel": false,
               "isDefaultExport": false,
               "name": "readError"
+            },
+            {
+              "calls": [
+                {
+                  "branch": "typeof res.text === 'function'",
+                  "line": 138,
+                  "name": "text",
+                  "target": null,
+                  "via": "readJsonCapped"
+                },
+                {
+                  "line": 144,
+                  "name": "json",
+                  "target": null,
+                  "via": "readJsonCapped"
+                }
+              ],
+              "exported": true,
+              "invokedAtTopLevel": false,
+              "isDefaultExport": false,
+              "name": "probeVoiceHealth"
             },
             {
               "calls": [
@@ -2406,7 +2428,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "e7029680e1474309db0098804a077ba534d4089ed413ecd538664991cfdd8a25",
+          "hash": "de99110117c1be7071ad5487f375f862e89d91086e7030321df59be18a7251f5",
           "importNames": [
             {
               "form": "import",
@@ -2935,7 +2957,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "fe454e4a7752b249c611ce78d4613c87cd86ef527175379109deba1da27564df",
+          "hash": "1cd64687ede819d493ca6300000d2a17f65f437ae8d4601023c9e9669757619b",
           "importNames": [
             {
               "form": "import",
@@ -3783,6 +3805,26 @@
         },
         {
           "exports": [
+            "bindCopyButton",
+            "buildShareUrl"
+          ],
+          "failurePaths": [
+            {
+              "in": "buildShareUrl",
+              "kind": "catch",
+              "line": 25
+            },
+            {
+              "in": "bindCopyButton",
+              "kind": "catch",
+              "line": 58
+            }
+          ],
+          "hash": "73363e741128990740efc448f12e815b07f4c7a5a5e778ba74a51233c3056e13",
+          "path": "apps/cabinets/src/clipboard.ts"
+        },
+        {
+          "exports": [
             "createCompactAudio",
             "isCompactMusicMode",
             "scheduleClickFreeEnvelope"
@@ -3927,40 +3969,35 @@
             {
               "in": "rawCompactPrefs",
               "kind": "catch",
-              "line": 115
+              "line": 116
             },
             {
               "in": "readCompactPrefs",
               "kind": "catch",
-              "line": 144
+              "line": 145
             },
             {
               "in": "writeCompactPrefs",
               "kind": "catch",
-              "line": 153
+              "line": 154
             },
             {
               "in": "forgetCompactPick",
               "kind": "catch",
-              "line": 164
+              "line": 165
             },
             {
               "in": "safeMatchMedia",
               "kind": "catch",
-              "line": 544
+              "line": 545
             },
             {
               "in": "pressBit",
               "kind": "catch",
-              "line": 764
-            },
-            {
-              "in": "populateEndCard",
-              "kind": "catch",
-              "line": 1197
+              "line": 765
             }
           ],
-          "hash": "1d124427ebed915f4c33b5132567db19c4ead10f318638a0d4256a1dada3c57d",
+          "hash": "ef5a6cf00aa7a17b0c11252d65790323284cd8d8e67aac3d3a6f66506a6f46dc",
           "importNames": [
             {
               "form": "import",
@@ -4086,9 +4123,11 @@
           ],
           "importOrder": [
             "packages/compact/src/index.ts",
+            "apps/cabinets/src/clipboard.ts",
             "apps/cabinets/src/compact-audio.ts"
           ],
           "importsFiles": [
+            "apps/cabinets/src/clipboard.ts",
             "apps/cabinets/src/compact-audio.ts",
             "packages/compact/src/index.ts"
           ],
@@ -4432,41 +4471,42 @@
         {
           "exports": [
             "compactMenu",
+            "parseShellRoute",
             "vibeMenu"
           ],
           "failurePaths": [
             {
               "in": "recentShifts",
               "kind": "catch",
-              "line": 127
+              "line": 128
             },
             {
               "in": "rememberShift",
               "kind": "catch",
-              "line": 136
+              "line": 137
             },
             {
               "in": "readRememberedCabinet",
               "kind": "catch",
-              "line": 266
+              "line": 267
             },
             {
               "in": "rememberCabinet",
               "kind": "catch",
-              "line": 275
+              "line": 276
             },
             {
               "in": "unmountActive",
               "kind": "catch",
-              "line": 301
+              "line": 328
             },
             {
               "in": "guard",
               "kind": "catch",
-              "line": 575
+              "line": 606
             }
           ],
-          "hash": "82607730f63c26d5ca7bc751c43b9860bfb6c7dd8976a1fd50b0597f386243c0",
+          "hash": "b8c0ce3dfed36a556ca9f4567b436922967b63f120cc0e6c94f70e3547dc7ff1",
           "importNames": [
             {
               "form": "import",
@@ -4593,6 +4633,7 @@
             "packages/tape-core/src/index.ts",
             "packages/vibe-typer/src/index.ts",
             "packages/compact/src/index.ts",
+            "apps/cabinets/src/clipboard.ts",
             "apps/cabinets/src/compact.ts",
             "apps/cabinets/src/compact-audio.ts",
             "apps/cabinets/src/ghost.ts",
@@ -4603,6 +4644,7 @@
             "apps/cabinets/src/vibe-typer.ts"
           ],
           "importsFiles": [
+            "apps/cabinets/src/clipboard.ts",
             "apps/cabinets/src/compact-audio.ts",
             "apps/cabinets/src/compact.ts",
             "apps/cabinets/src/ghost.ts",
@@ -4932,75 +4974,75 @@
             {
               "in": "readVibePrefs",
               "kind": "catch",
-              "line": 408
+              "line": 409
             },
             {
               "in": "rawVibePrefs",
               "kind": "catch",
-              "line": 427
+              "line": 428
             },
             {
               "in": "writeVibePrefs",
               "kind": "catch",
-              "line": 435
+              "line": 436
             },
             {
               "in": "forgetVibePick",
               "kind": "catch",
-              "line": 456
+              "line": 457
             },
             {
               "in": "readWeak",
               "kind": "catch",
-              "line": 476
+              "line": 477
             },
             {
               "in": "writeWeak",
               "kind": "catch",
-              "line": 501
+              "line": 502
             },
             {
               "in": "mountVibeTyper",
               "kind": "catch",
-              "line": 758
+              "line": 759
             },
             {
               "in": "wakeAudio",
               "kind": "catch",
-              "line": 1323
+              "line": 1324
             },
             {
               "in": "ensureAudio",
               "kind": "catch",
-              "line": 1354
+              "line": 1355
             },
             {
               "in": "ensureAudio",
               "kind": "catch",
-              "line": 1360
+              "line": 1361
             },
             {
               "in": "stopTake",
               "kind": "catch",
-              "line": 1428
+              "line": 1429
             },
             {
               "in": "askSeat",
               "kind": "catch",
-              "line": 2243
-            },
-            {
-              "in": "askSeat",
-              "kind": "throw",
               "line": 2244
             },
             {
               "in": "askSeat",
               "kind": "throw",
-              "line": 2247
+              "line": 2245
+            },
+            {
+              "in": "askSeat",
+              "kind": "throw",
+              "line": 2248
             }
           ],
-          "hash": "cd47ba82637027693fa52f1d48a4ae671ed9cbd788057a3ce5ae629a2c0add7d",
+          "hash": "ca35df6f22371488c81b5b7d1df1c6e8cf3efa9f2170861692ef8c21e3470e1b",
           "importNames": [
             {
               "form": "import",
@@ -5128,7 +5170,7 @@
             },
             {
               "form": "import",
-              "line": 57,
+              "line": 58,
               "names": [
                 {
                   "name": "createVibeVoicer"
@@ -5158,6 +5200,7 @@
           ],
           "importOrder": [
             "packages/vibe-typer/src/index.ts",
+            "apps/cabinets/src/clipboard.ts",
             "apps/cabinets/src/pointer.ts",
             "apps/cabinets/src/seats.ts",
             "packages/cabinet-server/src/browser.ts",
@@ -5168,6 +5211,7 @@
             "apps/cabinets/src/typer-keys.ts"
           ],
           "importsFiles": [
+            "apps/cabinets/src/clipboard.ts",
             "apps/cabinets/src/pointer.ts",
             "apps/cabinets/src/seats.ts",
             "apps/cabinets/src/typer-audio.ts",
@@ -5446,7 +5490,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "df9fabd6650036b137b84724da2301f11d91669b6161486dbc3a20ae4fccd1aa",
+          "hash": "f16b083faa587a0e0f45d7d2ff17bd5997d26424bfed71291832a6c0971651e3",
           "importNames": [
             {
               "form": "import",
@@ -5728,7 +5772,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "d01ace2c44ddad5a4cac5afbf06ebe74dba7b563c57b63fbc739ebf4c8cdff79",
+          "hash": "f39c60119c4fb430c0130e51582529fced273317804fff7f4a3fc575f2d5da47",
           "importNames": [
             {
               "form": "import",
@@ -5756,23 +5800,92 @@
               "purl": "pkg:npm/vitest",
               "specifier": "vitest",
               "typeOnly": false
+            },
+            {
+              "form": "import",
+              "line": 13,
+              "names": [
+                {
+                  "name": "encodeCompactCode"
+                }
+              ],
+              "purl": "pkg:npm/%40mcp-arcade-cabinets/compact",
+              "specifier": "@mcp-arcade-cabinets/compact",
+              "typeOnly": false
+            },
+            {
+              "form": "import",
+              "line": 14,
+              "names": [
+                {
+                  "name": "drawShift"
+                },
+                {
+                  "name": "encodeShift"
+                }
+              ],
+              "purl": "pkg:npm/%40mcp-arcade-cabinets/ghost-on-the-menu",
+              "specifier": "@mcp-arcade-cabinets/ghost-on-the-menu",
+              "typeOnly": false
+            },
+            {
+              "form": "import",
+              "line": 15,
+              "names": [
+                {
+                  "name": "DEFAULT_CORPUS"
+                },
+                {
+                  "name": "WEAK_CLEAN"
+                },
+                {
+                  "name": "corpusDigestOf"
+                },
+                {
+                  "name": "corpusFingerprint"
+                },
+                {
+                  "name": "mintRunCode"
+                }
+              ],
+              "purl": "pkg:npm/%40mcp-arcade-cabinets/vibe-typer",
+              "specifier": "@mcp-arcade-cabinets/vibe-typer",
+              "typeOnly": false
             }
           ],
           "importOrder": [
+            "packages/compact/src/index.ts",
+            "packages/ghost-on-the-menu/src/index.ts",
+            "packages/vibe-typer/src/index.ts",
+            "apps/cabinets/src/tapes.ts",
             "apps/cabinets/src/ghost.ts",
             "apps/cabinets/src/vibe-typer.ts",
             "apps/cabinets/src/compact.ts",
-            "apps/cabinets/src/main.ts",
-            "apps/cabinets/src/tapes.ts"
+            "apps/cabinets/src/main.ts"
           ],
           "importsFiles": [
             "apps/cabinets/src/compact.ts",
             "apps/cabinets/src/ghost.ts",
             "apps/cabinets/src/main.ts",
             "apps/cabinets/src/tapes.ts",
-            "apps/cabinets/src/vibe-typer.ts"
+            "apps/cabinets/src/vibe-typer.ts",
+            "packages/compact/src/index.ts",
+            "packages/ghost-on-the-menu/src/index.ts",
+            "packages/vibe-typer/src/index.ts"
           ],
           "packages": [
+            {
+              "manifest": "apps/cabinets/package.json",
+              "purl": "pkg:npm/%40mcp-arcade-cabinets/compact"
+            },
+            {
+              "manifest": "apps/cabinets/package.json",
+              "purl": "pkg:npm/%40mcp-arcade-cabinets/ghost-on-the-menu"
+            },
+            {
+              "manifest": "apps/cabinets/package.json",
+              "purl": "pkg:npm/%40mcp-arcade-cabinets/vibe-typer"
+            },
             {
               "manifest": "package.json",
               "purl": "pkg:npm/vitest"
@@ -6072,7 +6185,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "7a288a5a543a31a7e946094244950ad2a57da50dda012488405367b5d911a3bf",
+          "hash": "611b47ff35ab668adf1097ff1450b2f87a32183585e80957c589e257707d04b5",
           "importNames": [
             {
               "form": "import",
@@ -6397,7 +6510,7 @@
           "path": "packages/compact/patterns/compaction.json"
         },
         {
-          "hash": "3857a89bffad7861b176379dcacc8b36e4c98984fad8f18d850bebe34ad894ea",
+          "hash": "509f121a18fad4c169e12bc3c4978a9e0b7b9d4426e6ae14e1c992e14a5240ba",
           "path": "packages/compact/patterns/epochs.json"
         },
         {
@@ -6451,10 +6564,10 @@
             {
               "in": "createBot",
               "kind": "throw",
-              "line": 945
+              "line": 970
             }
           ],
-          "hash": "ed0f32e67c12ac4e64b92456c3bd34ea4e530866cdb5d0817f36b4a6c08b477d",
+          "hash": "abe113cbe211f2f548c560036e239bbe654d3cb08065a7c3ca787786770e60a1",
           "importsFiles": [
             "packages/compact/src/patterns.ts",
             "packages/compact/src/sim/compaction.ts",
@@ -6730,7 +6843,7 @@
           "path": "packages/compact/src/sim/types.ts"
         },
         {
-          "hash": "5cfd7f107da9fdc4f620e34e672281504e4a894a4a24c404d3f8faffa08c8368",
+          "hash": "51ff5ae977ba2674732d4d89502c0e07b81db072f8c5c350032999dd225c2c79",
           "importNames": [
             {
               "form": "import",
@@ -8192,7 +8305,7 @@
           "path": "packages/ghost-on-the-menu/patterns/shift.json"
         },
         {
-          "hash": "f92f4ee8f3d7488406bd40403431a0cc2f1f317dc5683216200485a9b0ed5690",
+          "hash": "0a2d32f64233e9fc9dfcb5236d7164058441f5eea267d6a7066b5b39d9d89850",
           "path": "packages/ghost-on-the-menu/patterns/voice.json"
         },
         {
@@ -9613,7 +9726,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "1ae9c3f45633856dcd680df1a2072a7175bba76b1f4b0438c80687df11dd7c13",
+          "hash": "b75ff4ca18aedf341d711f8accdc60b7bccecc9319f9de77431da3962fdff8d6",
           "importNames": [
             {
               "form": "import",
@@ -10955,40 +11068,40 @@
             {
               "in": "serveFile",
               "kind": "catch",
-              "line": 618
+              "line": 639
             },
             {
               "in": "proxy",
               "kind": "catch",
-              "line": 738
+              "line": 771
             },
             {
               "in": "handleSay",
               "kind": "catch",
-              "line": 858
+              "line": 891
             },
             {
               "in": "handleSay",
               "kind": "catch",
-              "line": 913
+              "line": 946
             },
             {
               "in": "handleEndless",
               "kind": "catch",
-              "line": 1006
+              "line": 1039
             },
             {
               "in": "handleEndless",
               "kind": "catch",
-              "line": 1053
+              "line": 1086
             },
             {
               "in": "probeEndpoint",
               "kind": "catch",
-              "line": 1114
+              "line": 1147
             }
           ],
-          "hash": "0ddba07d6c5c0353c6d60a4e5e3ebe8f726e442b71b9e283b79fba774e1d27ee",
+          "hash": "84788db26c2dccbb044eaaa4d702ababbe3cbb2482f4b0b5a5e64f2d6c153409",
           "importsFiles": [
             "packages/launcher/src/allow.ts",
             "packages/launcher/src/files.ts"
@@ -11213,7 +11326,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "9ee27c16cfdd7d9d381b5ad39656632f94a5b66b410e08db124b8cfe2c9e4b3a",
+          "hash": "d6fd45e36a8f1c8b831a55a88149700c49c9abd88df76ad4741d92941347b42c",
           "importNames": [
             {
               "form": "import",
@@ -13475,7 +13588,7 @@
       "externals": 0,
       "files": [
         {
-          "hash": "1f960d4d933be0b09c0f2cb4fbc59ded3e40a648aee5145cf7dad0dcbad8aa05",
+          "hash": "15dafad350a87996061f8581e168d0afb9a6280b21ba0ba10e2594ac93e37db4",
           "importNames": [
             {
               "form": "import",
@@ -13590,10 +13703,6 @@
           "path": "site/src/content.config.ts"
         },
         {
-          "hash": "c4e5043208036e0bab88cb820f6167f66cfbb0d38099978bd0e99780121745a9",
-          "path": "site/src/content/docs/404.md"
-        },
-        {
           "hash": "334278d7d2cc470342bcbe1d7d37072867378ff69f4141002cc70cce4159a6ce",
           "path": "site/src/content/docs/handbook/architecture.md"
         },
@@ -13610,7 +13719,7 @@
           "path": "site/src/content/docs/handbook/getting-started.md"
         },
         {
-          "hash": "3969c5d2c28bde6085a247e4fa45e49b0d08960fad440b918dc05291d368f3f5",
+          "hash": "97e7703a2d03d8324d49b67b60d502e76809b02b695eaba6751cd115620f89ff",
           "path": "site/src/content/docs/handbook/index.md"
         },
         {
@@ -13636,6 +13745,38 @@
         {
           "hash": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
           "path": "site/src/content/i18n/en.json"
+        },
+        {
+          "hash": "0d42506f3f333b0d4df4851e9579724ca5966d98063458bee3dec0056e93f666",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 3,
+              "names": [
+                {
+                  "name": "default"
+                }
+              ],
+              "purl": "pkg:npm/%40mcptoolshop/site-theme",
+              "specifier": "@mcptoolshop/site-theme/components/BaseLayout.astro",
+              "typeOnly": false
+            }
+          ],
+          "importOrder": [
+            "site/src/styles/global.css",
+            "site/src/site-config.ts"
+          ],
+          "importsFiles": [
+            "site/src/site-config.ts",
+            "site/src/styles/global.css"
+          ],
+          "packages": [
+            {
+              "manifest": "site/package.json",
+              "purl": "pkg:npm/%40mcptoolshop/site-theme"
+            }
+          ],
+          "path": "site/src/pages/404.astro"
         },
         {
           "hash": "6e7ecb27df0323fc60f1c81dc999cb78e507ec7b940db211aee84157c979785b",
@@ -13742,7 +13883,7 @@
           "path": "site/src/pages/index.astro"
         },
         {
-          "hash": "c9d114b07a8024c8d0cf043e2aac6434d77d5f64f1637084af08df02a4d6c741",
+          "hash": "2434d54616c63724dc81c80ea452dbdd1fb6dcb1a99f8d32ef8db9b41e042600",
           "importNames": [
             {
               "form": "import",
@@ -15109,7 +15250,7 @@
           "path": "packages/vibe-typer/src/difficulty.ts"
         },
         {
-          "hash": "79a170e63d0d25349addcbfdbc5a143061173fd997ceffaa29d21e98a2856131",
+          "hash": "79a3c3b63b41b92712992c960e2c0d3aedbdca1d588018425c746062767cdfb1",
           "importOrder": [
             "packages/vibe-typer/src/types.ts",
             "packages/vibe-typer/src/patterns.ts",
@@ -15263,15 +15404,15 @@
             {
               "in": "play",
               "kind": "catch",
-              "line": 375
+              "line": 379
             },
             {
               "in": "play",
               "kind": "catch",
-              "line": 385
+              "line": 389
             }
           ],
-          "hash": "b43c6dd94dba32e9bcfd68ed8d25339354fe97809f22ae4a661d9540c9daca3e",
+          "hash": "9633b95c0a8c1f5cf924e44bf3952592620880da27c52ff6823dcb07c981dc29",
           "importNames": [
             {
               "form": "import",
@@ -15324,6 +15465,7 @@
         {
           "exports": [
             "corpusDigestOf",
+            "explainRunCode",
             "mintRunCode",
             "parseRunCode",
             "weakDigestOf",
@@ -15333,30 +15475,30 @@
             {
               "in": "mintRunCode",
               "kind": "throw",
-              "line": 190
-            },
-            {
-              "in": "mintRunCode",
-              "kind": "throw",
-              "line": 192
-            },
-            {
-              "in": "mintRunCode",
-              "kind": "throw",
               "line": 196
             },
             {
               "in": "mintRunCode",
               "kind": "throw",
-              "line": 200
+              "line": 198
             },
             {
               "in": "mintRunCode",
               "kind": "throw",
-              "line": 203
+              "line": 202
+            },
+            {
+              "in": "mintRunCode",
+              "kind": "throw",
+              "line": 206
+            },
+            {
+              "in": "mintRunCode",
+              "kind": "throw",
+              "line": 209
             }
           ],
-          "hash": "baec7a422788992407d99f67b82ad869181bc792d4df09ab7f7401c12c7adffe",
+          "hash": "5ac76f5b6928559118ce5b1cb4086b2387f417e3f7071f734a95a21df2e0e06f",
           "importsFiles": [
             "packages/vibe-typer/src/patterns.ts",
             "packages/vibe-typer/src/seed.ts",
@@ -16003,7 +16145,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "f66ef043761ecf720807cd6be34e2a5f2108d9b61ba0754ecfdf74939569d286",
+          "hash": "4f890912a50788b93ae6effbbbb11ba84e40173f2abbafcce83656b90056d906",
           "importNames": [
             {
               "form": "import",
@@ -16064,6 +16206,40 @@
           "spawns": [
             "scripts/play.mjs"
           ],
+          "testFramework": "vitest"
+        },
+        {
+          "hash": "95ccc31c2e4fce2e6496a68d9eb0ed9c0e5384236daf0123a3c6a4d915c7c5fd",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 1,
+              "names": [
+                {
+                  "name": "describe"
+                },
+                {
+                  "name": "expect"
+                },
+                {
+                  "name": "it"
+                }
+              ],
+              "purl": "pkg:npm/vitest",
+              "specifier": "vitest",
+              "typeOnly": false
+            }
+          ],
+          "importsFiles": [
+            "packages/vibe-typer/src/index.ts"
+          ],
+          "packages": [
+            {
+              "manifest": "package.json",
+              "purl": "pkg:npm/vitest"
+            }
+          ],
+          "path": "packages/vibe-typer/test/runcode.test.ts",
           "testFramework": "vitest"
         },
         {
@@ -16269,7 +16445,7 @@
       "testRunners": [
         "vitest"
       ],
-      "testedBy": 37,
+      "testedBy": 38,
       "unresolvedNamed": [
         {
           "path": "packages/vibe-typer/scripts/author.mjs",
@@ -16569,6 +16745,22 @@
           "programs": [
             "pnpm"
           ],
+          "step": "Build launchers"
+        },
+        {
+          "dir": "",
+          "job": "check",
+          "programs": [
+            "node"
+          ],
+          "step": "Launcher smoke (--check)"
+        },
+        {
+          "dir": "",
+          "job": "check",
+          "programs": [
+            "pnpm"
+          ],
           "step": "Play-through"
         },
         {
@@ -16769,7 +16961,7 @@
         {
           "boundary": "cabinets",
           "depth": 0,
-          "files": 39
+          "files": 40
         },
         {
           "boundary": "catalog",
@@ -16814,7 +17006,7 @@
         {
           "boundary": "vibe-typer",
           "depth": 0,
-          "files": 53
+          "files": 54
         },
         {
           "boundary": "voice",
@@ -17057,6 +17249,16 @@
           "via": "docker build Dockerfile"
         },
         {
+          "job": "check",
+          "path": "packages/launcher-vibe-typer/scripts/build.mjs",
+          "runKind": "executes"
+        },
+        {
+          "job": "check",
+          "path": "packages/launcher-vibe-typer/src/cli.ts",
+          "runKind": "executes"
+        },
+        {
           "directory": true,
           "job": "check",
           "matched": true,
@@ -17070,6 +17272,16 @@
           "path": "packages/launcher/package.json",
           "runKind": "checks",
           "via": "docker build Dockerfile"
+        },
+        {
+          "job": "check",
+          "path": "packages/launcher/scripts/build.mjs",
+          "runKind": "executes"
+        },
+        {
+          "job": "check",
+          "path": "packages/launcher/src/cli.ts",
+          "runKind": "executes"
         },
         {
           "directory": true,
@@ -17224,6 +17436,13 @@
         {
           "job": "check",
           "matched": true,
+          "path": "packages/vibe-typer/test/runcode.test.ts",
+          "runKind": "executes",
+          "via": "vitest vitest.config.ts"
+        },
+        {
+          "job": "check",
+          "matched": true,
           "path": "packages/vibe-typer/test/score.test.ts",
           "runKind": "executes",
           "via": "vitest vitest.config.ts"
@@ -17361,7 +17580,7 @@
           "runKind": "checks"
         }
       ],
-      "runsCount": 74,
+      "runsCount": 79,
       "secrets": [],
       "sends": {
         "changesRepositories": true,
@@ -17379,7 +17598,7 @@
         {
           "config": "vitest.config.ts",
           "coverage": true,
-          "files": 85,
+          "files": 86,
           "job": "check",
           "runner": "vitest",
           "step": "Test",
@@ -17689,7 +17908,7 @@
         {
           "boundary": "cabinets",
           "depth": 0,
-          "files": 38
+          "files": 39
         },
         {
           "boundary": "compact",
@@ -17724,7 +17943,7 @@
         {
           "boundary": "site",
           "depth": 0,
-          "files": 5
+          "files": 6
         },
         {
           "boundary": "tape-core",
@@ -17734,7 +17953,7 @@
         {
           "boundary": "vibe-typer",
           "depth": 0,
-          "files": 51
+          "files": 52
         }
       ],
       "readers": [],
@@ -18090,6 +18309,18 @@
         {
           "job": "build",
           "matched": true,
+          "path": "packages/vibe-typer/test/runcode.test.ts",
+          "runKind": "executes",
+          "via": "vitest vitest.config.ts",
+          "when": {
+            "branches": [
+              "main"
+            ]
+          }
+        },
+        {
+          "job": "build",
+          "matched": true,
           "path": "packages/vibe-typer/test/score.test.ts",
           "runKind": "executes",
           "via": "vitest vitest.config.ts",
@@ -18271,7 +18502,7 @@
           }
         }
       ],
-      "runsCount": 46,
+      "runsCount": 47,
       "secrets": [],
       "sends": {
         "changesRepositories": true,
@@ -18288,7 +18519,7 @@
       "tests": [
         {
           "config": "vitest.config.ts",
-          "files": 85,
+          "files": 86,
           "job": "build",
           "runner": "vitest",
           "step": "Test",
@@ -18555,7 +18786,7 @@
         {
           "boundary": "cabinets",
           "depth": 0,
-          "files": 38
+          "files": 39
         },
         {
           "boundary": "compact",
@@ -18595,7 +18826,7 @@
         {
           "boundary": "vibe-typer",
           "depth": 0,
-          "files": 51
+          "files": 52
         }
       ],
       "readers": [],
@@ -18826,6 +19057,13 @@
         {
           "job": "publish",
           "matched": true,
+          "path": "packages/vibe-typer/test/runcode.test.ts",
+          "runKind": "executes",
+          "via": "vitest vitest.config.ts"
+        },
+        {
+          "job": "publish",
+          "matched": true,
           "path": "packages/vibe-typer/test/score.test.ts",
           "runKind": "executes",
           "via": "vitest vitest.config.ts"
@@ -18922,7 +19160,7 @@
           "via": "eslint eslint.config.js"
         }
       ],
-      "runsCount": 47,
+      "runsCount": 48,
       "secrets": [],
       "sends": {
         "changesRepositories": true,
@@ -18939,7 +19177,7 @@
       "tests": [
         {
           "config": "vitest.config.ts",
-          "files": 85,
+          "files": 86,
           "job": "publish",
           "runner": "vitest",
           "step": "Verify",
@@ -19229,8 +19467,8 @@
   ],
   "engine": "1.27.0",
   "generatedFrom": {
-    "commit": "ae35d0ccea7ac0e57694f3747298848ea09928c0",
-    "tracked": 801
+    "commit": "a4098764a8422d4d79123383980f93e04d279bad",
+    "tracked": 803
   },
   "landings": [
     {
@@ -22743,7 +22981,7 @@
   ],
   "submodules": [],
   "symlinks": [],
-  "testFiles": 88,
+  "testFiles": 89,
   "unassigned": [],
   "unseen": [
     {
