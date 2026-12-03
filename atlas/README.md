@@ -1,22 +1,14 @@
 # mcp-arcade-cabinets: how it works
 
-Mapped at 2026-12-03 from commit 2df628b by Atlas 1.27.0.
+Mapped at 2026-12-03 from commit 14cb938 by Atlas 1.27.0.
 
 ## What this is
 
 16 parts, mostly TypeScript (184 files), JavaScript (24), Python (6), CSS (2), Astro (1) and HTML (1). Work enters through 6 doors; the busiest is CI, which reaches 12 parts. It publishes @mcptoolshop/ghost-on-the-menu (packages/launcher) and @mcptoolshop/vibe-typer (packages/launcher-vibe-typer) to npm. It deploys a site to GitHub Pages. People run ghost-on-the-menu and vibe-typer.
 
-## What changed since 2026-12-03 (c4c29fe)
+## What changed since 2026-12-03 (2df628b)
 
-- CI's pull request trigger now also names `*.md` and `docs/**`.
-- CI's push trigger now also names `*.md` and `docs/**`.
-- CI now also runs voice/tests/.
-- And 3 more changes to doors.
-- Dockerfile is now also read by .github/workflows/ci.yml.
-- apps/cabinets/index.html is now also read by apps/cabinets/test/main-routes.test.ts.
-- apps/cabinets/public/card.svg is now read by apps/cabinets/test/main-routes.test.ts.
-- And 8 more new writers and readers of places.
-- 2 files added and 134 changed content, across 14 parts.
+Nothing structural changed since 2026-12-03; 10 files changed content.
 
 ## What comes in
 
@@ -69,7 +61,7 @@ CI writes nothing this map can see.
 
 6 files changed together with their own tests, as expected.
 
-Window: 180 days; a pair counts from 10 shared commits, since 42 source files reach 10 revisions; the floor falls to 3 when fewer than 20 do.
+Window: 180 days; a pair counts from 10 shared commits, since 43 source files reach 10 revisions; the floor falls to 3 when fewer than 20 do.
 
 ## What no test touches
 

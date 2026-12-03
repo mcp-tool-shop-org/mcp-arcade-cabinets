@@ -3852,7 +3852,7 @@
               "line": 628
             }
           ],
-          "hash": "544afe92ce6509587d9a0f9f15edea76c9a1a6e94f607f5456f2298e53400027",
+          "hash": "6a370fda3d5d738afb81159611860573b1b6e64016ec39857588c48e8034d44e",
           "importNames": [
             {
               "form": "import",
@@ -5192,7 +5192,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "bd46e1b2bc5dcac539414df514a58d37bd46135d48b6b9507577716cb884a682",
+          "hash": "0c5b08dc9f2c75d1c72a2e37cc27271aca258e1bc1140e9abbcbddde9166c456",
           "importNames": [
             {
               "form": "import",
@@ -5322,7 +5322,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "c21038bccabb4640dab3d23e5ef3b3567716cd5e6e3d00c6b14b353b680dd728",
+          "hash": "658f0d76037d41863eb2b7c21faaea17e5b5f5e9c9b869d5cd5f9beaa17c2306",
           "importNames": [
             {
               "form": "import",
@@ -5407,7 +5407,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "e886c159b51deb13048a9cf35e85dd70f757333c1a8425cdb21094cbbd9aedb2",
+          "hash": "9a2aaa6fecceb0e2ad337e04c37b0c1afdb2a0b11c658cdb5013b0ff795e4373",
           "importNames": [
             {
               "form": "import",
@@ -5520,7 +5520,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "76331fe6866ec682705c536a5f0166413b7071f9e7f5dd5f6c3919babc113615",
+          "hash": "730f3aec2827c6f3ceaea6fe33f4e78a6d963bf20a3c92070de2d7fb5a87ae80",
           "importNames": [
             {
               "form": "import",
@@ -5586,7 +5586,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "cff2286635174aa4f77b2349f71abcf8f9d8236c9db309be40f50dad826808be",
+          "hash": "ccb60cb4905471433aeae20f1efb840d8742bc188b9ca3878eaecaef200d5d47",
           "importNames": [
             {
               "form": "import",
@@ -5638,7 +5638,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "86eb4474859088b2c7515c2fe7c1307b1d055eda2c77ac9b1dc1cf6f00a2abf7",
+          "hash": "6f9f2eee3b056881e49abbeb8034cc13d6a98c001a8e0050818ce4c1a9500339",
           "importNames": [
             {
               "form": "import",
@@ -6124,14 +6124,14 @@
             {
               "in": "createCabinetSeatMiddleware",
               "kind": "catch",
-              "line": 385
+              "line": 387
             },
             {
               "kind": "throw",
-              "line": 534
+              "line": 536
             }
           ],
-          "hash": "81b8026bd008461e75f777f179a38ab6cda40782ca1856236f45b886c8674f01",
+          "hash": "d5f202a3cb36394517a36af57ea425d4f8da759032c58447b7307e3d6dc28b23",
           "importNames": [
             {
               "form": "import",
@@ -10191,7 +10191,7 @@
                   "branch": "args.mode === 'mcp'",
                   "inner": [
                     {
-                      "line": 147,
+                      "line": 156,
                       "name": "on",
                       "target": null
                     }
@@ -10242,7 +10242,7 @@
                 {
                   "inner": [
                     {
-                      "line": 1281,
+                      "line": 1278,
                       "name": "onTrouble",
                       "target": null
                     },
@@ -10269,13 +10269,13 @@
                 {
                   "inner": [
                     {
-                      "line": 1373,
+                      "line": 1370,
                       "name": "once",
                       "target": null,
                       "via": "attempt"
                     },
                     {
-                      "line": 1375,
+                      "line": 1372,
                       "name": "listen",
                       "target": null,
                       "via": "attempt"
@@ -10297,6 +10297,14 @@
                   "via": "runPlay"
                 },
                 {
+                  "inner": [
+                    {
+                      "line": 84,
+                      "name": "charCodeAt",
+                      "target": null,
+                      "via": "hasUnsafeBrowserChar"
+                    }
+                  ],
                   "line": 474,
                   "name": "openBrowser",
                   "target": {
@@ -10341,21 +10349,76 @@
             {
               "in": "safeBrowserUrl",
               "kind": "catch",
-              "line": 90
+              "line": 99
             },
             {
               "in": "openBrowser",
               "kind": "catch",
-              "line": 124
+              "line": 133
             }
           ],
-          "hash": "f9839ce07ba42ef7a70dd51b55d3322ef37554346300f52e6b2bc372723c536f",
+          "hash": "2a2b2c9e2c4ba20d4305ed29abb9aa93b58f076d5123d0063206e309eb7b1aea",
           "path": "packages/launcher/src/core.ts",
           "sequences": [
             {
               "calls": [
                 {
-                  "line": 147,
+                  "line": 84,
+                  "name": "charCodeAt",
+                  "target": null
+                }
+              ],
+              "exported": false,
+              "invokedAtTopLevel": false,
+              "isDefaultExport": false,
+              "name": "hasUnsafeBrowserChar"
+            },
+            {
+              "calls": [
+                {
+                  "line": 84,
+                  "name": "charCodeAt",
+                  "target": null,
+                  "via": "hasUnsafeBrowserChar"
+                }
+              ],
+              "exported": true,
+              "invokedAtTopLevel": false,
+              "isDefaultExport": false,
+              "name": "safeBrowserUrl"
+            },
+            {
+              "calls": [
+                {
+                  "line": 84,
+                  "name": "charCodeAt",
+                  "target": null,
+                  "via": "hasUnsafeBrowserChar"
+                }
+              ],
+              "exported": true,
+              "invokedAtTopLevel": false,
+              "isDefaultExport": false,
+              "name": "browserCommand"
+            },
+            {
+              "calls": [
+                {
+                  "line": 84,
+                  "name": "charCodeAt",
+                  "target": null,
+                  "via": "hasUnsafeBrowserChar"
+                }
+              ],
+              "exported": true,
+              "invokedAtTopLevel": false,
+              "isDefaultExport": false,
+              "name": "openBrowser"
+            },
+            {
+              "calls": [
+                {
+                  "line": 156,
                   "name": "on",
                   "target": null
                 }
@@ -10452,7 +10515,7 @@
               "line": 1063
             }
           ],
-          "hash": "f1ee056bfb816706712573af9d621408471a381dbfce55eb8cafddb78f83f5c4",
+          "hash": "9dabf069b61abb77634685a49c6ada86f2861a1d07cdccb36214b2b74f05567d",
           "importsFiles": [
             "packages/launcher/src/allow.ts",
             "packages/launcher/src/files.ts"
@@ -10885,7 +10948,7 @@
             {
               "calls": [
                 {
-                  "line": 1281,
+                  "line": 1278,
                   "name": "onTrouble",
                   "target": null
                 },
@@ -10910,13 +10973,13 @@
             {
               "calls": [
                 {
-                  "line": 1373,
+                  "line": 1370,
                   "name": "once",
                   "target": null,
                   "via": "attempt"
                 },
                 {
-                  "line": 1375,
+                  "line": 1372,
                   "name": "listen",
                   "target": null,
                   "via": "attempt"
@@ -11487,7 +11550,7 @@
                   "branch": "args.mode === 'mcp'",
                   "inner": [
                     {
-                      "line": 147,
+                      "line": 156,
                       "name": "on",
                       "target": null
                     }
@@ -11538,7 +11601,7 @@
                 {
                   "inner": [
                     {
-                      "line": 1281,
+                      "line": 1278,
                       "name": "onTrouble",
                       "target": null
                     },
@@ -11565,13 +11628,13 @@
                 {
                   "inner": [
                     {
-                      "line": 1373,
+                      "line": 1370,
                       "name": "once",
                       "target": null,
                       "via": "attempt"
                     },
                     {
-                      "line": 1375,
+                      "line": 1372,
                       "name": "listen",
                       "target": null,
                       "via": "attempt"
@@ -11593,6 +11656,14 @@
                   "via": "runPlay"
                 },
                 {
+                  "inner": [
+                    {
+                      "line": 84,
+                      "name": "charCodeAt",
+                      "target": null,
+                      "via": "hasUnsafeBrowserChar"
+                    }
+                  ],
                   "line": 444,
                   "name": "openBrowser",
                   "target": {
@@ -18516,7 +18587,7 @@
   ],
   "engine": "1.27.0",
   "generatedFrom": {
-    "commit": "2df628bcaad3909e7fe1d7b97d3e676a933151ab",
+    "commit": "14cb9385c2a47597fe5cd124ccc5b83ae1453e0b",
     "tracked": 794
   },
   "landings": [
