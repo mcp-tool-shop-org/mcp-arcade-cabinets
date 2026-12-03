@@ -135,7 +135,7 @@ jobs:
           exit "$failed"
       - name: Install
         id: install
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Audit
         id: audit
         run: pnpm audit --audit-level=high
@@ -188,7 +188,7 @@ jobs:
           trap 'rm -rf "$stubs"' EXIT
           : > "$stubs/numpy.py"
           : > "$stubs/soundfile.py"
-          PYTHONPATH="${PYTHONPATH:+$PYTHONPATH:}$stubs" python3 -m unittest discover -s voice/tests -t voice/tests
+          PYTHONPATH="$stubs${PYTHONPATH:+:$PYTHONPATH}" python3 -m unittest discover -s voice/tests -t voice/tests
       - name: Job summary
         if: always()
         env:
@@ -233,7 +233,7 @@ jobs:
             echo "## CI / Verify failed"
             echo "Re-run the failing gate locally:"
             [ "$ENV_IGNORE_OUTCOME" = "failure" ] && echo "- next: restore .env / .env.* / *.pem and !.env.example in .gitignore"
-            [ "$INSTALL_OUTCOME" = "failure" ] && echo "- next: pnpm install --frozen-lockfile"
+            [ "$INSTALL_OUTCOME" = "failure" ] && echo "- next: pnpm install --frozen-lockfile --ignore-scripts"
             [ "$AUDIT_OUTCOME" = "failure" ] && echo "- next: pnpm audit --audit-level=high"
             [ "$LINT_OUTCOME" = "failure" ] && echo "- next: pnpm lint"
             [ "$TYPECHECK_OUTCOME" = "failure" ] && echo "- next: pnpm typecheck"
@@ -253,7 +253,7 @@ jobs:
     # that collect coverage. A run the concurrency group cancels uploads
     # nothing, and each run reads only its own artifacts.
     needs: check
-    if: ${{ !cancelled() && needs.check.result != 'cancelled' && needs.check.result != 'skipped' && (github.event_name == 'pull_request' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) }}
+    if: ${{ !cancelled() && needs.check.result != 'cancelled' && needs.check.result != 'skipped' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork == false) || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -316,50 +316,137 @@ jobs:
           SHA: ${{ github.sha }}
           CABINET_PIN_GATE: ${{ vars.CABINET_PIN_GATE || '' }}
         run: |
-          for yaml in catalog/server.yaml catalog/server.vibe.yaml; do
-            if ! grep -qE '^[[:space:]]*disableNetwork:[[:space:]]*true[[:space:]]*$' "$yaml"; then
-              echo "$yaml must set run.disableNetwork: true"
-              echo "next: set $yaml run.disableNetwork: true"
+          pins=$(python3 -c '
+          import json, pathlib, re, sys
+
+          def strip_comment(line: str) -> str:
+              in_s = False
+              in_d = False
+              for i, ch in enumerate(line):
+                  if ch == "\x27" and not in_d:
+                      in_s = not in_s
+                  elif ch == "\"" and not in_s:
+                      in_d = not in_d
+                  elif ch == "#" and not in_s and not in_d and (i == 0 or line[i - 1].isspace()):
+                      return line[:i]
+              return line
+
+          def unquote(val: str) -> str:
+              val = val.strip()
+              if len(val) >= 2 and val[0] == val[-1] and val[0] in ("\x27", "\""):
+                  return val[1:-1]
+              return val
+
+          def parse_catalog_yaml(path_str: str) -> dict:
+              lines = pathlib.Path(path_str).read_text(encoding="utf-8").splitlines()
+              data = {"image": "", "source_commit": "", "disableNetwork": "", "config_env": []}
+              section = None
+              in_config_env = False
+              current_env = None
+              for raw in lines:
+                  cleaned = strip_comment(raw).rstrip()
+                  if not cleaned.strip():
+                      continue
+                  indent = len(cleaned) - len(cleaned.lstrip(" "))
+                  stripped = cleaned.strip()
+                  if indent == 0:
+                      in_config_env = False
+                      current_env = None
+                      if ":" in stripped:
+                          k, v = stripped.split(":", 1)
+                          section = k.strip()
+                          if section == "image":
+                              data["image"] = unquote(v)
+                      continue
+                  if section == "source" and indent >= 2 and ":" in stripped:
+                      k, v = stripped.split(":", 1)
+                      if k.strip() == "commit":
+                          data["source_commit"] = unquote(v)
+                  elif section == "run" and indent >= 2 and ":" in stripped:
+                      k, v = stripped.split(":", 1)
+                      if k.strip() == "disableNetwork":
+                          data["disableNetwork"] = unquote(v).lower()
+                  elif section == "config":
+                      if indent == 2 and stripped.startswith("env:"):
+                          in_config_env = True
+                          current_env = None
+                      elif indent == 2 and not stripped.startswith("-"):
+                          in_config_env = False
+                          current_env = None
+                      elif in_config_env:
+                          if stripped.startswith("- "):
+                              current_env = {}
+                              data["config_env"].append(current_env)
+                              rest = stripped[2:].strip()
+                              if ":" in rest:
+                                  ek, ev = rest.split(":", 1)
+                                  current_env[ek.strip()] = unquote(ev)
+                          elif current_env is not None and ":" in stripped:
+                              ek, ev = stripped.split(":", 1)
+                              current_env[ek.strip()] = unquote(ev)
+              return data
+
+          commits = {}
+          for path_str in ("catalog/server.yaml", "catalog/server.vibe.yaml"):
+              parsed = parse_catalog_yaml(path_str)
+              if parsed["disableNetwork"] != "true":
+                  print(f"{path_str} must set run.disableNetwork: true", file=sys.stderr)
+                  sys.exit(1)
+              image = parsed["image"]
+              if not image:
+                  print(f"{path_str} image is empty", file=sys.stderr)
+                  sys.exit(1)
+              if re.search(r":latest(@|$)", image):
+                  print(f"{path_str} image must not use :latest ({image})", file=sys.stderr)
+                  sys.exit(1)
+              commit = parsed["source_commit"]
+              if not re.fullmatch(r"[0-9a-f]{40}", commit):
+                  print(f"{path_str} source.commit must be a 40-char hex SHA (got {commit!r})", file=sys.stderr)
+                  sys.exit(1)
+              commits[path_str] = commit
+              print(f"{path_str}: disableNetwork=true image={image} source.commit={commit}", file=sys.stderr)
+              if path_str == "catalog/server.vibe.yaml":
+                  has_vibe = any(e.get("name") == "CABINET" and e.get("value") == "vibe" for e in parsed["config_env"])
+                  if not has_vibe:
+                      print("catalog/server.vibe.yaml must set config.env CABINET value: vibe", file=sys.stderr)
+                      sys.exit(1)
+                  print("catalog/server.vibe.yaml: config.env CABINET=vibe", file=sys.stderr)
+
+          if commits["catalog/server.yaml"] != commits["catalog/server.vibe.yaml"]:
+              print(
+                  f"source.commit mismatch: server.yaml={commits[\x27catalog/server.yaml\x27]} != server.vibe.yaml={commits[\x27catalog/server.vibe.yaml\x27]}",
+                  file=sys.stderr,
+              )
+              sys.exit(1)
+
+          pkg_pm = json.loads(pathlib.Path("package.json").read_text(encoding="utf-8")).get("packageManager", "")
+          dockerfile = pathlib.Path("Dockerfile").read_text(encoding="utf-8")
+          m = re.search(r"corepack\s+prepare\s+(pnpm@[0-9]+(?:\.[0-9]+)*)", dockerfile)
+          if not m or m.group(1) != pkg_pm:
+              print(f"Dockerfile corepack prepare ({m.group(1) if m else \x27missing\x27}) != package.json packageManager ({pkg_pm})", file=sys.stderr)
+              sys.exit(1)
+          print(f"Dockerfile corepack matches packageManager: {pkg_pm}", file=sys.stderr)
+          print(commits["catalog/server.yaml"])
+          ')
+          pin="$pins"
+          echo "github.sha=$SHA"
+          if [ "$pin" = "$SHA" ]; then
+            echo "source.commit equals github.sha"
+          elif git merge-base --is-ancestor "$pin" "$SHA"; then
+            echo "source.commit is an ancestor of github.sha"
+          else
+            echo "source.commit $pin is not github.sha and is not an ancestor of $SHA"
+            echo "next: pin catalog/server.yaml and catalog/server.vibe.yaml source.commit to a commit in this history"
+            exit 1
+          fi
+          newer=$(git log -1 --format=%H "$pin".."$SHA" -- Dockerfile packages/cabinet-server pnpm-lock.yaml || true)
+          if [ -n "$newer" ]; then
+            echo "note: Dockerfile, packages/cabinet-server, or pnpm-lock.yaml moved at $newer past source.commit $pin (release pin gate handles landing bump)"
+            if [ "$CABINET_PIN_GATE" = "on" ]; then
+              echo "source.commit $pin is behind $newer while CABINET_PIN_GATE=on"
               exit 1
             fi
-            echo "$yaml disableNetwork: true"
-            image=$(awk '/^image:/{print $2; exit}' "$yaml")
-            image=${image#\"}
-            image=${image%\"}
-            image=${image#\'}
-            image=${image%\'}
-            echo "$yaml image=$image"
-            if printf '%s\n' "$image" | grep -qE ':latest(@|$)'; then
-              echo "$yaml image: must not use :latest ($image)"
-              echo "next: pin $yaml image by digest, not :latest"
-              exit 1
-            fi
-            pin=$(grep -A2 '^source:' "$yaml" | awk '/commit:/{print $2; exit}')
-            echo "$yaml source.commit=$pin"
-            echo "github.sha=$SHA"
-            if [ -z "$pin" ]; then
-              echo "$yaml source.commit is empty"
-              echo "next: pin $yaml source.commit to $SHA"
-              exit 1
-            fi
-            if [ "$pin" = "$SHA" ]; then
-              echo "$yaml source.commit equals github.sha"
-            elif git merge-base --is-ancestor "$pin" "$SHA"; then
-              echo "$yaml source.commit is an ancestor of github.sha"
-            else
-              echo "$yaml source.commit $pin is not github.sha and is not an ancestor of $SHA"
-              echo "next: pin $yaml source.commit to a commit in this history"
-              exit 1
-            fi
-            newer=$(git log -1 --format=%H "$pin".."$SHA" -- Dockerfile packages/cabinet-server pnpm-lock.yaml || true)
-            if [ -n "$newer" ]; then
-              echo "note: Dockerfile, packages/cabinet-server, or pnpm-lock.yaml moved at $newer past $yaml source.commit $pin (release pin gate handles landing bump)"
-              if [ "$CABINET_PIN_GATE" = "on" ]; then
-                echo "$yaml source.commit $pin is behind $newer while CABINET_PIN_GATE=on"
-                exit 1
-              fi
-            fi
-          done
+          fi
           python3 -c '
           import json, pathlib, sys
           KEYS = ("name", "title", "description", "inputSchema")
@@ -399,17 +486,29 @@ jobs:
             local hub_repo="$1"
             local yaml="$2"
             local out_key="$3"
-            local inspect_out inspect_status hub_digest image yaml_digest
-            set +e
-            inspect_out=$(docker buildx imagetools inspect "$hub_repo" 2>/tmp/hub-inspect.err)
-            inspect_status=$?
-            set -e
-            if [ "$inspect_status" -ne 0 ]; then
-              echo "Hub listing $hub_repo not present; skip digest compare"
-              if [ -s /tmp/hub-inspect.err ]; then
-                cat /tmp/hub-inspect.err >&2
+            local inspect_out inspect_status hub_digest image yaml_digest attempt
+            inspect_status=1
+            for attempt in 1 2 3; do
+              set +e
+              inspect_out=$(docker buildx imagetools inspect "$hub_repo" 2>/tmp/hub-inspect.err)
+              inspect_status=$?
+              set -e
+              if [ "$inspect_status" -eq 0 ]; then
+                break
               fi
-              return 0
+              if grep -qiE 'not found|manifest unknown|no such manifest|name unknown|does not exist' /tmp/hub-inspect.err; then
+                echo "Hub listing $hub_repo not present; skip digest compare"
+                cat /tmp/hub-inspect.err >&2
+                return 0
+              fi
+              echo "Hub inspect attempt $attempt for $hub_repo failed (status=$inspect_status); retrying..." >&2
+              [ -s /tmp/hub-inspect.err ] && cat /tmp/hub-inspect.err >&2
+              [ "$attempt" -lt 3 ] && sleep 2
+            done
+            if [ "$inspect_status" -ne 0 ]; then
+              echo "Hub inspect for $hub_repo failed with transient/registry error after 3 attempts" >&2
+              [ -s /tmp/hub-inspect.err ] && cat /tmp/hub-inspect.err >&2
+              exit 1
             fi
             hub_digest=$(printf '%s\n' "$inspect_out" | awk '/^Digest:/{print $2; exit}')
             if [ -z "$hub_digest" ]; then

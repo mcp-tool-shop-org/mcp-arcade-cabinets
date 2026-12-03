@@ -155,6 +155,7 @@ jobs:
           sprite_src=packages/ghost-on-the-menu/src/render.ts
           track_src=packages/ghost-on-the-menu/src/audio.ts
           keys_js=$(mktemp --suffix=.mjs)
+          trap 'rm -f "$keys_js"' EXIT
           cat > "$keys_js" <<'EOF'
           import { readFileSync } from 'node:fs';
           const name = process.argv[2];
@@ -297,6 +298,12 @@ jobs:
             echo "site/dist/play/assets/ is missing COMPACT! bundle"
             missing_assets=1
           fi
+          for pwa_file in manifest.json favicon.svg card.svg; do
+            if [ ! -s "site/dist/play/${pwa_file}" ]; then
+              echo "site/dist/play/${pwa_file} is missing or empty"
+              missing_assets=1
+            fi
+          done
           if [ "$missing_assets" -ne 0 ]; then
             echo "next: pnpm build:play then cd site && npm run build"
             exit 1
@@ -385,7 +392,7 @@ jobs:
             fi
             if [ -s site/dist/play/index.html ]; then
               echo "- play index: present ($(wc -c < site/dist/play/index.html | tr -d ' ') bytes)"
-              js=$(ls site/dist/play/assets/*.js 2>/dev/null | head -n 1 || true)
+              js=$(find site/dist/play/assets -maxdepth 1 -type f -name '*.js' 2>/dev/null | sort | head -n 1 || true)
               if [ -n "$js" ] && [ -s "$js" ]; then
                 echo "- play asset: \`$js\` ($(wc -c < "$js" | tr -d ' ') bytes)"
               else

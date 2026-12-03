@@ -9,6 +9,11 @@ export default defineConfig({
       'apps/*/test/**/*.test.ts',
       'scripts/test/**/*.test.mjs',
     ],
+    coverage: {
+      provider: 'v8',
+      include: ['packages/*/src/**/*.ts', 'apps/*/src/**/*.ts', 'scripts/**/*.mjs'],
+      exclude: ['**/test/**', '**/*.d.ts', '**/dist/**'],
+    },
     passWithNoTests: false,
     // ci.yml sets COVERAGE_LEG to 'true' on the one run whose reports go to
     // Codecov. V8 coverage slows the seeded simulations past the default 5 s

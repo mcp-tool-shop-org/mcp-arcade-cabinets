@@ -61,7 +61,16 @@ COPY packages/launcher/package.json packages/launcher/
 COPY packages/launcher-vibe-typer/package.json packages/launcher-vibe-typer/
 COPY apps/cabinets/package.json apps/cabinets/
 RUN pnpm install --frozen-lockfile --ignore-scripts
-COPY packages ./packages
+COPY packages/tape-core/src packages/tape-core/src/
+COPY packages/tape-core/tsconfig.json packages/tape-core/
+COPY packages/ghost-on-the-menu/src packages/ghost-on-the-menu/src/
+COPY packages/ghost-on-the-menu/patterns packages/ghost-on-the-menu/patterns/
+COPY packages/ghost-on-the-menu/tsconfig.json packages/ghost-on-the-menu/
+COPY packages/vibe-typer/src packages/vibe-typer/src/
+COPY packages/vibe-typer/patterns packages/vibe-typer/patterns/
+COPY packages/vibe-typer/tsconfig.json packages/vibe-typer/
+COPY packages/cabinet-server/src packages/cabinet-server/src/
+COPY packages/cabinet-server/personas.json packages/cabinet-server/tools.json packages/cabinet-server/tools.vibe.json packages/cabinet-server/tsconfig.json packages/cabinet-server/
 RUN pnpm -F @mcp-arcade-cabinets/cabinet-server build
 
 FROM node:22-alpine@sha256:c610fcdfb1d5b4740dd70c284ed3cb16bb857e0f7166196e36a5501df7a3aa32
