@@ -418,7 +418,9 @@ export async function checkDist({ cabinet, out }) {
     ]);
   }
 
-  const tapeFiles = (await readdir(path.join(dist, 'tapes'))).filter((n) => n.endsWith('.tape.json'));
+  const tapeFiles = (await readdir(path.join(dist, 'tapes'))).filter((n) =>
+    n.endsWith('.tape.json'),
+  );
   if (tapeFiles.length === 0) {
     halt([
       `launcher: ${spec.name}'s dist/tapes has no .tape.json files`,

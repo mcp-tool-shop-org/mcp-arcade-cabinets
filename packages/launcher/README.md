@@ -98,7 +98,7 @@ No telemetry, no analytics, no network call of its own. The `--mcp` server needs
 | Environment          |                                                                                                                                      |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `OLLAMA_URL`         | the daemon the bosses sit at (default `http://127.0.0.1:11434`)                                                                      |
-| `VOICE_URL`          | the voice worker, when you run one (default `http://127.0.0.1:7788`)                                                               |
+| `VOICE_URL`          | the voice worker, when you run one (default `http://127.0.0.1:7788`)                                                                 |
 | `VOICE_TOKEN`        | the worker's bearer; added server-side                                                                                               |
 | `ANTHROPIC_API_KEY`  | the Claude tier's key; never in the page, never spent unless asked                                                                   |
 | `CABINET_SAY_CLAUDE` | `on` hands the boss lines to Claude on that key; it costs money and stops after a ceiling of lines a run, then the local tier writes |

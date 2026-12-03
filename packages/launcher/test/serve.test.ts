@@ -1572,7 +1572,14 @@ describe('CSRF, chunked 413, status probes, file guards, and endless ceiling', (
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          view: { kind: 'menu', hp: 'mid', column: 'left', stick: 'still', motion: 'x', wave: 'poison' },
+          view: {
+            kind: 'menu',
+            hp: 'mid',
+            column: 'left',
+            stick: 'still',
+            motion: 'x',
+            wave: 'poison',
+          },
         }),
       });
       expect(sayRes.status).toBe(503);
