@@ -2,6 +2,11 @@
   <img src="https://raw.githubusercontent.com/mcp-tool-shop-org/brand/main/logos/mcp-arcade-cabinets/hero.png" alt="Ghost on the Menu" width="760" />
 </p>
 
+<p align="center">
+  <a href="https://www.npmjs.com/package/@mcptoolshop/ghost-on-the-menu"><img src="https://img.shields.io/npm/v/%40mcptoolshop%2Fghost-on-the-menu" alt="npm" /></a>
+  <a href="https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets/blob/main/LICENSE"><img src="https://img.shields.io/github/license/mcp-tool-shop-org/mcp-arcade-cabinets" alt="License: MIT" /></a>
+</p>
+
 # Ghost on the Menu
 
 **You are the agent. The rig hands you the calls.**
@@ -14,7 +19,7 @@ npx @mcptoolshop/ghost-on-the-menu
 
 That serves the cabinet on `127.0.0.1` and opens it. Nothing to install, nothing to configure, no account.
 
-This is one cabinet of the [arcade](https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets). The other one, **Vibe Typer**, a typing game where you are a sycophantic coding agent and the thing gets built while you type, has its own package: `npx @mcptoolshop/vibe-typer`. Version `0.9.0` of this package carried both cabinets on a switch; from `0.10.0` each cabinet ships as itself, and the whole arcade stays [in the browser](https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/play/).
+This is one cabinet of the three-cabinet [arcade](https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets) (**Ghost on the Menu**, **Vibe Typer**, and [**COMPACT!**](https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/play/#compact)). Only two cabinets publish as npm launcher packages (`@mcptoolshop/ghost-on-the-menu` and [`@mcptoolshop/vibe-typer`](https://www.npmjs.com/package/@mcptoolshop/vibe-typer), `npx @mcptoolshop/vibe-typer`); **COMPACT!** runs in the browser only. Version `0.9.0` of this package carried Ghost and Vibe Typer on a switch; from `0.10.0` each launcher ships as itself, and the whole arcade stays [in the browser](https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/play/).
 
 ---
 
@@ -95,19 +100,19 @@ No telemetry, no analytics, no network call of its own. The `--mcp` server needs
   -v, --version      the version
 ```
 
-| Environment          |                                                                                                                                      |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `OLLAMA_URL`         | the daemon the bosses sit at (default `http://127.0.0.1:11434`)                                                                      |
-| `VOICE_URL`          | the voice worker, when you run one (default `http://127.0.0.1:7788`)                                                                 |
-| `VOICE_TOKEN`        | the worker's bearer; added server-side                                                                                               |
-| `ANTHROPIC_API_KEY`  | the Claude tier's key; never in the page, never spent unless asked                                                                   |
-| `CABINET_SAY_CLAUDE` | `on` hands the boss lines to Claude on that key; it costs money and stops after a ceiling of lines a run, then the local tier writes |
-| `CABINET_TAPES`      | with `--mcp`: a directory of tapes instead of the bundled ones                                                                       |
-| `CABINET_TAPES_USER` | with `--mcp`: more tapes, merged beside the bundled ones                                                                             |
-| `CABINET_FIXTURE`    | with `--mcp`: the tape a fresh round starts on                                                                                       |
-| `CABINET_SEED`       | with `--mcp`: a whole number, so a round repeats                                                                                     |
-| `CABINET_TIER`       | with `--mcp`: how hard the round is, zero to three                                                                                   |
-| `CABINET_BOT`        | with `--mcp`: read by the typing cabinet; this one flies its own                                                                     |
+| Environment          |                                                                                                                                |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `OLLAMA_URL`         | the daemon the bosses sit at (default `http://127.0.0.1:11434`)                                                                |
+| `VOICE_URL`          | the voice worker, when you run one (default `http://127.0.0.1:7788`)                                                           |
+| `VOICE_TOKEN`        | the worker's bearer; added server-side                                                                                         |
+| `ANTHROPIC_API_KEY`  | the Claude tier's key; never in the page, never spent unless asked                                                             |
+| `CABINET_SAY_CLAUDE` | `on` hands the boss lines to Claude on that key; it costs money and stops after 40 lines a run, then the local tier takes over |
+| `CABINET_TAPES`      | with `--mcp`: a directory of tapes instead of the bundled ones                                                                 |
+| `CABINET_TAPES_USER` | with `--mcp`: more tapes, merged beside the bundled ones                                                                       |
+| `CABINET_FIXTURE`    | with `--mcp`: the tape a fresh round starts on                                                                                 |
+| `CABINET_SEED`       | with `--mcp`: a whole number, so a round repeats                                                                               |
+| `CABINET_TIER`       | with `--mcp`: how hard the round is, zero to three                                                                             |
+| `CABINET_BOT`        | with `--mcp`: read by the typing cabinet; this one flies its own                                                               |
 
 ## Where this comes from
 
@@ -120,8 +125,10 @@ docker run -i --rm ghcr.io/mcp-tool-shop-org/mcp-arcade-cabinets:0.13.3
 ```
 
 - [Play in the browser, no install](https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/play/)
+- [COMPACT! in the browser](https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/play/#compact)
 - [How to read a round](https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/handbook/reading-a-round/)
-- [The arcade's other cabinet, Vibe Typer](https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/handbook/vibe-typer/)
+- [Vibe Typer on npm (`@mcptoolshop/vibe-typer`)](https://www.npmjs.com/package/@mcptoolshop/vibe-typer)
+- [Vibe Typer in the handbook](https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/handbook/vibe-typer/)
 - [Source](https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets)
 
 MIT. Still `0.x`, and the version says what it means.

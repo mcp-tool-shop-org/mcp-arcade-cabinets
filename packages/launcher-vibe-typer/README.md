@@ -2,6 +2,11 @@
   <img src="https://raw.githubusercontent.com/mcp-tool-shop-org/brand/main/logos/mcp-arcade-cabinets/vibe-typer-readme.png" alt="Vibe Typer" width="240" />
 </p>
 
+<p align="center">
+  <a href="https://www.npmjs.com/package/@mcptoolshop/vibe-typer"><img src="https://img.shields.io/npm/v/%40mcptoolshop%2Fvibe-typer" alt="npm" /></a>
+  <a href="https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets/blob/main/LICENSE"><img src="https://img.shields.io/github/license/mcp-tool-shop-org/mcp-arcade-cabinets" alt="License: MIT" /></a>
+</p>
+
 # Vibe Typer
 
 **You're absolutely right.**
@@ -14,7 +19,7 @@ npx @mcptoolshop/vibe-typer
 
 That serves the cabinet on `127.0.0.1` and opens it. Nothing to install, nothing to configure, no account. Node 22 or newer, and an older Node is told so in a sentence.
 
-This is one cabinet of the [arcade](https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets). The other one, **Ghost on the Menu**, a replay shooter, is `npx @mcptoolshop/ghost-on-the-menu`. The whole arcade also plays [in the browser](https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/play/).
+This is one cabinet of the three-cabinet [arcade](https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets) (**Ghost on the Menu**, **Vibe Typer**, and [**COMPACT!**](https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/play/#compact)). Only two cabinets publish as npm launcher packages ([`@mcptoolshop/ghost-on-the-menu`](https://www.npmjs.com/package/@mcptoolshop/ghost-on-the-menu), `npx @mcptoolshop/ghost-on-the-menu`, and `@mcptoolshop/vibe-typer`); **COMPACT!** runs in the browser only. The whole arcade also plays [in the browser](https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/play/).
 
 ---
 
@@ -31,7 +36,7 @@ Your user wants a website for their cat, Uber but for ducks, a blockchain for th
 
 ## What you learn
 
-The code is real: two hundred and forty-nine snippets across bash, C#, Java, JavaScript, Python and SQL, banded from a bare `echo` to a nested class, each with teaching notes, plus tool calls named after the servers on the bundled tapes. The pairs you miss are seeded into your next level's real lines.
+The code is real: two hundred and forty-nine snippets across bash, C#, Java, JavaScript, Python, SQL, and integration, banded from a bare `echo` to a nested class, each with teaching notes, plus tool calls named after the servers on the bundled tapes. The pairs you miss are seeded into your next level's real lines.
 
 ## Sound
 
@@ -107,8 +112,9 @@ The gate accepts or refuses; it never fixes. Nothing waits on the client: a late
 The tapes that name real servers are recorded by [mcp-arcade](https://github.com/mcp-tool-shop-org/mcp-arcade), the instrument that talks to the server and keeps the tape. The design, the research it rests on and the lock are in the repo's `docs/vibe-typer.dispatch.md`.
 
 - [Play in the browser, no install](https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/play/)
+- [COMPACT! in the browser](https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/play/#compact)
 - [Vibe Typer in the handbook](https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/handbook/vibe-typer/)
-- [The arcade's other cabinet, Ghost on the Menu](https://www.npmjs.com/package/@mcptoolshop/ghost-on-the-menu)
+- [Ghost on the Menu on npm (`@mcptoolshop/ghost-on-the-menu`)](https://www.npmjs.com/package/@mcptoolshop/ghost-on-the-menu)
 - [Source](https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets)
 
 MIT. Still `0.x`, and the version says what it means.
