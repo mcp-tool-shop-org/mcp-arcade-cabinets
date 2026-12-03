@@ -2137,3 +2137,125 @@ describe('the end card’s way forward', () => {
     expect(readVibePrefs().shipped).toBeUndefined();
   });
 });
+
+describe('Escape focus bypass, blur reset, closed audio, and standup/seat cleanup in vibe-typer.ts', () => {
+  it('accepts Escape while typeBox holds focus, resets escSince on blur so focus loss never exits, and ignores closed AudioContext', async () => {
+    const onExit = vi.fn();
+    class ClosedCtx extends FakeAudioContext {
+      override state = 'closed';
+      resumes = 0;
+      override resume() {
+        this.resumes += 1;
+        return Promise.resolve();
+      }
+    }
+    const created: ClosedCtx[] = [];
+    (globalThis as unknown as { AudioContext: unknown }).AudioContext = class extends ClosedCtx {
+      constructor() {
+        super();
+        created.push(this);
+      }
+    };
+
+    mount = mountVibeTyper(root, {
+      tier: 0,
+      endless: false,
+      levelIndex: 0,
+      seed: 1,
+      agentName: 'Sprocket',
+      theme: 'mechanical',
+      integration: [],
+      onExit,
+      startAudio: true,
+    });
+    expect(created[0]!.resumes).toBe(0);
+    await Promise.resolve();
+    expect(chromeWords()).not.toContain('asleep');
+
+    settle(mount);
+    const box = typeBox();
+    box.focus();
+    const target = liveTarget();
+    edit('insertText', target[0]! === 'x' ? 'q' : 'x');
+    mount.tick(STEP);
+    expect(typedCount()).toBe(1);
+
+    // Tap Escape while typeBox holds focus clears the typed line
+    keyOn(box, 'Escape');
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape', bubbles: true }));
+    mount.tick(STEP);
+    expect(typedCount()).toBe(0);
+
+    // Hold Escape then lose window focus -> hold is canceled, never calling onExit 400ms later
+    let nowMs = 1000;
+    const perfSpy = vi.spyOn(performance, 'now').mockImplementation(() => nowMs);
+    keyOn(box, 'Escape');
+    window.dispatchEvent(new Event('blur'));
+    nowMs = 1500;
+    mount.tick(STEP);
+    perfSpy.mockRestore();
+    expect(onExit).not.toHaveBeenCalled();
+  });
+
+  it('cancels background probes and detached DOM updates after standup(), clamps negative rAF dt, and aborts in-flight seatCtl in markSeatDown()', async () => {
+    vi.useFakeTimers();
+    const frames: FrameRequestCallback[] = [];
+    const origRaf = globalThis.requestAnimationFrame;
+    globalThis.requestAnimationFrame = vi.fn((cb: FrameRequestCallback) => {
+      frames.push(cb);
+      return frames.length;
+    }) as unknown as typeof requestAnimationFrame;
+
+    let failTagsNow = false;
+    let endlessAbortSignal: AbortSignal | undefined;
+    globalThis.fetch = vi.fn((url: string, init?: RequestInit) => {
+      if (String(url).includes('/ollama/api/tags')) {
+        if (failTagsNow) return Promise.reject(new Error('daemon dropped'));
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ models: [{ name: 'qwen2.5:7b-instruct' }] }),
+        } as Response);
+      }
+      if (String(url).includes('/cabinet/endless')) {
+        endlessAbortSignal = init?.signal ?? undefined;
+        return new Promise(() => undefined);
+      }
+      return Promise.reject(new Error('nope'));
+    }) as never;
+
+    try {
+      mount = mountVibeTyper(root, {
+        tier: 3,
+        endless: true,
+        seed: 1,
+        agentName: 'Sprocket',
+        theme: 'mechanical',
+        integration: [],
+        onExit: () => undefined,
+        startAudio: false,
+      });
+
+      await vi.advanceTimersByTimeAsync(0);
+      expect(endlessAbortSignal).toBeDefined();
+      expect(endlessAbortSignal!.aborted).toBe(false);
+
+      // Next tags probe fails while /cabinet/endless is still in flight -> markSeatDown() aborts seatCtl
+      failTagsNow = true;
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(endlessAbortSignal!.aborted).toBe(true);
+
+      // Negative timestamp in rAF frame() must clamp dt >= 0 and never throw
+      expect(() => frames.shift()?.(-5000)).not.toThrow();
+
+      // Reach standup() -> probes stop scheduling and detached chatList/board stop updating on tick()
+      expect(toStandup(mount)).toBe(true);
+      const callsBefore = vi.mocked(globalThis.fetch).mock.calls.length;
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(vi.mocked(globalThis.fetch).mock.calls.length).toBe(callsBefore);
+      expect(() => mount!.tick(0.5)).not.toThrow();
+    } finally {
+      globalThis.requestAnimationFrame = origRaf;
+      vi.useRealTimers();
+    }
+  });
+});

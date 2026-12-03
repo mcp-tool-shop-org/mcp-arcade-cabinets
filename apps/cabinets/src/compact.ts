@@ -36,6 +36,7 @@ import {
   type PieceClass,
   type PieceShapeId,
   type ReplayData,
+  type SimEvent,
   type SimState,
   type Tier,
 } from '@mcp-arcade-cabinets/compact';
@@ -104,11 +105,25 @@ export interface CompactPrefs {
   lastSeed?: number;
 }
 
+function rawCompactPrefs(): Record<string, unknown> {
+  try {
+    const raw = localStorage.getItem(PREFS_KEY);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    return { ...(parsed as Record<string, unknown>) };
+  } catch {
+    return {};
+  }
+}
+
 export function readCompactPrefs(): CompactPrefs {
   try {
     const raw = localStorage.getItem(PREFS_KEY);
     if (!raw) return {};
-    const p = JSON.parse(raw) as Record<string, unknown>;
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const p = parsed as Record<string, unknown>;
     const out: CompactPrefs = {};
     if (p.tier === 0 || p.tier === 1 || p.tier === 2 || p.tier === 3) out.tier = p.tier;
     if (isCompactVisualMode(p.mode)) out.mode = p.mode;
@@ -117,7 +132,14 @@ export function readCompactPrefs(): CompactPrefs {
     if (p.muted === 'on' || p.muted === 'off') out.muted = p.muted;
     if (isCompactMusicMode(p.music)) out.music = p.music;
     if (typeof p.seed === 'string') out.seed = p.seed.slice(0, 64);
-    if (typeof p.lastSeed === 'number' && Number.isInteger(p.lastSeed)) out.lastSeed = p.lastSeed;
+    if (
+      typeof p.lastSeed === 'number' &&
+      Number.isInteger(p.lastSeed) &&
+      p.lastSeed >= 0 &&
+      p.lastSeed <= 0xffffffff
+    ) {
+      out.lastSeed = p.lastSeed;
+    }
     return out;
   } catch {
     return {};
@@ -126,7 +148,7 @@ export function readCompactPrefs(): CompactPrefs {
 
 export function writeCompactPrefs(patch: Partial<CompactPrefs>): void {
   try {
-    const next = { ...readCompactPrefs(), ...patch };
+    const next = { ...rawCompactPrefs(), ...patch };
     localStorage.setItem(PREFS_KEY, JSON.stringify(next));
   } catch {
     /* private browsing or blocked storage */
@@ -135,7 +157,7 @@ export function writeCompactPrefs(patch: Partial<CompactPrefs>): void {
 
 export function forgetCompactPick(): void {
   try {
-    const cur = readCompactPrefs();
+    const cur = rawCompactPrefs();
     delete cur.seed;
     delete cur.lastSeed;
     localStorage.setItem(PREFS_KEY, JSON.stringify(cur));
@@ -167,6 +189,7 @@ export interface MountCompactOptions {
   music?: CompactMusicMode;
   onExit: () => void;
   onPlayAgain?: (opts: { seed: number; tier: Tier }) => void;
+  onRemount?: (mount: CompactMount) => void;
   startAudio?: boolean;
   audioContextFactory?: () => AudioContextLike | null;
 }
@@ -215,6 +238,19 @@ interface TileAtlas {
   mode: CompactVisualMode;
   stride: number;
   pad: number;
+  scale: number;
+}
+
+function releaseAtlas(atlas: TileAtlas | null): void {
+  if (!atlas) return;
+  atlas.canvas.width = 0;
+  atlas.canvas.height = 0;
+}
+
+function readDevicePixelRatio(): number {
+  if (typeof window === 'undefined') return 1;
+  const raw = window.devicePixelRatio;
+  return typeof raw === 'number' && Number.isFinite(raw) && raw > 0 ? Math.min(3, raw) : 1;
 }
 
 function drawNotchedRect(
@@ -247,15 +283,21 @@ function drawOctagon(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: n
   ctx.closePath();
 }
 
-function buildTileAtlas(mode: CompactVisualMode): TileAtlas | null {
+function buildTileAtlas(mode: CompactVisualMode, dpr = 1): TileAtlas | null {
   if (typeof document === 'undefined') return null;
+  const scale = Number.isFinite(dpr) && dpr > 0 ? Math.min(3, dpr) : 1;
   const pad = 4;
   const stride = CELL_PX + pad * 2;
   const canvas = document.createElement('canvas');
-  canvas.width = stride * ATLAS_KEYS.length;
-  canvas.height = stride;
+  canvas.width = Math.round(stride * ATLAS_KEYS.length * scale);
+  canvas.height = Math.round(stride * scale);
   const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
+  if (!ctx) {
+    canvas.width = 0;
+    canvas.height = 0;
+    return null;
+  }
+  ctx.setTransform?.(scale, 0, 0, scale, 0, 0);
 
   const bloom = mode === 'phosphor';
 
@@ -412,7 +454,7 @@ function buildTileAtlas(mode: CompactVisualMode): TileAtlas | null {
     ctx.restore();
   });
 
-  return { canvas, mode, stride, pad };
+  return { canvas, mode, stride, pad, scale };
 }
 
 function drawAtlasTile(
@@ -425,9 +467,14 @@ function drawAtlasTile(
 ): void {
   const index = ATLAS_KEYS.indexOf(key);
   if (atlas && index >= 0) {
-    const sx = index * atlas.stride;
-    const sw = atlas.stride;
+    const sx = index * atlas.stride * atlas.scale;
+    const sw = atlas.stride * atlas.scale;
     const padScaled = atlas.pad * scale;
+    const smooth = scale !== 1 || !Number.isInteger(atlas.scale);
+    ctx.imageSmoothingEnabled = smooth;
+    if (smooth && 'imageSmoothingQuality' in ctx) {
+      ctx.imageSmoothingQuality = 'high';
+    }
     ctx.drawImage(
       atlas.canvas,
       sx,
@@ -436,8 +483,8 @@ function drawAtlasTile(
       sw,
       dx - padScaled,
       dy - padScaled,
-      sw * scale,
-      sw * scale,
+      atlas.stride * scale,
+      atlas.stride * scale,
     );
     return;
   }
@@ -516,7 +563,8 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
     void audio.unlock();
   }
 
-  let atlas = buildTileAtlas(visualMode);
+  let currentDpr = readDevicePixelRatio();
+  let atlas = buildTileAtlas(visualMode, currentDpr);
 
   // DOM structure
   root.replaceChildren();
@@ -530,8 +578,8 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
 
   const canvas = document.createElement('canvas');
   canvas.className = 'field compact-canvas';
-  canvas.width = COMPACT_CANVAS_W;
-  canvas.height = COMPACT_CANVAS_H;
+  canvas.width = Math.round(COMPACT_CANVAS_W * currentDpr);
+  canvas.height = Math.round(COMPACT_CANVAS_H * currentDpr);
   canvas.tabIndex = 0;
   canvas.setAttribute('aria-label', 'COMPACT! context window field');
   fieldBox.append(canvas);
@@ -544,11 +592,17 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
   }
 
   let keyMask = 0;
-  let touchMask = 0;
+  const activeTouches = new Map<number, number>();
+  const computeTouchMask = (): number => {
+    let mask = 0;
+    for (const bit of activeTouches.values()) mask |= bit;
+    return mask;
+  };
 
   const padDefs: { label: string; bit: number; cls: string }[] = [
     { label: 'left', bit: INPUT_LEFT, cls: 'cpad-left' },
     { label: 'right', bit: INPUT_RIGHT, cls: 'cpad-right' },
+    { label: 'soft drop', bit: INPUT_SOFT_DROP, cls: 'cpad-soft-drop' },
     { label: 'turn ccw', bit: INPUT_ROTATE_CCW, cls: 'cpad-ccw' },
     { label: 'turn cw', bit: INPUT_ROTATE_CW, cls: 'cpad-cw' },
     { label: 'flip', bit: INPUT_ROTATE_180, cls: 'cpad-flip' },
@@ -564,17 +618,28 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
     btn.setAttribute('data-bit', String(def.bit));
     const pressBit = (e: Event) => {
       e.preventDefault();
+      if (isCurtainUp() || sim.phase === 'over') return;
       void audio.unlock();
-      touchMask |= def.bit;
+      const pe = e as PointerEvent;
+      const pid = typeof pe.pointerId === 'number' ? pe.pointerId : 0;
+      activeTouches.set(pid, def.bit);
+      try {
+        btn.setPointerCapture?.(pid);
+      } catch {
+        /* pointer may have already been released */
+      }
     };
     const releaseBit = (e: Event) => {
       e.preventDefault();
-      touchMask &= ~def.bit;
+      const pe = e as PointerEvent;
+      const pid = typeof pe.pointerId === 'number' ? pe.pointerId : 0;
+      activeTouches.delete(pid);
     };
     btn.addEventListener('pointerdown', pressBit);
     btn.addEventListener('pointerup', releaseBit);
     btn.addEventListener('pointercancel', releaseBit);
     btn.addEventListener('pointerleave', releaseBit);
+    btn.addEventListener('lostpointercapture', releaseBit);
     touchPad.append(btn);
   }
 
@@ -592,7 +657,9 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
     const idx = COMPACT_VISUAL_MODES.indexOf(visualMode);
     visualMode = COMPACT_VISUAL_MODES[(idx + 1) % COMPACT_VISUAL_MODES.length]!;
     writeCompactPrefs({ mode: visualMode });
-    atlas = buildTileAtlas(visualMode);
+    releaseAtlas(atlas);
+    currentDpr = readDevicePixelRatio();
+    atlas = buildTileAtlas(visualMode, currentDpr);
     syncModeBtn();
     canvas.focus();
   });
@@ -683,6 +750,49 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
 
   wrap.append(fieldBox, touchPad, controls, liveStatus, endCard);
   root.append(wrap);
+
+  const compactChromeAllowance = (): number => {
+    const docRoot = document.documentElement;
+    if (typeof getComputedStyle !== 'function') return 11 * 16;
+    const style = getComputedStyle(docRoot);
+    const rootPx = Number.parseFloat(style.fontSize) || 16;
+    const raw = style.getPropertyValue('--field-chrome').trim();
+    const rem = /^(\d*\.?\d+)rem$/.exec(raw);
+    if (rem) return Number.parseFloat(rem[1]!) * rootPx;
+    const px = /^(\d*\.?\d+)px$/.exec(raw);
+    if (px) return Number.parseFloat(px[1]!);
+    return 11 * rootPx;
+  };
+
+  const syncCanvasResolution = () => {
+    const dpr = readDevicePixelRatio();
+    if (dpr !== currentDpr) {
+      currentDpr = dpr;
+      releaseAtlas(atlas);
+      atlas = buildTileAtlas(visualMode, currentDpr);
+    }
+    const targetW = Math.round(COMPACT_CANVAS_W * currentDpr);
+    const targetH = Math.round(COMPACT_CANVAS_H * currentDpr);
+    if (canvas.width !== targetW) canvas.width = targetW;
+    if (canvas.height !== targetH) canvas.height = targetH;
+  };
+
+  const layoutField = () => {
+    syncCanvasResolution();
+    const maxW = wrap.clientWidth || COMPACT_CANVAS_W;
+    const maxH = Math.max(COMPACT_CANVAS_H, window.innerHeight - compactChromeAllowance());
+    const s = Math.min(Math.floor(maxW / COMPACT_CANVAS_W), Math.floor(maxH / COMPACT_CANVAS_H));
+    if (s >= 1) {
+      canvas.style.width = `${COMPACT_CANVAS_W * s}px`;
+      canvas.style.height = `${COMPACT_CANVAS_H * s}px`;
+    } else {
+      canvas.style.removeProperty('width');
+      canvas.style.removeProperty('height');
+    }
+  };
+  window.addEventListener('resize', layoutField);
+  layoutField();
+
   canvas.focus();
 
   // Anti-pause-scum curtain & 1.5s non-numeric resume countdown state
@@ -698,7 +808,7 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
     paused = true;
     resumeRemainingMs = 0;
     keyMask = 0;
-    touchMask = 0;
+    activeTouches.clear();
     pauseBtn.textContent = 'Resume';
     liveStatus.textContent = words.paused;
     audio.pause();
@@ -709,7 +819,7 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
     paused = false;
     resumeRemainingMs = RESUME_COUNTDOWN_MS;
     keyMask = 0;
-    touchMask = 0;
+    activeTouches.clear();
     pauseBtn.textContent = 'Pause';
     liveStatus.textContent = words.resuming;
     void audio.resumeFromUser();
@@ -760,29 +870,37 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
   }
 
   const onKeyDown = (e: KeyboardEvent) => {
+    if ((e.ctrlKey && e.key !== 'Control') || e.metaKey || e.altKey) return;
+    if (sim.phase === 'over') return;
+
     const activeEl = document.activeElement;
+    const isPauseToggle = e.key === 'Escape' || e.key === 'p' || e.key === 'P';
     if (
       activeEl &&
       (activeEl.tagName === 'SELECT' ||
         activeEl.tagName === 'INPUT' ||
-        (activeEl.tagName === 'BUTTON' && activeEl !== canvas))
+        (activeEl.tagName === 'BUTTON' &&
+          activeEl !== canvas &&
+          !(activeEl === pauseBtn && isPauseToggle)))
     ) {
       if (e.key !== 'Escape') return;
     }
 
-    if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
+    if (isPauseToggle) {
       e.preventDefault();
-      if (sim.phase === 'over') return;
+      if (e.repeat) return;
       if (paused) beginResume();
       else if (resumeRemainingMs === 0) enterPause();
       return;
     }
 
+    if (activeEl === pauseBtn) return;
+
     const bit = bitForKey(e);
     if (bit !== 0) {
       e.preventDefault();
       void audio.unlock();
-      if (!isCurtainUp() && sim.phase !== 'over') {
+      if (!isCurtainUp()) {
         keyMask |= bit;
       }
     }
@@ -820,6 +938,8 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
   function populateEndCard(): void {
     if (endCardRendered) return;
     endCardRendered = true;
+    keyMask = 0;
+    activeTouches.clear();
     finishedReplay = recorder.finish(sim);
     touchPad.hidden = true;
     pauseBtn.disabled = true;
@@ -869,6 +989,16 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
       }
     });
 
+    const liveMountOpts = (): MountCompactOptions => ({
+      ...opts,
+      mode: visualMode,
+      das: dasPreset,
+      drop: dropMode,
+      muted: audio.isMuted(),
+      music: audio.getMusicMode(),
+      startAudio: true,
+    });
+
     const againBtn = document.createElement('button');
     againBtn.type = 'button';
     againBtn.className = 'commit';
@@ -878,7 +1008,13 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
       if (opts.onPlayAgain) {
         opts.onPlayAgain({ seed: sim.seed, tier: sim.tier });
       } else {
-        mountCompact(root, { ...opts, seed: sim.seed, tier: sim.tier, code: sim.code });
+        const nextMount = mountCompact(root, {
+          ...liveMountOpts(),
+          seed: sim.seed,
+          tier: sim.tier,
+          code: sim.code,
+        });
+        opts.onRemount?.(nextMount);
       }
     });
 
@@ -887,81 +1023,97 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
     freshBtn.textContent = 'Fresh window';
     freshBtn.addEventListener('click', () => {
       const nextSeed = normalizeCompactSeed(sim.seed + 1);
+      writeCompactPrefs({ seed: '', lastSeed: nextSeed });
       unmount();
       if (opts.onPlayAgain) {
         opts.onPlayAgain({ seed: nextSeed, tier: sim.tier });
       } else {
-        const nextOpts: MountCompactOptions = { ...opts, seed: nextSeed, tier: sim.tier };
+        const nextOpts: MountCompactOptions = {
+          ...liveMountOpts(),
+          seed: nextSeed,
+          tier: sim.tier,
+        };
         delete nextOpts.code;
-        mountCompact(root, nextOpts);
+        const nextMount = mountCompact(root, nextOpts);
+        opts.onRemount?.(nextMount);
       }
     });
 
     actionRow.append(againBtn, freshBtn, copyBtn);
     endCard.append(endTitle, metaLine, codeLine, actionRow);
     liveStatus.textContent = `${endTitle.textContent}. replay ${sim.code}`;
+    againBtn.focus();
   }
 
-  function renderFrame(): void {
+  function livePerfNow(): number {
+    return typeof performance !== 'undefined' && typeof performance.now === 'function'
+      ? performance.now()
+      : clockPerfMs;
+  }
+
+  function renderFrame(perfNowMs = livePerfNow()): void {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    ctx.fillStyle = '#090b10';
-    ctx.fillRect(0, 0, COMPACT_CANVAS_W, COMPACT_CANVAS_H);
+    ctx.save();
+    ctx.setTransform?.(currentDpr, 0, 0, currentDpr, 0, 0);
+    try {
+      ctx.fillStyle = '#090b10';
+      ctx.fillRect(0, 0, COMPACT_CANVAS_W, COMPACT_CANVAS_H);
 
-    // Anti-pause-scum opaque phosphor curtain: masks BOTH the well AND all 3 previews completely!
-    if (isCurtainUp()) {
-      ctx.fillStyle = '#0d111a';
-      ctx.fillRect(24, 24, COMPACT_CANVAS_W - 48, COMPACT_CANVAS_H - 48);
-      ctx.strokeStyle = '#3b6e6c';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(24, 24, COMPACT_CANVAS_W - 48, COMPACT_CANVAS_H - 48);
+      // Anti-pause-scum opaque phosphor curtain: masks BOTH the well AND all 3 previews completely!
+      if (isCurtainUp()) {
+        ctx.fillStyle = '#0d111a';
+        ctx.fillRect(24, 24, COMPACT_CANVAS_W - 48, COMPACT_CANVAS_H - 48);
+        ctx.strokeStyle = '#3b6e6c';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(24, 24, COMPACT_CANVAS_W - 48, COMPACT_CANVAS_H - 48);
 
-      // Subtle phosphor weave lines
-      ctx.strokeStyle = 'rgba(108, 245, 232, 0.06)';
-      ctx.lineWidth = 1;
-      for (let y = 32; y < COMPACT_CANVAS_H - 32; y += 6) {
-        ctx.beginPath();
-        ctx.moveTo(28, y);
-        ctx.lineTo(COMPACT_CANVAS_W - 28, y);
-        ctx.stroke();
-      }
-
-      const cx = COMPACT_CANVAS_W / 2;
-      const cy = COMPACT_CANVAS_H / 2;
-      ctx.fillStyle = '#a8fff7';
-      ctx.font = '600 20px ui-monospace, monospace';
-      ctx.textAlign = 'center';
-
-      if (paused) {
-        ctx.fillText(words.paused, cx, cy - 12);
-        ctx.fillStyle = '#8b95a8';
-        ctx.font = '14px system-ui, sans-serif';
-        ctx.fillText('press resume or escape to realign', cx, cy + 18);
-      } else {
-        // Non-numeric 1.5s masked countdown: 3 shrinking concentric phosphor rings / pips (ZERO digits!)
-        ctx.fillText(words.resuming, cx, cy - 52);
-        const litRings = resumeRemainingMs > 1000 ? 3 : resumeRemainingMs > 500 ? 2 : 1;
-        for (let rIdx = 1; rIdx <= 3; rIdx++) {
-          const activeRing = rIdx <= litRings;
-          ctx.strokeStyle = activeRing ? '#6cf5e8' : 'rgba(108, 245, 232, 0.18)';
-          ctx.lineWidth = activeRing ? 3 : 1;
+        // Subtle phosphor weave lines
+        ctx.strokeStyle = 'rgba(108, 245, 232, 0.06)';
+        ctx.lineWidth = 1;
+        for (let y = 32; y < COMPACT_CANVAS_H - 32; y += 6) {
           ctx.beginPath();
-          ctx.arc(cx, cy + 8, rIdx * 14, 0, Math.PI * 2);
+          ctx.moveTo(28, y);
+          ctx.lineTo(COMPACT_CANVAS_W - 28, y);
           ctx.stroke();
         }
+
+        const cx = COMPACT_CANVAS_W / 2;
+        const cy = COMPACT_CANVAS_H / 2;
+        ctx.fillStyle = '#a8fff7';
+        ctx.font = '600 20px ui-monospace, monospace';
+        ctx.textAlign = 'center';
+
+        if (paused) {
+          ctx.fillText(words.paused, cx, cy - 12);
+          ctx.fillStyle = '#8b95a8';
+          ctx.font = '14px system-ui, sans-serif';
+          ctx.fillText('press resume or escape to realign', cx, cy + 18);
+        } else {
+          // Non-numeric 1.5s masked countdown: 3 shrinking concentric phosphor rings / pips (ZERO digits!)
+          ctx.fillText(words.resuming, cx, cy - 52);
+          const litRings = resumeRemainingMs > 1000 ? 3 : resumeRemainingMs > 500 ? 2 : 1;
+          for (let rIdx = 1; rIdx <= 3; rIdx++) {
+            const activeRing = rIdx <= litRings;
+            ctx.strokeStyle = activeRing ? '#6cf5e8' : 'rgba(108, 245, 232, 0.18)';
+            ctx.lineWidth = activeRing ? 3 : 1;
+            ctx.beginPath();
+            ctx.arc(cx, cy + 8, rIdx * 14, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+        ctx.textAlign = 'left';
+        return;
       }
-      ctx.textAlign = 'left';
-      return;
-    }
 
-    const epoch = patterns.epochs.epochs[sim.epochIndex]!;
-    const topOcc = highestOccupiedRow(sim.grid);
-    const visHeight = TOTAL_ROWS - topOcc;
+      const epoch = patterns.epochs.epochs[sim.epochIndex]!;
+      const topOcc = highestOccupiedRow(sim.grid);
+      const visHeight = TOTAL_ROWS - topOcc;
 
-    // Off-beat 8th-note 2 px horizontal glitch-shear for Hazards (disabled in 'calm' reduced-motion mode!)
-    const scanPhase = audio.getScanlineRowPhase(clockPerfMs);
-    const offBeatWindow = visualMode !== 'calm' && (Math.floor(scanPhase * 2) & 3) === 2 ? 2 : 0;
+      // Off-beat 8th-note 2 px horizontal glitch-shear for Hazards (disabled in 'calm' reduced-motion mode!)
+      const scanPhase = audio.getScanlineRowPhase(perfNowMs);
+      const offBeatWindow = visualMode !== 'calm' && (Math.floor(scanPhase * 2) & 3) === 2 ? 2 : 0;
 
     // Well background
     ctx.fillStyle = '#0e121b';
@@ -1243,14 +1395,40 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
         a.hp === 2 ? 'anchor_intact' : a.hp === 1 ? 'anchor_cracked' : 'anchor_shattered';
       drawAtlasTile(ctx, atlas, aKey, pxBase + idx * 34, WELL_Y + 344, 0.9);
     });
+    } finally {
+      ctx.restore();
+    }
   }
 
-  function advanceBy(deltaMs: number): void {
-    const clamped = Math.min(100, Math.max(0, deltaMs));
+  function eventPriority(ev: SimEvent): { prio: number; text: string } | null {
+    switch (ev.kind) {
+      case 'anchor_shattered':
+        return { prio: 6, text: 'anchor shattered' };
+      case 'anchor_damaged':
+        return { prio: 5, text: 'anchor cracked' };
+      case 'anchor_repaired':
+        return { prio: 4, text: 'anchor repaired' };
+      case 'epoch_advance':
+        return { prio: 3, text: `${words.epoch} ${ev.name}` };
+      case 'line_clear':
+        return {
+          prio: 2,
+          text: ev.chain > 1 ? `${words.chain} cascade` : 'row collapse',
+        };
+      case 'chamber_primed':
+        return { prio: 1, text: words.primed };
+      default:
+        return null;
+    }
+  }
+
+  function advanceBy(deltaMs: number, perfNowMs?: number): void {
+    const safeDelta = Number.isFinite(deltaMs) ? deltaMs : 0;
+    const clamped = Math.min(100, Math.max(0, safeDelta));
     clockPerfMs += clamped;
 
     if (paused) {
-      renderFrame();
+      renderFrame(perfNowMs);
       return;
     }
 
@@ -1259,16 +1437,17 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
       if (resumeRemainingMs === 0) {
         liveStatus.textContent = '';
       }
-      renderFrame();
+      renderFrame(perfNowMs);
       return;
     }
 
     const isLive = () => sim.phase !== 'over';
     if (isLive()) {
+      let bestAnnouncement: { prio: number; text: string } | null = null;
       accumScaled += Math.round(clamped * 60);
       while (accumScaled >= 1000 && isLive()) {
         accumScaled -= 1000;
-        let combined = (keyMask | touchMask) & 0xff;
+        let combined = (keyMask | computeTouchMask()) & 0xff;
         // Sonic drop option converts soft-drop into instant non-locking surface drop
         if (dropMode === 'sonic' && (combined & INPUT_SOFT_DROP) !== 0 && sim.active) {
           const d = dropDistance(
@@ -1290,6 +1469,10 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
             lastChainDisplayed = ev.chain;
             chainFlashTicks = 90;
           }
+          const cand = eventPriority(ev);
+          if (cand && (!bestAnnouncement || cand.prio > bestAnnouncement.prio)) {
+            bestAnnouncement = cand;
+          }
         }
         if (chainFlashTicks > 0) chainFlashTicks -= 1;
 
@@ -1299,10 +1482,12 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
 
       if (!isLive()) {
         populateEndCard();
+      } else if (bestAnnouncement && liveStatus.textContent !== bestAnnouncement.text) {
+        liveStatus.textContent = bestAnnouncement.text;
       }
     }
 
-    renderFrame();
+    renderFrame(perfNowMs);
   }
 
   let rafId: number | null = null;
@@ -1311,10 +1496,13 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
 
   const frameLoop = (now: number) => {
     if (unmounted) return;
-    const dt = lastRafAt === null ? 16.6667 : now - lastRafAt;
-    lastRafAt = now;
-    advanceBy(dt);
-    rafId = requestAnimationFrame(frameLoop);
+    const finiteNow = Number.isFinite(now);
+    const dt = !finiteNow ? 0 : lastRafAt === null ? 16.6667 : Math.max(0, now - lastRafAt);
+    if (finiteNow) lastRafAt = now;
+    advanceBy(dt, finiteNow ? now : undefined);
+    if (!unmounted && typeof requestAnimationFrame === 'function') {
+      rafId = requestAnimationFrame(frameLoop);
+    }
   };
 
   renderFrame();
@@ -1325,6 +1513,8 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
   function unmount(): void {
     if (unmounted) return;
     unmounted = true;
+    keyMask = 0;
+    activeTouches.clear();
     if (rafId !== null && typeof cancelAnimationFrame === 'function') {
       cancelAnimationFrame(rafId);
       rafId = null;
@@ -1332,7 +1522,10 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
     window.removeEventListener('keydown', onKeyDown);
     window.removeEventListener('keyup', onKeyUp);
     window.removeEventListener('blur', onWindowBlur);
+    window.removeEventListener('resize', layoutField);
     document.removeEventListener('visibilitychange', onVisibilityChange);
+    releaseAtlas(atlas);
+    atlas = null;
     root.classList.remove('playing');
     audio.dispose();
   }

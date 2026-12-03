@@ -189,25 +189,294 @@ export function devAllowed(up: Upstream, method: string, rest: string): boolean 
   return false;
 }
 
+const ENCODED_PREFIX_BYPASS_RE = /^\/(?:ollama|voice)(?:%2f|%5c|;)/i;
+
+/** True when a proxy path uses encoded separators, backslashes, semicolons, or dot traversal. */
+export function isUnsafeProxyPath(rawPath: string): boolean {
+  if (/[\\;\0]/.test(rawPath)) return true;
+  if (/%2f|%5c|%2e|%00|%3b/i.test(rawPath)) return true;
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(rawPath);
+  } catch {
+    return true;
+  }
+  if (/[\\;\0]/.test(decoded)) return true;
+  const segments = decoded.split('/');
+  return segments.some((seg) => seg === '.' || seg === '..');
+}
+
+export function createDevAllowlistsMiddleware(): (
+  req: IncomingMessage,
+  res: ServerResponse,
+  next: () => void,
+) => void {
+  return (req, res, next) => {
+    const rawPath = pathOnly(req.url);
+    if (ENCODED_PREFIX_BYPASS_RE.test(rawPath)) {
+      notFound(res);
+      return;
+    }
+    const up = devUpstreamFor(req.url);
+    if (up === null) {
+      next();
+      return;
+    }
+    if (isUnsafeProxyPath(rawPath)) {
+      notFound(res);
+      return;
+    }
+    const rest = restAfter(DEV_PREFIXES[up], req.url);
+    if (devAllowed(up, req.method ?? 'GET', rest)) {
+      next();
+      return;
+    }
+    notFound(res);
+  };
+}
+
 function devAllowlists(): Plugin {
   return {
     name: 'dev-allowlists',
     configureServer(server) {
-      server.middlewares.use((req, res, next) => {
-        const up = devUpstreamFor(req.url);
-        if (up === null) {
-          next();
-          return;
-        }
-        const rest = restAfter(DEV_PREFIXES[up], req.url);
-        if (devAllowed(up, req.method ?? 'GET', rest)) {
-          next();
-          return;
-        }
-        notFound(res);
-      });
+      server.middlewares.use(createDevAllowlistsMiddleware());
     },
   };
+}
+
+export interface CabinetServerModule {
+  askSayFor: (
+    view: unknown,
+    recent: readonly string[],
+    says: number,
+    opts: {
+      anthropicKey: string | null;
+      ollamaUrl: string;
+      models: readonly string[];
+      fetchImpl?: typeof fetch;
+    },
+  ) => Promise<unknown>;
+  askEndlessFor: (
+    view: unknown,
+    opts: {
+      anthropicKey: string | null;
+      ollamaUrl: string;
+      models: readonly string[];
+      fetchImpl?: typeof fetch;
+    },
+  ) => Promise<unknown>;
+}
+
+export interface CabinetSeatMiddlewareOpts {
+  distPath?: string;
+  minIntervalMs?: number;
+  timeoutMs?: number;
+  loadServer?: () => Promise<CabinetServerModule>;
+}
+
+function createCabinetSeatMiddleware<TView>(cfg: {
+  timeoutMs: number;
+  parseView: (raw: unknown) => TView | null;
+  runWork: (
+    cs: CabinetServerModule,
+    body: Record<string, unknown>,
+    view: TView,
+    opts: {
+      anthropicKey: string | null;
+      ollamaUrl: string;
+      models: readonly string[];
+      fetchImpl: typeof fetch;
+    },
+  ) => Promise<unknown>;
+  opts?: CabinetSeatMiddlewareOpts;
+}): (req: IncomingMessage, res: ServerResponse) => void {
+  const dist = cfg.opts?.distPath ?? path.resolve(here, '../../packages/cabinet-server/dist/index.js');
+  const minIntervalMs = cfg.opts?.minIntervalMs ?? SAY_MIN_INTERVAL_MS;
+  const timeoutMs = cfg.opts?.timeoutMs ?? cfg.timeoutMs;
+  const loadServer =
+    cfg.opts?.loadServer ?? (() => import(pathToFileURL(dist).href) as Promise<CabinetServerModule>);
+  const hasBuiltServer = () => Boolean(cfg.opts?.loadServer) || existsSync(dist);
+
+  let lastAt = 0;
+  let busy = false;
+
+  return (req: IncomingMessage, res: ServerResponse) => {
+    const send = (body: unknown) => {
+      if (res.writableEnded || res.destroyed) return;
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify(body));
+    };
+    const reject = (code: number, error: string) => {
+      if (!res.writableEnded && !res.destroyed) {
+        res.statusCode = code;
+        send({ error });
+      }
+      req.resume();
+    };
+
+    if (req.method !== 'POST') {
+      reject(405, 'post only');
+      return;
+    }
+    if (!jsonType(req.headers['content-type'])) {
+      reject(415, 'json only');
+      return;
+    }
+    const declared = Number(req.headers['content-length'] ?? NaN);
+    if (Number.isFinite(declared) && declared > SAY_MAX_BYTES) {
+      reject(413, 'too large');
+      return;
+    }
+    const now = Date.now();
+    if (busy || now - lastAt < minIntervalMs) {
+      reject(429, 'slow down');
+      return;
+    }
+
+    busy = true;
+    lastAt = now;
+    const chunks: Buffer[] = [];
+    let size = 0;
+    let overflow = false;
+    let finished = false;
+    let released = false;
+    let clientClosed = false;
+    const clientCtl = new AbortController();
+
+    const release = () => {
+      if (released) return;
+      released = true;
+      busy = false;
+    };
+    const abortRequest = () => {
+      if (clientClosed) return;
+      clientClosed = true;
+      finished = true;
+      if (!clientCtl.signal.aborted) clientCtl.abort();
+      release();
+    };
+
+    req.on('data', (chunk: Buffer) => {
+      if (overflow || finished || clientClosed) return;
+      size += chunk.length;
+      if (size > SAY_MAX_BYTES) {
+        overflow = true;
+        finished = true;
+        reject(413, 'too large');
+        req.destroy();
+        release();
+        return;
+      }
+      chunks.push(chunk);
+    });
+
+    req.on('end', () => {
+      if (overflow || finished || clientClosed) return;
+      finished = true;
+      void (async () => {
+        if (!hasBuiltServer()) {
+          if (!res.writableEnded) res.statusCode = 503;
+          send({ error: 'no cabinet server built' });
+          return;
+        }
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+        } catch {
+          if (!res.writableEnded) res.statusCode = 400;
+          send({ error: 'no answer' });
+          return;
+        }
+        const body =
+          parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
+        const view = cfg.parseView(body.view);
+        if (!view) {
+          if (!res.writableEnded) res.statusCode = 400;
+          send({ error: 'no answer' });
+          return;
+        }
+        const cs = await loadServer();
+        if (clientClosed) return;
+
+        const ollama = process.env.OLLAMA_URL ?? 'http://127.0.0.1:11434';
+        const seatFetch: typeof fetch = (input, init) => {
+          const signal = init?.signal
+            ? AbortSignal.any([init.signal, clientCtl.signal])
+            : clientCtl.signal;
+          return fetch(input, { ...init, signal });
+        };
+        const work = cfg.runWork(cs, body, view, {
+          anthropicKey: process.env.ANTHROPIC_API_KEY ?? null,
+          ollamaUrl: `${ollama.replace(/\/$/, '')}/api/chat`,
+          models: parseStrings(body.models, SAY_MAX_MODELS, 128),
+          fetchImpl: seatFetch,
+        });
+        void work.catch(() => undefined);
+
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        let onAbort: (() => void) | undefined;
+        try {
+          const answer = await Promise.race([
+            work,
+            new Promise<never>((_, rej) => {
+              timer = setTimeout(() => rej(new Error('no answer')), timeoutMs);
+              onAbort = () => rej(new Error('client closed'));
+              if (clientCtl.signal.aborted) onAbort();
+              else clientCtl.signal.addEventListener('abort', onAbort, { once: true });
+            }),
+          ]);
+          if (!clientClosed) send(answer);
+        } finally {
+          if (timer !== undefined) clearTimeout(timer);
+          if (onAbort) clientCtl.signal.removeEventListener('abort', onAbort);
+        }
+      })()
+        .catch((err: unknown) => {
+          if (clientClosed || res.writableEnded || res.destroyed) return;
+          const msg = err instanceof Error ? err.message : String(err);
+          send({ error: /retired/i.test(msg) ? 'model retired' : 'no answer' });
+        })
+        .finally(() => {
+          release();
+        });
+    });
+
+    req.on('close', () => {
+      if (!req.complete && !finished) abortRequest();
+    });
+    req.on('error', () => {
+      abortRequest();
+    });
+    res.on('close', () => {
+      if (!res.writableFinished && !res.writableEnded) abortRequest();
+    });
+  };
+}
+
+export function createCabinetSayMiddleware(opts?: CabinetSeatMiddlewareOpts) {
+  return createCabinetSeatMiddleware({
+    timeoutMs: SAY_TIMEOUT_MS,
+    parseView: parseSeatView,
+    runWork: (cs, body, view, seatOpts) => {
+      const says = Number(body.says ?? 0);
+      return cs.askSayFor(
+        view,
+        parseStrings(body.recent, SAY_MAX_RECENT, SAY_STR),
+        Number.isFinite(says) ? Math.max(0, Math.min(10_000, Math.floor(says))) : 0,
+        seatOpts,
+      );
+    },
+    ...(opts ? { opts } : {}),
+  });
+}
+
+export function createCabinetEndlessMiddleware(opts?: CabinetSeatMiddlewareOpts) {
+  return createCabinetSeatMiddleware({
+    timeoutMs: ENDLESS_TIMEOUT_MS,
+    parseView: parseEndlessView,
+    runWork: (cs, _body, view, seatOpts) => cs.askEndlessFor(view, seatOpts),
+    ...(opts ? { opts } : {}),
+  });
 }
 
 /**
@@ -220,146 +489,10 @@ function devAllowlists(): Plugin {
  * answer: no status code, no model text, reaches the shell.
  */
 function cabinetSay(): Plugin {
-  const dist = path.resolve(here, '../../packages/cabinet-server/dist/index.js');
-  let lastSayAt = 0;
-  let sayBusy = false;
   return {
     name: 'cabinet-say',
     configureServer(server) {
-      server.middlewares.use('/cabinet/say', (req: IncomingMessage, res: ServerResponse) => {
-        const send = (body: unknown) => {
-          res.setHeader('content-type', 'application/json');
-          res.end(JSON.stringify(body));
-        };
-        const reject = (code: number, error: string) => {
-          res.statusCode = code;
-          send({ error });
-          req.resume();
-        };
-        if (req.method !== 'POST') {
-          reject(405, 'post only');
-          return;
-        }
-        if (!jsonType(req.headers['content-type'])) {
-          reject(415, 'json only');
-          return;
-        }
-        const declared = Number(req.headers['content-length'] ?? NaN);
-        if (Number.isFinite(declared) && declared > SAY_MAX_BYTES) {
-          reject(413, 'too large');
-          return;
-        }
-        const now = Date.now();
-        if (sayBusy || now - lastSayAt < SAY_MIN_INTERVAL_MS) {
-          reject(429, 'slow down');
-          return;
-        }
-        sayBusy = true;
-        lastSayAt = now;
-        const chunks: Buffer[] = [];
-        let size = 0;
-        let overflow = false;
-        let finished = false;
-        let released = false;
-        const release = () => {
-          if (released) return;
-          released = true;
-          sayBusy = false;
-        };
-        req.on('data', (chunk: Buffer) => {
-          if (overflow || finished) return;
-          size += chunk.length;
-          if (size > SAY_MAX_BYTES) {
-            overflow = true;
-            finished = true;
-            reject(413, 'too large');
-            req.destroy();
-            release();
-            return;
-          }
-          chunks.push(chunk);
-        });
-        req.on('end', () => {
-          if (overflow || finished) return;
-          finished = true;
-          void (async () => {
-            if (!existsSync(dist)) {
-              res.statusCode = 503;
-              send({ error: 'no cabinet server built' });
-              return;
-            }
-            let parsed: unknown;
-            try {
-              parsed = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
-            } catch {
-              res.statusCode = 400;
-              send({ error: 'no answer' });
-              return;
-            }
-            const body =
-              parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
-            const view = parseSeatView(body.view);
-            if (!view) {
-              res.statusCode = 400;
-              send({ error: 'no answer' });
-              return;
-            }
-            const cs = (await import(pathToFileURL(dist).href)) as {
-              askSayFor: (
-                view: unknown,
-                recent: readonly string[],
-                says: number,
-                opts: {
-                  anthropicKey: string | null;
-                  ollamaUrl: string;
-                  models: readonly string[];
-                },
-              ) => Promise<unknown>;
-            };
-            const ollama = process.env.OLLAMA_URL ?? 'http://127.0.0.1:11434';
-            const says = Number(body.says ?? 0);
-            const work = cs.askSayFor(
-              view,
-              parseStrings(body.recent, SAY_MAX_RECENT, SAY_STR),
-              Number.isFinite(says) ? Math.max(0, Math.min(10_000, Math.floor(says))) : 0,
-              {
-                anthropicKey: process.env.ANTHROPIC_API_KEY ?? null,
-                ollamaUrl: `${ollama.replace(/\/$/, '')}/api/chat`,
-                models: parseStrings(body.models, SAY_MAX_MODELS, 128),
-              },
-            );
-            let timer: ReturnType<typeof setTimeout> | undefined;
-            try {
-              const answer = await Promise.race([
-                work,
-                new Promise<never>((_, rej) => {
-                  timer = setTimeout(() => rej(new Error('no answer')), SAY_TIMEOUT_MS);
-                }),
-              ]);
-              send(answer);
-            } finally {
-              if (timer !== undefined) clearTimeout(timer);
-            }
-          })()
-            .catch((err: unknown) => {
-              const msg = err instanceof Error ? err.message : String(err);
-              send({ error: /retired/i.test(msg) ? 'model retired' : 'no answer' });
-            })
-            .finally(() => {
-              release();
-            });
-        });
-        req.on('aborted', () => {
-          if (finished) return;
-          finished = true;
-          release();
-        });
-        req.on('error', () => {
-          if (finished) return;
-          finished = true;
-          release();
-        });
-      });
+      server.middlewares.use('/cabinet/say', createCabinetSayMiddleware());
     },
   };
 }
@@ -372,138 +505,10 @@ function cabinetSay(): Plugin {
  * run in the browser, where the request lands. Words only on a failure.
  */
 function cabinetEndless(): Plugin {
-  const dist = path.resolve(here, '../../packages/cabinet-server/dist/index.js');
-  let lastAt = 0;
-  let busy = false;
   return {
     name: 'cabinet-endless',
     configureServer(server) {
-      server.middlewares.use('/cabinet/endless', (req: IncomingMessage, res: ServerResponse) => {
-        const send = (body: unknown) => {
-          res.setHeader('content-type', 'application/json');
-          res.end(JSON.stringify(body));
-        };
-        const reject = (code: number, error: string) => {
-          res.statusCode = code;
-          send({ error });
-          req.resume();
-        };
-        if (req.method !== 'POST') {
-          reject(405, 'post only');
-          return;
-        }
-        if (!jsonType(req.headers['content-type'])) {
-          reject(415, 'json only');
-          return;
-        }
-        const declared = Number(req.headers['content-length'] ?? NaN);
-        if (Number.isFinite(declared) && declared > SAY_MAX_BYTES) {
-          reject(413, 'too large');
-          return;
-        }
-        const now = Date.now();
-        if (busy || now - lastAt < SAY_MIN_INTERVAL_MS) {
-          reject(429, 'slow down');
-          return;
-        }
-        busy = true;
-        lastAt = now;
-        const chunks: Buffer[] = [];
-        let size = 0;
-        let overflow = false;
-        let finished = false;
-        let released = false;
-        const release = () => {
-          if (released) return;
-          released = true;
-          busy = false;
-        };
-        req.on('data', (chunk: Buffer) => {
-          if (overflow || finished) return;
-          size += chunk.length;
-          if (size > SAY_MAX_BYTES) {
-            overflow = true;
-            finished = true;
-            reject(413, 'too large');
-            req.destroy();
-            release();
-            return;
-          }
-          chunks.push(chunk);
-        });
-        req.on('end', () => {
-          if (overflow || finished) return;
-          finished = true;
-          void (async () => {
-            if (!existsSync(dist)) {
-              res.statusCode = 503;
-              send({ error: 'no cabinet server built' });
-              return;
-            }
-            let parsed: unknown;
-            try {
-              parsed = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
-            } catch {
-              res.statusCode = 400;
-              send({ error: 'no answer' });
-              return;
-            }
-            const body =
-              parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
-            const view = parseEndlessView(body.view);
-            if (!view) {
-              res.statusCode = 400;
-              send({ error: 'no answer' });
-              return;
-            }
-            const cs = (await import(pathToFileURL(dist).href)) as {
-              askEndlessFor: (
-                view: unknown,
-                opts: {
-                  anthropicKey: string | null;
-                  ollamaUrl: string;
-                  models: readonly string[];
-                },
-              ) => Promise<unknown>;
-            };
-            const ollama = process.env.OLLAMA_URL ?? 'http://127.0.0.1:11434';
-            const work = cs.askEndlessFor(view, {
-              anthropicKey: process.env.ANTHROPIC_API_KEY ?? null,
-              ollamaUrl: `${ollama.replace(/\/$/, '')}/api/chat`,
-              models: parseStrings(body.models, SAY_MAX_MODELS, 128),
-            });
-            let timer: ReturnType<typeof setTimeout> | undefined;
-            try {
-              const answer = await Promise.race([
-                work,
-                new Promise<never>((_, rej) => {
-                  timer = setTimeout(() => rej(new Error('no answer')), ENDLESS_TIMEOUT_MS);
-                }),
-              ]);
-              send(answer);
-            } finally {
-              if (timer !== undefined) clearTimeout(timer);
-            }
-          })()
-            .catch((err: unknown) => {
-              const msg = err instanceof Error ? err.message : String(err);
-              send({ error: /retired/i.test(msg) ? 'model retired' : 'no answer' });
-            })
-            .finally(() => {
-              release();
-            });
-        });
-        req.on('aborted', () => {
-          if (finished) return;
-          finished = true;
-          release();
-        });
-        req.on('error', () => {
-          if (finished) return;
-          finished = true;
-          release();
-        });
-      });
+      server.middlewares.use('/cabinet/endless', createCabinetEndlessMiddleware());
     },
   };
 }
@@ -544,16 +549,16 @@ export default defineConfig({
   plugins: [devAllowlists(), cabinetSay(), cabinetEndless()],
   server: {
     proxy: {
-      '/ollama': {
+      '^/ollama(?:/|$)': {
         target: 'http://127.0.0.1:11434',
         changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/ollama/, ''),
+        rewrite: (p) => p.replace(/^\/ollama/, ''),
       },
       // The host-side voice worker (`pnpm voice`). Pages never has one.
-      '/voice': {
+      '^/voice(?:/|$)': {
         target: process.env.VOICE_URL ?? 'http://127.0.0.1:7788',
         changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/voice/, ''),
+        rewrite: (p) => p.replace(/^\/voice/, ''),
         // The worker's bearer, when it has one, is added here on the node
         // side; the browser never holds it.
         ...(process.env.VOICE_TOKEN

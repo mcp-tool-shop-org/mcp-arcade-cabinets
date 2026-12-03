@@ -56,6 +56,8 @@ class RecordingContext {
   sampleRate = 44100;
   state = 'running';
   destination = {};
+  /** Every source stopped via stop(). */
+  stopped = 0;
   /** Every source started, in the order the engine started them. */
   started: Started[] = [];
   /** Every gain node, in the order the engine made them: master, sfx, bed. */
@@ -99,7 +101,9 @@ class RecordingContext {
       frequency: this.param(),
       connect: () => undefined,
       start: (at: number) => this.started.push({ kind: 'oscillator', at }),
-      stop: () => undefined,
+      stop: (at?: number) => {
+        if (at === undefined) this.stopped += 1;
+      },
     };
   }
 
@@ -109,7 +113,9 @@ class RecordingContext {
       playbackRate: this.param(),
       connect: () => undefined,
       start: (at: number) => this.started.push({ kind: 'buffer', at }),
-      stop: () => undefined,
+      stop: (at?: number) => {
+        if (at === undefined) this.stopped += 1;
+      },
     };
   }
 
@@ -172,8 +178,14 @@ class FakeBed implements TrackBed {
     return this.refusePlay ? Promise.reject(new Error('not allowed')) : Promise.resolve();
   }
 
+  removedAttrs: string[] = [];
   pause() {
     this.pauses += 1;
+  }
+
+  removeAttribute(name: string) {
+    this.removedAttrs.push(name);
+    if (name === 'src') this.src = '';
   }
 
   addEventListener(type: string, fn: () => void) {
@@ -780,5 +792,87 @@ describe('the tab, gone and back', () => {
     // own level, playing again.
     expect(bed.volume).toBeCloseTo(BED_TRACK_LEVEL, 6);
     expect(bed.plays).toBe(plays + 1);
+  });
+});
+
+describe('lifecycle, race cancellation, and bed cleanup in typer-audio.ts', () => {
+  it('ignores stale theme fetches across rapid A -> B -> A switches and close(), clears duckUntil on off, resumes interrupted contexts, and stops bar/track resources on close()', async () => {
+    const wasFetch = globalThis.fetch;
+    const states: SampleState[] = [];
+    const resolvers: { resolve: (r: Response) => void }[] = [];
+    try {
+      globalThis.fetch = (() =>
+        new Promise<Response>((resolve) => {
+          resolvers.push({ resolve });
+        })) as never;
+
+      const ctx = new RecordingContext();
+      ctx.state = 'interrupted';
+      let resumed = 0;
+      ctx.resume = () => {
+        resumed += 1;
+        ctx.state = 'running';
+        return Promise.resolve();
+      };
+      ctx.decodeAudioData = () =>
+        Promise.resolve({ duration: 0.05, getChannelData: () => new Float32Array(1) } as unknown as AudioBuffer);
+
+      const shop = bedShop();
+      const audio = createTyperAudio(
+        ctx as unknown as AudioContext,
+        '/',
+        1,
+        shop.make,
+        (s) => states.push(s),
+      );
+
+      // interrupted AudioContext recovers on resume()
+      audio.resume();
+      expect(resumed).toBe(1);
+
+      // Switch off while cue duckUntil is active -> turning back on must restore full level!
+      audio.setMusic('on');
+      audio.play({
+        name: 'deploy',
+        pitch: 0,
+        size: 0,
+        shake: 0,
+        flash: 0,
+        confetti: 0,
+        toast: '',
+      });
+      audio.setMusic('off');
+      audio.setMusic('on');
+      expect(ctx.gains[BED_GAIN]!.ramps.at(-1)!).toBeCloseTo(BED_MODES.on.level, 6);
+
+      // Start bar + askTrack, then verify close() stops scheduled bed voices & clears track src attributes
+      audio.setStack('sql');
+      audio.tick(1 / 60, 2, false);
+      expect(ctx.started.length).toBeGreaterThan(0);
+
+      // Rapid A (mechanical) -> B (topre) -> A (mechanical) race
+      audio.setTheme('topre');
+      audio.setTheme('mechanical');
+      for (let i = 0; i < 16; i++) {
+        resolvers[i]?.resolve({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) } as Response);
+      }
+      await settle();
+      expect(states).toEqual([]);
+
+      audio.close();
+      expect(ctx.stopped).toBeGreaterThan(0);
+      const sqlBed = shop.made.get('sql')!;
+      expect(sqlBed.removedAttrs).toContain('src');
+      expect(sqlBed.pauses).toBeGreaterThan(0);
+
+      // Even if remaining fetches resolve after close(), no sample callback fires
+      for (const r of resolvers) {
+        r.resolve({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) } as Response);
+      }
+      await settle();
+      expect(states).toEqual([]);
+    } finally {
+      globalThis.fetch = wasFetch;
+    }
   });
 });

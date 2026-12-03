@@ -1103,3 +1103,180 @@ describe('the zones a finger plays the field with', () => {
     game.unmount();
   });
 });
+
+describe('input resets, closed AudioContext, and unmount/prefetch safety in ghost.ts', () => {
+  it('handles A/D case release with Shift, ignores modified shortcuts, and releases keys and zones on blur, hidden visibility, and lostpointercapture', () => {
+    const game = mount();
+    const pointer = (type: string, id: number): Event => {
+      const e = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(e, 'pointerId', { value: id });
+      return e;
+    };
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+    expect(game.debug().input.left).toBe(true);
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'A', bubbles: true }));
+    expect(game.debug().input.left).toBe(false);
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'd', bubbles: true }));
+    expect(game.debug().input.right).toBe(true);
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'D', bubbles: true }));
+    expect(game.debug().input.right).toBe(false);
+
+    const modEv = new KeyboardEvent('keydown', { key: 'a', ctrlKey: true, bubbles: true, cancelable: true });
+    window.dispatchEvent(modEv);
+    expect(game.debug().input.left).toBe(false);
+    expect(modEv.defaultPrevented).toBe(false);
+
+    // blur clears held keys and touch zones
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    const padLeft = root.querySelector('.pad-left') as HTMLElement;
+    padLeft.dispatchEvent(pointer('pointerdown', 10));
+    expect(game.debug().input.fire).toBe(true);
+    expect(game.debug().input.left).toBe(true);
+    window.dispatchEvent(new Event('blur'));
+    expect(game.debug().input.fire).toBe(false);
+    expect(game.debug().input.left).toBe(false);
+
+    // visibilitychange hidden clears held inputs and zones
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    expect(game.debug().input.right).toBe(true);
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(game.debug().input.right).toBe(false);
+    Reflect.deleteProperty(document, 'visibilityState');
+
+    // lostpointercapture releases held zone
+    padLeft.dispatchEvent(pointer('pointerdown', 11));
+    expect(game.debug().input.left).toBe(true);
+    padLeft.dispatchEvent(pointer('lostpointercapture', 11));
+    expect(game.debug().input.left).toBe(false);
+
+    game.unmount();
+  });
+
+  it('removes take src attribute on unmount, tolerates matchMedia without addEventListener, guards closed AudioContext, clamps frame dt, and catches askNextIntents failures', async () => {
+    const madeAudios: HTMLAudioElement[] = [];
+    const RealAudio = globalThis.Audio;
+    class TrackedAudio extends RealAudio {
+      constructor() {
+        super();
+        madeAudios.push(this);
+      }
+    }
+    vi.stubGlobal('Audio', TrackedAudio);
+
+    const origMatchMedia = window.matchMedia;
+    window.matchMedia = (() => ({ matches: false }) as unknown as MediaQueryList) as typeof window.matchMedia;
+
+    const frames: FrameRequestCallback[] = [];
+    globalThis.requestAnimationFrame = vi.fn((cb: FrameRequestCallback) => {
+      frames.push(cb);
+      return frames.length;
+    }) as unknown as typeof requestAnimationFrame;
+
+    // Closed AudioContext must never call resume() or show sound: asleep
+    class ClosedAudioContext {
+      state = 'closed';
+      currentTime = 0;
+      destination = {};
+      resumes = 0;
+      createGain() {
+        return { gain: paramStub(), connect: () => undefined, disconnect: () => undefined };
+      }
+      createOscillator() {
+        return {
+          type: 'sine',
+          frequency: paramStub(),
+          connect: () => undefined,
+          disconnect: () => undefined,
+          start: () => undefined,
+          stop: () => undefined,
+        };
+      }
+      resume() {
+        this.resumes += 1;
+        return Promise.resolve();
+      }
+      close() {
+        return Promise.resolve();
+      }
+      addEventListener() {
+        /* noop */
+      }
+      removeEventListener() {
+        /* noop */
+      }
+    }
+
+    let rejectGenerate: ((e: Error) => void) | null = null;
+    const generateSignals: (AbortSignal | undefined)[] = [];
+    globalThis.fetch = vi.fn((url: string, init?: RequestInit) => {
+      signals.push({ url: String(url), signal: init?.signal ?? undefined });
+      if (String(url).includes('/ollama/api/tags')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ models: [{ name: 'qwen2.5:7b-instruct' }] }),
+        } as Response);
+      }
+      if (String(url).includes('/ollama/api/generate')) {
+        generateSignals.push(init?.signal ?? undefined);
+        return new Promise((_res, rej) => {
+          rejectGenerate = rej;
+        });
+      }
+      return Promise.reject(new Error('nope'));
+    }) as never;
+
+    try {
+      await withAudioContext(ClosedAudioContext, async () => {
+        const ghost = await freshGhost();
+        const entry = TAPES[0]!;
+        const game = ghost.mountGhost(root, entry.name, entry.tape, () => undefined, undefined, true, {
+          difficulty: 'seat',
+        });
+
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(root.querySelector('span[aria-label="cabinet"]')?.textContent ?? '').not.toContain('asleep');
+
+        const takeEl = madeAudios[0]!;
+        takeEl.setAttribute('src', '/voice/audio/deadbeef.wav');
+
+        // Enable Ollama bosses checkbox and step until askNextIntents dispatches /ollama/api/generate
+        const ollamaBox = root.querySelector('input[type="checkbox"]') as HTMLInputElement;
+        if (!ollamaBox.checked && !ollamaBox.disabled) {
+          ollamaBox.checked = true;
+          ollamaBox.dispatchEvent(new Event('change'));
+        }
+        let t = 1000;
+        // Negative jump on frame(now) must clamp cleanly
+        frames.shift()!(500);
+        for (let step = 0; step < 300 && generateSignals.length === 0 && frames.length > 0; step++) {
+          frames.shift()!((t += 50));
+        }
+
+        if (generateSignals.length > 0) {
+          expect(game.debug().queue.busy).toBe(true);
+          rejectGenerate?.(new Error('daemon dropped'));
+          await new Promise((r) => setTimeout(r, 0));
+          expect(game.debug().queue.busy).toBe(false);
+        }
+
+        const voiceSignals = signals.filter((s) => s.url.includes('/voice/health'));
+        expect(voiceSignals.every((s) => s.signal !== undefined)).toBe(true);
+
+        game.unmount();
+        expect(takeEl.getAttribute('src')).toBeNull();
+        for (const s of voiceSignals) expect(s.signal?.aborted).toBe(true);
+        // Post-unmount rAF callback is ignored cleanly
+        const beforeCount = frames.length;
+        frames.forEach((cb) => cb(99999));
+        expect(frames.length).toBe(beforeCount);
+      });
+    } finally {
+      window.matchMedia = origMatchMedia;
+      vi.unstubAllGlobals();
+    }
+  });
+});

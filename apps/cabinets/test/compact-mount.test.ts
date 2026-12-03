@@ -10,12 +10,23 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { COLS, CellKind, FLOOR_ROW, INPUT_COMPACT, packCell } from '@mcp-arcade-cabinets/compact';
+import {
+  COLS,
+  CellKind,
+  FLOOR_ROW,
+  INPUT_COMPACT,
+  INPUT_LEFT,
+  INPUT_RIGHT,
+  INPUT_SOFT_DROP,
+  packCell,
+} from '@mcp-arcade-cabinets/compact';
 
 import {
   RESUME_COUNTDOWN_MS,
+  forgetCompactPick,
   mountCompact,
   readCompactPrefs,
+  writeCompactPrefs,
   type CompactMount,
 } from '../src/compact';
 
@@ -68,6 +79,10 @@ beforeEach(() => {
 afterEach(() => {
   mount?.unmount();
   mount = null;
+  vi.restoreAllMocks();
+  Reflect.deleteProperty(document, 'visibilityState');
+  Reflect.deleteProperty(window, 'devicePixelRatio');
+  Reflect.deleteProperty(window, 'matchMedia');
   document.body.replaceChildren();
 });
 
@@ -156,6 +171,17 @@ describe('COMPACT! mounted cabinet', () => {
     // window.blur also immediately masks the window
     window.dispatchEvent(new Event('blur'));
     expect(mount.isCurtainUp()).toBe(true);
+
+    // visibilitychange to hidden also pauses cleanly
+    mount.beginResume();
+    for (let i = 0; i < 15; i++) mount.tick(100);
+    expect(mount.isCurtainUp()).toBe(false);
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => 'hidden',
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(mount.isCurtainUp()).toBe(true);
   });
 
   it('cycles visual modes immediately into compact.prefs, drives Uint8 digital touch buttons, and renders a digit-free end card', () => {
@@ -208,5 +234,316 @@ describe('COMPACT! mounted cabinet', () => {
     expect(endCard.hidden).toBe(false);
     expect(/\d/.test(endCard.textContent ?? '')).toBe(false);
     expect(endCard.querySelector('.compact-replay-code')!.textContent).toBe(st.code);
+    expect((document.activeElement as HTMLElement | null)?.textContent).toBe('Replay same window');
+  });
+
+  it('ignores Escape/P key repeat, lets P toggle while pauseBtn is focused, and ignores modified shortcuts & dead-phase keys', () => {
+    mount = mountCompact(root, {
+      seed: 19,
+      tier: 0,
+      onExit: () => undefined,
+      startAudio: false,
+      audioContextFactory: () => null,
+    });
+
+    const pauseBtn = [...root.querySelectorAll('button')].find(
+      (b) => b.textContent === 'Pause' || b.textContent === 'Resume',
+    )!;
+    pauseBtn.focus();
+
+    // Repeat Escape/P is ignored
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', repeat: true, bubbles: true, cancelable: true }));
+    expect(mount.isCurtainUp()).toBe(false);
+
+    // Non-repeat P while pauseBtn is focused pauses the cabinet, then resumes it
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', bubbles: true, cancelable: true }));
+    expect(mount.isCurtainUp()).toBe(true);
+    expect(pauseBtn.textContent).toBe('Resume');
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'P', bubbles: true, cancelable: true }));
+    expect(mount.getResumeRemainingMs()).toBe(RESUME_COUNTDOWN_MS);
+    for (let i = 0; i < 15; i++) mount.tick(100);
+    expect(mount.isCurtainUp()).toBe(false);
+
+    // Ctrl+C / Ctrl+R / Alt+ArrowLeft / Meta+A are never hijacked
+    for (const init of [
+      { key: 'c', ctrlKey: true },
+      { key: 'r', ctrlKey: true },
+      { key: 'ArrowLeft', altKey: true },
+      { key: 'a', metaKey: true },
+    ]) {
+      const ev = new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true });
+      window.dispatchEvent(ev);
+      expect(ev.defaultPrevented, `${init.key} modifier shortcut must pass through`).toBe(false);
+    }
+
+    // Standalone Control rotates CCW (and calls preventDefault)
+    const ctrlEv = new KeyboardEvent('keydown', { key: 'Control', ctrlKey: true, bubbles: true, cancelable: true });
+    window.dispatchEvent(ctrlEv);
+    expect(ctrlEv.defaultPrevented).toBe(true);
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Control', bubbles: true }));
+
+    // Keys after phase === 'over' are ignored cleanly
+    const st = mount.getState();
+    st.anchors[0].hp = 0;
+    st.anchors[1].hp = 0;
+    st.anchors[2].hp = 1;
+    st.grid[FLOOR_ROW * COLS + 1] = 0;
+    st.grid[FLOOR_ROW * COLS + 4] = 0;
+    st.grid[FLOOR_ROW * COLS + 8] = packCell(CellKind.ANCHOR, 1);
+    st.grid[18 * COLS + 8] = packCell(CellKind.HAZARD);
+    st.prevMask = 0;
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true }));
+    mount.tick(16.6667);
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'c', bubbles: true }));
+    expect(st.phase).toBe('over');
+
+    const deadEv = new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true });
+    window.dispatchEvent(deadEv);
+    expect(deadEv.defaultPrevented).toBe(false);
+  });
+
+  it('tracks multi-pointer touch IDs with lostpointercapture, includes soft-drop/sonic drop, and blocks curtain buffering', () => {
+    const pointerEvt = (type: string, pointerId: number) => {
+      const e = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(e, 'pointerId', { value: pointerId });
+      return e;
+    };
+
+    mount = mountCompact(root, {
+      seed: 31,
+      tier: 0,
+      drop: 'sonic',
+      onExit: () => undefined,
+      startAudio: false,
+      audioContextFactory: () => null,
+    });
+
+    const leftBtn = root.querySelector(`.cpad-btn[data-bit="${INPUT_LEFT}"]`) as HTMLButtonElement;
+    const rightBtn = root.querySelector(`.cpad-btn[data-bit="${INPUT_RIGHT}"]`) as HTMLButtonElement;
+    const softBtn = root.querySelector(`.cpad-btn[data-bit="${INPUT_SOFT_DROP}"]`) as HTMLButtonElement;
+    expect(softBtn).not.toBeNull();
+
+    const captured: number[] = [];
+    leftBtn.setPointerCapture = (pid: number) => captured.push(pid);
+
+    const startX = mount.getState().active!.x;
+    leftBtn.dispatchEvent(pointerEvt('pointerdown', 1));
+    rightBtn.dispatchEvent(pointerEvt('pointerdown', 2));
+    expect(captured).toEqual([1]);
+    // Releasing pointer 2 via lostpointercapture keeps pointer 1 (INPUT_LEFT) held!
+    rightBtn.dispatchEvent(pointerEvt('lostpointercapture', 2));
+    mount.tick(16.6667);
+    expect(mount.getState().active!.x).toBe(startX - 1);
+    leftBtn.dispatchEvent(pointerEvt('pointercancel', 1));
+
+    // Soft-drop in sonic mode drops active piece down to surface without locking on tick 1
+    const preY = mount.getState().active!.y;
+    softBtn.dispatchEvent(pointerEvt('pointerdown', 3));
+    mount.tick(16.6667);
+    expect(mount.getState().active!.y).toBeGreaterThan(preY);
+    softBtn.dispatchEvent(pointerEvt('pointerleave', 3));
+
+    // Curtain blocks new touch presses from buffering
+    mount.pause();
+    expect(mount.isCurtainUp()).toBe(true);
+    const frozenX = mount.getState().active!.x;
+    leftBtn.dispatchEvent(pointerEvt('pointerdown', 4));
+    mount.beginResume();
+    for (let i = 0; i < 15; i++) mount.tick(100);
+    mount.tick(16.6667);
+    expect(mount.getState().active!.x).toBe(frozenX);
+  });
+
+  it('preserves mid-run visual/audio/feel changes across end-card remounts and clears prefs.seed on Fresh window', () => {
+    const remounts: CompactMount[] = [];
+    mount = mountCompact(root, {
+      seed: 41,
+      tier: 1,
+      mode: 'phosphor',
+      das: 'epoch',
+      drop: 'firm',
+      muted: false,
+      music: 'soft',
+      onExit: () => undefined,
+      onRemount: (next) => {
+        remounts.push(next);
+        mount = next;
+      },
+      startAudio: false,
+      audioContextFactory: () => null,
+    });
+
+    const lookBtn = [...root.querySelectorAll('button')].find((b) => (b.textContent ?? '').startsWith('look:'))!;
+    const soundBtn = [...root.querySelectorAll('button')].find((b) => (b.textContent ?? '').startsWith('sound:'))!;
+    const musicSelect = root.querySelector('select[aria-label="music"]') as HTMLSelectElement;
+    const dasSelect = root.querySelector('select[aria-label="shift feel"]') as HTMLSelectElement;
+    const dropSelect = root.querySelector('select[aria-label="drop feel"]') as HTMLSelectElement;
+
+    lookBtn.click(); // 'crisp'
+    soundBtn.click(); // muted = true
+    musicSelect.value = 'on';
+    musicSelect.dispatchEvent(new Event('change'));
+    dasSelect.value = 'snappy';
+    dasSelect.dispatchEvent(new Event('change'));
+    dropSelect.value = 'sonic';
+    dropSelect.dispatchEvent(new Event('change'));
+
+    const forceOver = (m: CompactMount) => {
+      const st = m.getState();
+      st.anchors[0].hp = 0;
+      st.anchors[1].hp = 0;
+      st.anchors[2].hp = 1;
+      st.grid[FLOOR_ROW * COLS + 1] = 0;
+      st.grid[FLOOR_ROW * COLS + 4] = 0;
+      st.grid[FLOOR_ROW * COLS + 8] = packCell(CellKind.ANCHOR, 1);
+      st.grid[18 * COLS + 8] = packCell(CellKind.HAZARD);
+      st.prevMask = 0;
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true }));
+      m.tick(16.6667);
+      window.dispatchEvent(new KeyboardEvent('keyup', { key: 'c', bubbles: true }));
+    };
+    forceOver(mount);
+
+    const againBtn = [...root.querySelectorAll('.compact-end-card button')].find(
+      (b) => b.textContent === 'Replay same window',
+    ) as HTMLButtonElement;
+    againBtn.click();
+    expect(remounts).toHaveLength(1);
+    const second = remounts[0]!;
+    expect(second.getState().seed).toBe(41);
+    expect(second.getVisualMode()).toBe('crisp');
+    expect(second.audio.isMuted()).toBe(true);
+    expect(second.audio.getMusicMode()).toBe('on');
+    expect((root.querySelector('select[aria-label="shift feel"]') as HTMLSelectElement).value).toBe('snappy');
+    expect((root.querySelector('select[aria-label="drop feel"]') as HTMLSelectElement).value).toBe('sonic');
+
+    writeCompactPrefs({ seed: 'stored-code-word' });
+    forceOver(second);
+    const freshBtn = [...root.querySelectorAll('.compact-end-card button')].find(
+      (b) => b.textContent === 'Fresh window',
+    ) as HTMLButtonElement;
+    freshBtn.click();
+    expect(remounts).toHaveLength(2);
+    expect(remounts[1]!.getState().seed).toBe(42);
+    expect(remounts[1]!.getVisualMode()).toBe('crisp');
+    expect(readCompactPrefs().seed).toBe('');
+  });
+
+  it('guards NaN/negative ticks, validates corrupt compact.prefs, preserves unknown keys, announces digit-free liveStatus, and uses live performance.now() for scanline phase', () => {
+    localStorage.setItem('compact.prefs', '{bad-json');
+    expect(readCompactPrefs()).toEqual({});
+    localStorage.setItem('compact.prefs', '[1,2,3]');
+    expect(readCompactPrefs()).toEqual({});
+    localStorage.setItem('compact.prefs', JSON.stringify({ lastSeed: -1, best: 'kept' }));
+    expect(readCompactPrefs().lastSeed).toBeUndefined();
+    localStorage.setItem('compact.prefs', JSON.stringify({ lastSeed: 0x1_0000_0000, best: 'kept' }));
+    expect(readCompactPrefs().lastSeed).toBeUndefined();
+
+    writeCompactPrefs({ mode: 'calm' });
+    expect((JSON.parse(localStorage.getItem('compact.prefs')!) as Record<string, unknown>).best).toBe('kept');
+    forgetCompactPick();
+    expect((JSON.parse(localStorage.getItem('compact.prefs')!) as Record<string, unknown>).best).toBe('kept');
+
+    const phases: number[] = [];
+    const createdCanvases: HTMLCanvasElement[] = [];
+    const origCreate = document.createElement.bind(document);
+    vi.spyOn(document, 'createElement').mockImplementation(((tag: string, ...rest: unknown[]) => {
+      const el = origCreate(tag, ...(rest as []));
+      if (tag.toLowerCase() === 'canvas') createdCanvases.push(el as HTMLCanvasElement);
+      return el;
+    }) as typeof document.createElement);
+    Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: () => 2 });
+    const nowSpy = vi.spyOn(performance, 'now').mockReturnValue(5250);
+
+    mount = mountCompact(root, {
+      seed: 55,
+      tier: 0,
+      onExit: () => undefined,
+      startAudio: true,
+      audioContextFactory: () => ({
+        currentTime: 2.0,
+        sampleRate: 48000,
+        state: 'running',
+        outputLatency: 0,
+        destination: {},
+        getOutputTimestamp: () => {
+          phases.push(nowSpy.mock.results.at(-1)?.value ?? 0);
+          return { contextTime: 2.0, performanceTime: 5000 };
+        },
+        createGain: () => ({
+          gain: {
+            value: 0,
+            setValueAtTime: () => undefined,
+            exponentialRampToValueAtTime: () => undefined,
+            linearRampToValueAtTime: () => undefined,
+            cancelScheduledValues: () => undefined,
+          },
+          connect: () => undefined,
+          disconnect: () => undefined,
+        }),
+        createOscillator: () => ({
+          type: 'sine',
+          frequency: {
+            value: 0,
+            setValueAtTime: () => undefined,
+            exponentialRampToValueAtTime: () => undefined,
+            linearRampToValueAtTime: () => undefined,
+            cancelScheduledValues: () => undefined,
+          },
+          connect: () => undefined,
+          start: () => undefined,
+          stop: () => undefined,
+        }),
+        resume: async () => undefined,
+        close: async () => undefined,
+      }),
+    });
+
+    // Backing canvas scaled by DPR=2 (1280x960)
+    const fieldCanvas = root.querySelector('canvas.compact-canvas') as HTMLCanvasElement;
+    expect(fieldCanvas.width).toBe(1280);
+    expect(fieldCanvas.height).toBe(960);
+
+    // Performance timestamp > 0 reached hardware timestamp interpolation
+    expect(mount.audio.getScanlineRowPhase(5250)).not.toBe(mount.audio.getScanlineRowPhase(5000));
+    expect(phases.length).toBeGreaterThan(0);
+
+    // NaN / negative ticks never bypass resume countdown or poison ticks
+    mount.pause();
+    mount.beginResume();
+    mount.tick(Number.NaN);
+    mount.tick(-50);
+    expect(mount.getResumeRemainingMs()).toBe(RESUME_COUNTDOWN_MS);
+    for (let i = 0; i < 15; i++) mount.tick(100);
+    expect(mount.isCurtainUp()).toBe(false);
+
+    // Gameplay major event announces cleanly onto liveStatus with zero digits
+    const st = mount.getState();
+    st.anchors[0].hp = 1;
+    st.anchors[1].hp = 2;
+    st.anchors[2].hp = 2;
+    st.grid[FLOOR_ROW * COLS + 1] = packCell(CellKind.ANCHOR, 1);
+    st.grid[18 * COLS + 1] = packCell(CellKind.HAZARD);
+    st.prevMask = 0;
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true }));
+    mount.tick(16.6667);
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'c', bubbles: true }));
+    const liveStatus = root.querySelector('[role="status"][aria-live="polite"]') as HTMLElement;
+    expect(liveStatus.textContent).toBe('anchor shattered');
+    expect(/\d/.test(liveStatus.textContent ?? '')).toBe(false);
+
+    // Switching mode & unmounting releases offscreen atlas canvases (width=0, height=0)
+    const firstAtlasCanvas = createdCanvases.find((c) => c !== fieldCanvas)!;
+    expect(firstAtlasCanvas.width).toBeGreaterThan(0);
+    const lookBtn = [...root.querySelectorAll('button')].find((b) => (b.textContent ?? '').startsWith('look:'))!;
+    lookBtn.click();
+    expect(firstAtlasCanvas.width).toBe(0);
+    expect(firstAtlasCanvas.height).toBe(0);
+
+    mount.unmount();
+    const secondAtlasCanvas = createdCanvases.filter((c) => c !== fieldCanvas).at(-1)!;
+    expect(secondAtlasCanvas.width).toBe(0);
+    expect(secondAtlasCanvas.height).toBe(0);
   });
 });

@@ -59,6 +59,7 @@ import {
   readCompactPrefs,
   resolveSeedInput,
   writeCompactPrefs,
+  type CompactMount,
 } from './compact';
 import { COMPACT_MUSIC_MODES, DEFAULT_COMPACT_MUSIC, isCompactMusicMode } from './compact-audio';
 import {
@@ -98,6 +99,7 @@ import {
   SEED_MAX,
   writeVibePrefs,
   STACK_WORDS,
+  type VibeMount,
 } from './vibe-typer';
 
 // The page's own root. The bootstrap at the bottom of this file is what the
@@ -105,7 +107,11 @@ import {
 // of it.
 const root = document.getElementById('app');
 const app = root!;
-const ROSTER = TAPES.map((t) => t.name);
+let cachedRoster: string[] | null = null;
+function roster(): string[] {
+  if (!cachedRoster) cachedRoster = TAPES.map((t) => t.name);
+  return cachedRoster;
+}
 /** The last shifts this browser took, so the next draw stays fresh. Per viewer, never sent. */
 const RECENT_KEY = 'ghost.shifts';
 const RECENT_KEEP = 2;
@@ -251,8 +257,33 @@ function parseHash(): CabinetId | '' {
   return '';
 }
 
-/** True after the next hashchange that we ourselves caused, so it is ignored. */
-let skipHashChange = false;
+/** Expected hash string from our own tab click, so that single hashchange is ignored. */
+let expectedHash: string | null = null;
+/** Active cabinet unmount callback, kept live across mounts and internal remounts. */
+let activeUnmount: (() => void) | null = null;
+
+function unmountActive(): void {
+  const fn = activeUnmount;
+  activeUnmount = null;
+  if (!fn) return;
+  try {
+    fn();
+  } catch {
+    /* teardown must not block menu or error recovery */
+  }
+}
+
+function exitFullscreenIfActive(): void {
+  const fullDoc = document as Document & {
+    webkitFullscreenElement?: Element | null;
+    webkitExitFullscreen?: () => Promise<void>;
+  };
+  if (document.fullscreenElement || fullDoc.webkitFullscreenElement) {
+    const exit =
+      document.exitFullscreen?.bind(document) ?? fullDoc.webkitExitFullscreen?.bind(document);
+    if (exit) void Promise.resolve(exit()).catch(() => undefined);
+  }
+}
 
 // ——— which cabinets this build carries ———————————————————————————————————
 // `VITE_CABINET` is a string literal in every bundle (see the `define` in
@@ -351,8 +382,13 @@ function switchMenu(body: HTMLElement, initial?: CabinetId) {
     name.addEventListener('click', () => {
       picked = cabinet.id;
       rememberCabinet(picked);
-      skipHashChange = true;
-      location.hash = picked;
+      const nextHash = `#${picked}`;
+      if (location.hash !== nextHash) {
+        expectedHash = nextHash;
+        location.hash = picked;
+      } else {
+        expectedHash = null;
+      }
       paint();
     });
     name.addEventListener('keydown', (e) => {
@@ -383,6 +419,8 @@ function switchMenu(body: HTMLElement, initial?: CabinetId) {
 let returned = false;
 
 function menu() {
+  unmountActive();
+  exitFullscreenIfActive();
   dropSeatLook();
   app.replaceChildren();
   const body = document.createElement('section');
@@ -456,6 +494,9 @@ function recover(cabinet: string, detail: unknown): void {
   console.error(detail);
   if (recovering) return;
   recovering = true;
+  unmountActive();
+  exitFullscreenIfActive();
+  dropSeatLook();
   app.replaceChildren();
   const wrap = document.createElement('section');
   wrap.className = 'column';
@@ -652,10 +693,10 @@ function ghostMenu(wrap: HTMLElement, heading: MenuHeading = 'h1') {
       DIFFICULTIES.findIndex((d) => d.value === playTier.value),
     ) as 0 | 1 | 2 | 3;
     const seed = hashWords(`${Date.now()}|${performance.now()}`);
-    startShift(drawShift(ROSTER, seed, difficulty, recentShifts()));
+    startShift(drawShift(roster(), seed, difficulty, recentShifts()));
   });
   const tryReplay = () => {
-    const read = decodeShift(ROSTER, code.value);
+    const read = decodeShift(roster(), code.value);
     if (!read.ok) {
       status.textContent =
         read.why === 'another menu'
@@ -684,8 +725,9 @@ function playAt(i: number, fromClick = false) {
   // left them, not at the top of the list.
   writePrefs({ tape: t.name });
   const difficulty = readPrefs().difficulty;
+  unmountActive();
   guard(GHOST_NAME, () => {
-    mountGhost(
+    const m = mountGhost(
       app,
       t.name,
       t.tape,
@@ -694,6 +736,7 @@ function playAt(i: number, fromClick = false) {
       fromClick,
       difficulty ? { difficulty } : undefined,
     );
+    activeUnmount = m.unmount;
   });
 }
 
@@ -742,7 +785,7 @@ function silhouetteWords(tape: Tape): string[] {
 }
 
 function startShift(draw: ShiftDraw) {
-  const shift: Shift = { draw, code: encodeShift(ROSTER, draw) };
+  const shift: Shift = { draw, code: encodeShift(roster(), draw) };
   rememberShift(draw.names);
   writePrefs({ shiftCode: shift.code });
   callCard(shift, 0);
@@ -750,6 +793,7 @@ function startShift(draw: ShiftDraw) {
 
 /** The card between calls: the next server, the policy, what the agent was asked to run. Header words only (G10). */
 function callCard(shift: Shift, i: number) {
+  unmountActive();
   const { names } = shift.draw;
   const entry = TAPES.find((t) => t.name === names[i]);
   if (!entry) {
@@ -799,31 +843,36 @@ function callCard(shift: Shift, i: number) {
   take.focus();
   const last = i + 1 >= names.length;
   take.addEventListener('click', () => {
-    mountGhost(
-      app,
-      entry.name,
-      entry.tape,
-      menu,
-      () => (last ? shiftEnd(shift) : callCard(shift, i + 1)),
-      true,
-      {
-        climb: climbAt(i),
-        flavorIndex: i,
-        difficulty: level.value,
-        lockDifficulty: true,
-        furniture: [`shift ${shift.code}`, `the ${ordinalWord(i, names.length)} call`],
-        nextLabel: last ? 'End the shift' : 'Next call',
-        flowWord: last ? 'the shift closes on its own' : 'the next call follows on its own',
-        holdMusic: !last,
-        hintTail: 'Click the field to retake this call.',
-      },
-    );
+    unmountActive();
+    guard(GHOST_NAME, () => {
+      const m = mountGhost(
+        app,
+        entry.name,
+        entry.tape,
+        safeMenu,
+        () => (last ? shiftEnd(shift) : callCard(shift, i + 1)),
+        true,
+        {
+          climb: climbAt(i),
+          flavorIndex: i,
+          difficulty: level.value,
+          lockDifficulty: true,
+          furniture: [`shift ${shift.code}`, `the ${ordinalWord(i, names.length)} call`],
+          nextLabel: last ? 'End the shift' : 'Next call',
+          flowWord: last ? 'the shift closes on its own' : 'the next call follows on its own',
+          holdMusic: !last,
+          hintTail: 'Click the field to retake this call.',
+        },
+      );
+      activeUnmount = m.unmount;
+    });
   });
   back.addEventListener('click', safeMenu);
 }
 
 /** The closing scene of a shift: the calls by name, server and policy, and the code. Nothing more (G8, G10). */
 function shiftEnd(shift: Shift) {
+  unmountActive();
   app.replaceChildren();
   const wrap = document.createElement('section');
   wrap.className = 'column';
@@ -877,7 +926,7 @@ function shiftEnd(shift: Shift) {
   again.addEventListener('click', () => callCard(shift, 0));
   fresh.addEventListener('click', () => {
     const seed = hashWords(`${Date.now()}|${performance.now()}`);
-    startShift(drawShift(ROSTER, seed, shift.draw.difficulty, recentShifts()));
+    startShift(drawShift(roster(), seed, shift.draw.difficulty, recentShifts()));
   });
   back.addEventListener('click', safeMenu);
 }
@@ -1255,22 +1304,31 @@ export function vibeMenu(wrap: HTMLElement, heading: MenuHeading = 'h1') {
       agent: name,
       seed: raw,
     });
-    mountVibeTyper(app, {
-      tier: tierPicked,
-      endless,
-      ...(levelIndex !== undefined ? { levelIndex } : {}),
-      seed,
-      ...(code ? { code: raw } : {}),
-      agentName: name,
-      theme: theme.value as Theme,
-      font: isVibeFont(font.value) ? font.value : DEFAULT_FONT,
-      music: isMusicMode(music.value) ? music.value : DEFAULT_MUSIC,
-      paceScale: cleanPaceScale(Number(pace.value) || undefined),
-      checkIns:
-        checkIns.value === 'off' ? 'off' : cleanCheckIns(Number(checkIns.value) || undefined),
-      integration: integrationSeasoning(),
-      onExit: safeMenu,
-      startAudio: true,
+    const trackVibe = (m: VibeMount) => {
+      activeUnmount = m.unmount;
+    };
+    unmountActive();
+    guard(VIBE.cabinet.name, () => {
+      trackVibe(
+        mountVibeTyper(app, {
+          tier: tierPicked,
+          endless,
+          ...(levelIndex !== undefined ? { levelIndex } : {}),
+          seed,
+          ...(code ? { code: raw } : {}),
+          agentName: name,
+          theme: theme.value as Theme,
+          font: isVibeFont(font.value) ? font.value : DEFAULT_FONT,
+          music: isMusicMode(music.value) ? music.value : DEFAULT_MUSIC,
+          paceScale: cleanPaceScale(Number(pace.value) || undefined),
+          checkIns:
+            checkIns.value === 'off' ? 'off' : cleanCheckIns(Number(checkIns.value) || undefined),
+          integration: integrationSeasoning(),
+          onExit: safeMenu,
+          onRemount: trackVibe,
+          startAudio: true,
+        }),
+      );
     });
   };
   play.addEventListener('click', start);
@@ -1285,11 +1343,14 @@ export function vibeMenu(wrap: HTMLElement, heading: MenuHeading = 'h1') {
 // hyphenated replay codes.
 
 function looksLikeCompactWordCode(raw: string): boolean {
-  const parts = raw
-    .trim()
-    .split(/[\s-]+/)
-    .filter((p) => p !== '');
-  return parts.length === 3 && parts.every((p) => /^[a-z]+$/i.test(p));
+  const trimmed = raw.trim();
+  if (trimmed === '') return false;
+  const hyphenParts = trimmed.split('-');
+  if (hyphenParts.length === 3 && hyphenParts.every((p) => p !== '' && !/\s/.test(p))) {
+    return true;
+  }
+  const parts = trimmed.split(/[\s-]+/).filter((p) => p !== '');
+  return parts.length === 3 && parts.every((p) => /^[a-z0-9]+$/i.test(p));
 }
 
 export function compactMenu(wrap: HTMLElement, heading: MenuHeading = 'h1') {
@@ -1458,19 +1519,26 @@ export function compactMenu(wrap: HTMLElement, heading: MenuHeading = 'h1') {
       lastSeed: resolved.seed,
     });
 
+    const trackCompact = (m: CompactMount) => {
+      activeUnmount = m.unmount;
+    };
+    unmountActive();
     guard(COMPACT_PATTERNS.cabinet.name, () => {
-      mountCompact(app, {
-        tier: chosenTier,
-        seed: resolved.seed,
-        ...(resolved.code !== undefined ? { code: resolved.code } : {}),
-        mode: isCompactVisualMode(modeSelect.value) ? modeSelect.value : DEFAULT_VISUAL_MODE,
-        muted: soundSelect.value === 'off',
-        music: isCompactMusicMode(musicSelect.value) ? musicSelect.value : DEFAULT_COMPACT_MUSIC,
-        das: isCompactDasPreset(dasSelect.value) ? dasSelect.value : 'epoch',
-        drop: isCompactDropMode(dropSelect.value) ? dropSelect.value : 'firm',
-        onExit: safeMenu,
-        startAudio: true,
-      });
+      trackCompact(
+        mountCompact(app, {
+          tier: chosenTier,
+          seed: resolved.seed,
+          ...(resolved.code !== undefined ? { code: resolved.code } : {}),
+          mode: isCompactVisualMode(modeSelect.value) ? modeSelect.value : DEFAULT_VISUAL_MODE,
+          muted: soundSelect.value === 'off',
+          music: isCompactMusicMode(musicSelect.value) ? musicSelect.value : DEFAULT_COMPACT_MUSIC,
+          das: isCompactDasPreset(dasSelect.value) ? dasSelect.value : 'epoch',
+          drop: isCompactDropMode(dropSelect.value) ? dropSelect.value : 'firm',
+          onExit: safeMenu,
+          onRemount: trackCompact,
+          startAudio: true,
+        }),
+      );
     });
   };
 
@@ -1492,10 +1560,11 @@ if (root) {
     recover(THE_CABINETS, e.reason);
   });
   window.addEventListener('hashchange', () => {
-    if (skipHashChange) {
-      skipHashChange = false;
+    if (expectedHash !== null && location.hash === expectedHash) {
+      expectedHash = null;
       return;
     }
+    expectedHash = null;
     if (!recovering) safeMenu();
   });
   safeMenu();

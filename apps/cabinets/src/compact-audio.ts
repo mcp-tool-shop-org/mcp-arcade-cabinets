@@ -66,6 +66,8 @@ export interface AudioContextLike {
   resume: () => Promise<void>;
   suspend?: () => Promise<void>;
   close: () => Promise<void>;
+  addEventListener?: (type: string, listener: () => void) => void;
+  removeEventListener?: (type: string, listener: () => void) => void;
 }
 
 interface AudioParamLike {
@@ -190,6 +192,8 @@ export function createCompactAudio(opts: CreateCompactAudioOptions = {}): Compac
   let schedulerTimer: ReturnType<typeof setInterval> | null = null;
   let paused = false;
   let disposed = false;
+  let contextFailed = false;
+  let wakingFromState = false;
 
   let bpm = 112;
   let primedChambers = 0;
@@ -221,7 +225,7 @@ export function createCompactAudio(opts: CreateCompactAudioOptions = {}): Compac
 
   function allocateVoice(priority: number, now: number, endsAt: number): GainNodeLike | null {
     if (!ctx || !masterGain) return null;
-    pruneExpiredVoices(now);
+    pruneExpiredVoices(ctx.currentTime);
 
     if (voices.length >= MAX_VOICES) {
       // Find oldest voice with lowest priority <= incoming priority!
@@ -249,6 +253,11 @@ export function createCompactAudio(opts: CreateCompactAudioOptions = {}): Compac
         }
       } catch {
         /* ignore stop race */
+      }
+      try {
+        victim.gainNode.disconnect();
+      } catch {
+        /* already disconnected */
       }
       voices.splice(victimIdx, 1);
       stolenVoices += 1;
@@ -445,7 +454,7 @@ export function createCompactAudio(opts: CreateCompactAudioOptions = {}): Compac
   }
 
   function startScheduler(): void {
-    if (schedulerTimer !== null || !ctx || disposed) return;
+    if (schedulerTimer !== null || !ctx || disposed || paused) return;
     nextNoteTime = ctx.currentTime + 0.02;
     barOriginAudioTime = nextNoteTime;
     schedulerTimer = setInterval(schedulerTick, LOOKAHEAD_POLL_MS);
@@ -458,28 +467,83 @@ export function createCompactAudio(opts: CreateCompactAudioOptions = {}): Compac
     }
   }
 
+  const onContextStateChange = (): void => {
+    if (disposed || !ctx) return;
+    if (ctx.state === 'running') {
+      if (!paused) {
+        startScheduler();
+        updateSubHum();
+      }
+      return;
+    }
+    if (!paused && !wakingFromState && (ctx.state === 'suspended' || ctx.state === 'interrupted')) {
+      wakingFromState = true;
+      const target = ctx;
+      try {
+        void Promise.resolve(target.resume())
+          .then(() => {
+            if (!disposed && target === ctx && !paused && target.state === 'running') {
+              startScheduler();
+              updateSubHum();
+            }
+          })
+          .catch(() => undefined)
+          .finally(() => {
+            wakingFromState = false;
+          });
+      } catch {
+        wakingFromState = false;
+      }
+    }
+  };
+
   function ensureContext(): AudioContextLike | null {
-    if (disposed) return null;
+    if (disposed || contextFailed) return null;
     if (ctx) return ctx;
-    ctx = makeContext();
-    if (!ctx) return null;
+    let built: AudioContextLike | null = null;
+    try {
+      built = makeContext();
+    } catch {
+      contextFailed = true;
+      return null;
+    }
+    if (!built) return null;
 
-    masterGain = ctx.createGain();
-    masterGain.gain.setValueAtTime(muted ? 0 : 0.85, ctx.currentTime);
-    masterGain.connect(ctx.destination);
+    try {
+      const master = built.createGain();
+      master.gain.setValueAtTime(muted ? 0 : 0.85, built.currentTime);
+      master.connect(built.destination);
 
-    // Continuous low sub-hum modulated by primed chamber presence
-    subHumOsc = ctx.createOscillator();
-    subHumGain = ctx.createGain();
-    subHumOsc.type = 'sine';
-    subHumOsc.frequency.setValueAtTime(55.0, ctx.currentTime);
-    subHumGain.gain.setValueAtTime(0, ctx.currentTime);
-    subHumOsc.connect(subHumGain);
-    subHumGain.connect(masterGain);
-    subHumOsc.start(ctx.currentTime);
+      // Continuous low sub-hum modulated by primed chamber presence
+      const humOsc = built.createOscillator();
+      const humGain = built.createGain();
+      humOsc.type = 'sine';
+      humOsc.frequency.setValueAtTime(55.0, built.currentTime);
+      humGain.gain.setValueAtTime(0, built.currentTime);
+      humOsc.connect(humGain);
+      humGain.connect(master);
+      humOsc.start(built.currentTime);
 
-    startScheduler();
-    return ctx;
+      ctx = built;
+      masterGain = master;
+      subHumOsc = humOsc;
+      subHumGain = humGain;
+      built.addEventListener?.('statechange', onContextStateChange);
+      if (!paused) startScheduler();
+      return built;
+    } catch {
+      contextFailed = true;
+      ctx = null;
+      masterGain = null;
+      subHumOsc = null;
+      subHumGain = null;
+      try {
+        void Promise.resolve(built.close()).catch(() => undefined);
+      } catch {
+        /* ignore close failure */
+      }
+      return null;
+    }
   }
 
   function updateSubHum(): void {
@@ -501,8 +565,9 @@ export function createCompactAudio(opts: CreateCompactAudioOptions = {}): Compac
   }
 
   async function unlock(): Promise<void> {
+    if (disposed || paused) return;
     const c = ensureContext();
-    if (!c) return;
+    if (!c || c.state === 'closed') return;
     if (c.state === 'suspended' || c.state === 'interrupted') {
       try {
         await c.resume();
@@ -510,7 +575,7 @@ export function createCompactAudio(opts: CreateCompactAudioOptions = {}): Compac
         /* browser refused without user gesture */
       }
     }
-    paused = false;
+    if (disposed || c !== ctx || paused || c.state === 'closed') return;
     startScheduler();
     updateSubHum();
   }
@@ -525,9 +590,10 @@ export function createCompactAudio(opts: CreateCompactAudioOptions = {}): Compac
   }
 
   async function resumeFromUser(): Promise<void> {
+    if (disposed) return;
     paused = false;
     const c = ensureContext();
-    if (!c) return;
+    if (!c || c.state === 'closed') return;
     if (c.state === 'suspended' || c.state === 'interrupted') {
       try {
         await c.resume();
@@ -535,6 +601,7 @@ export function createCompactAudio(opts: CreateCompactAudioOptions = {}): Compac
         /* ignore */
       }
     }
+    if (disposed || c !== ctx || paused || c.state === 'closed') return;
     nextNoteTime = c.currentTime + 0.02;
     startScheduler();
     updateSubHum();
@@ -843,17 +910,44 @@ export function createCompactAudio(opts: CreateCompactAudioOptions = {}): Compac
     if (disposed) return;
     disposed = true;
     stopScheduler();
+    for (const v of voices) {
+      try {
+        if (ctx) {
+          for (const osc of v.stopNodes) osc.stop(ctx.currentTime + 0.005);
+        }
+      } catch {
+        /* ignore */
+      }
+      try {
+        v.gainNode.disconnect();
+      } catch {
+        /* already disconnected */
+      }
+    }
+    voices.length = 0;
     if (ctx) {
+      ctx.removeEventListener?.('statechange', onContextStateChange);
       try {
         subHumOsc?.stop(ctx.currentTime + 0.01);
       } catch {
         /* ignore */
       }
+      try {
+        subHumGain?.disconnect();
+      } catch {
+        /* ignore */
+      }
+      try {
+        masterGain?.disconnect();
+      } catch {
+        /* ignore */
+      }
       void ctx.close().catch(() => undefined);
     }
-    voices.length = 0;
     ctx = null;
     masterGain = null;
+    subHumOsc = null;
+    subHumGain = null;
   }
 
   return {

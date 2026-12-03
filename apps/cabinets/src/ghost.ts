@@ -813,8 +813,8 @@ export function mountGhost(
     music.audio?.setBedDuck(on);
   };
   const stopTake = () => {
-    takeEl.pause();
-    takeEl.src = '';
+    if (!takeEl.paused) takeEl.pause();
+    if (takeEl.getAttribute('src')) takeEl.removeAttribute('src');
     duckBeds(false);
   };
   takeEl.addEventListener('play', () => {
@@ -844,7 +844,11 @@ export function mountGhost(
     sayVoiceNote(NO_VOICE_WORD);
   };
   const probeVoice = () => {
-    void voiceHealth({ url: '/voice', timeoutMs: 2000 })
+    void voiceHealth({
+      url: '/voice',
+      timeoutMs: 2000,
+      fetchImpl: (input, init) => fetch(input, withSignal(init, tagsCtl.signal)),
+    })
       .then((h) => {
         if (left) return;
         if (h) {
@@ -1247,7 +1251,7 @@ export function mountGhost(
    * its own words, the way the typing cabinet's `KEYS_SLOW` does.
    */
   const ART_SETTLE_MS = 8000;
-  window.setTimeout(() => {
+  const artTimer = window.setTimeout(() => {
     if (left || pendingArt.size === 0) return;
     artSlow = true;
     writeChrome();
@@ -1255,11 +1259,23 @@ export function mountGhost(
   for (const key of SPRITE_KEYS) {
     const img = new Image();
     img.decoding = 'async';
-    img.addEventListener('load', () => {
-      atlas.set(key, img);
-      artOne(key, true);
-    });
-    img.addEventListener('error', () => artOne(key, false));
+    img.addEventListener(
+      'load',
+      () => {
+        if (left) return;
+        atlas.set(key, img);
+        artOne(key, true);
+      },
+      { once: true },
+    );
+    img.addEventListener(
+      'error',
+      () => {
+        if (left) return;
+        artOne(key, false);
+      },
+      { once: true },
+    );
     img.src = `${import.meta.env.BASE_URL}sprites/${key}.png`;
   }
   // The renderer draws through a narrow DrawContext; the canvas fill type is
@@ -1305,7 +1321,8 @@ export function mountGhost(
   let audio: AudioOut | null = music.audio;
   let muted = music.muted;
   mute.textContent = soundWords(muted);
-  const takeIsPlaying = () => !takeEl.paused && !takeEl.ended && Boolean(takeEl.src);
+  const takeIsPlaying = () =>
+    !takeEl.paused && !takeEl.ended && Boolean(takeEl.getAttribute('src'));
   /** A construction that threw is tried once, not once a gesture. */
   let audioFailed = false;
   const SOUND_ASLEEP = 'sound: asleep, click the field';
@@ -1324,9 +1341,9 @@ export function mountGhost(
    */
   const wakeAudio = () => {
     const ctxNow = music.ctx;
-    if (left || !ctxNow || ctxNow.state === 'running') return;
+    if (left || !ctxNow || ctxNow.state === 'running' || ctxNow.state === 'closed') return;
     const settled = (ok: boolean) => {
-      if (left) return;
+      if (left || ctxNow.state === 'closed') return;
       sayAudioWord(ok && ctxNow.state === 'running' ? '' : SOUND_ASLEEP);
     };
     try {
@@ -1386,7 +1403,12 @@ export function mountGhost(
   // a phone suspends the context while the tab is away and says nothing when
   // it returns, and the round would play out silent.
   const onVisibility = () => {
-    if (!left && document.visibilityState !== 'hidden') wakeAudio();
+    if (left) return;
+    if (document.visibilityState === 'hidden') {
+      releaseAllInputs();
+      return;
+    }
+    wakeAudio();
   };
   document.addEventListener('visibilitychange', onVisibility);
   mute.addEventListener('click', () => {
@@ -1413,18 +1435,23 @@ export function mountGhost(
     if (left || shakeTouched) return;
     shake.checked = !motionMq!.matches;
   };
-  motionMq?.addEventListener('change', onMotion);
+  if (motionMq && typeof motionMq.addEventListener === 'function') {
+    motionMq.addEventListener('change', onMotion);
+  }
 
   const input: RoundInput = { left: false, right: false, fire: false };
   const keys: Record<string, RoundButton> = {
     ArrowLeft: 'left',
     ArrowRight: 'right',
     a: 'left',
+    A: 'left',
     d: 'right',
+    D: 'right',
     ' ': 'fire',
   };
   const onKey = (down: boolean) => (e: KeyboardEvent) => {
     if (chromeTarget(e.target)) return;
+    if (down && (e.ctrlKey || e.metaKey || e.altKey)) return;
     // Escape on the field holds the end scene where it is: a player reading
     // the trophies is not fighting a clock nobody showed them. The arrows and
     // fire do NOT hold it: a player is still pressing those when the scene
@@ -1521,6 +1548,18 @@ export function mountGhost(
     input.autoFire = false;
     delete input.toX;
   };
+  const releaseAllInputs = () => {
+    input.left = false;
+    input.right = false;
+    input.fire = false;
+    input.autoFire = false;
+    delete input.toX;
+    dropZones();
+  };
+  const onWindowBlur = () => {
+    releaseAllInputs();
+  };
+  window.addEventListener('blur', onWindowBlur);
   for (const [zone, el] of [
     ['left', padLeft],
     ['right', padRight],
@@ -1531,6 +1570,7 @@ export function mountGhost(
     el.addEventListener('pointerup', zoneUp);
     el.addEventListener('pointercancel', zoneUp);
     el.addEventListener('pointerleave', zoneUp);
+    el.addEventListener('lostpointercapture', zoneUp);
   }
 
   const tierFor = (): 0 | 1 | 2 | 3 | undefined =>
@@ -1937,8 +1977,10 @@ export function mountGhost(
   if (LOCAL_SEATS) probeTags();
 
   function frame(now: number) {
-    const dt = Math.min(0.05, (now - last) / 1000);
-    last = now;
+    if (left) return;
+    const rawDt = Number.isFinite(now) ? (now - last) / 1000 : 0;
+    const dt = Math.max(0, Math.min(0.05, rawDt));
+    if (Number.isFinite(now)) last = now;
     state = stepRound(state, input, dt);
     const next = snapshot(state);
     // Named boss bed while a boss is up; otherwise the wave kind,
@@ -1989,17 +2031,24 @@ export function mountGhost(
             clock.busy = true;
             clock.lastAsk = state.t;
             void askNextIntents(
-              { url: '/ollama/api/generate', model: fireOpts().model },
+              { url: '/ollama/api/generate', model: fireOpts().model, fetchImpl: fireFetch },
               v,
               need,
-              seatFailed,
-            ).then((verbs) => {
-              clock.busy = false;
-              // Verbs drawn for a view that is no longer on the field are
-              // dropped, not queued — the same admit the fire seat makes.
-              if (!admitIntents({ left, gen, fireGen, asked, live: state })) return;
-              pushBossVerbs(state, verbs);
-            });
+              (why) => {
+                if (!admitIntents({ left, gen, fireGen, asked, live: state })) return;
+                seatFailed(why);
+              },
+            )
+              .then((verbs) => {
+                clock.busy = false;
+                // Verbs drawn for a view that is no longer on the field are
+                // dropped, not queued — the same admit the fire seat makes.
+                if (!admitIntents({ left, gen, fireGen, asked, live: state })) return;
+                pushBossVerbs(state, verbs);
+              })
+              .catch(() => {
+                clock.busy = false;
+              });
           }
         }
       }
@@ -2105,7 +2154,7 @@ export function mountGhost(
         writeChrome();
       }
     }
-    raf = requestAnimationFrame(frame);
+    if (!left) raf = requestAnimationFrame(frame);
   }
   raf = requestAnimationFrame(frame);
 
@@ -2115,13 +2164,16 @@ export function mountGhost(
     if (state.scene) restart();
   });
   const leave = () => {
+    if (left) return;
     left = true;
     writeStoredBags(bags);
     cancelAnimationFrame(raf);
+    window.clearTimeout(artTimer);
     window.clearTimeout(voiceProbe);
     window.clearTimeout(tagsProbe);
     window.removeEventListener('keydown', keyDown);
     window.removeEventListener('keyup', keyUp);
+    window.removeEventListener('blur', onWindowBlur);
     window.removeEventListener('resize', layoutField);
     window.removeEventListener('pagehide', onPageHide);
     onFullChange(syncFullLabel, false);
@@ -2136,7 +2188,9 @@ export function mountGhost(
     bedWatchers.delete(watchBeds);
     music.ctx?.removeEventListener?.('statechange', onCtxState);
     document.removeEventListener('visibilitychange', onVisibility);
-    motionMq?.removeEventListener('change', onMotion);
+    if (motionMq && typeof motionMq.removeEventListener === 'function') {
+      motionMq.removeEventListener('change', onMotion);
+    }
     root.classList.remove('playing');
   };
   back.addEventListener('click', () => {

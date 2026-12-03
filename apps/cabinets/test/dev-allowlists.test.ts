@@ -10,13 +10,20 @@
 // other is a red test rather than a route that works in dev and 404s for a
 // player.
 
-import { describe, expect, it } from 'vitest';
+import { EventEmitter } from 'node:events';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { allowed, upstreamFor } from '../../../packages/launcher/src/allow';
-import {
+import viteConfig, {
   DEV_PREFIXES,
+  createCabinetEndlessMiddleware,
+  createCabinetSayMiddleware,
+  createDevAllowlistsMiddleware,
   devAllowed,
   devUpstreamFor,
+  isUnsafeProxyPath,
   parseEndlessView,
   parseSeatView,
   pathOnly,
@@ -183,5 +190,212 @@ describe('the two request parsers the browser posts through', () => {
     expect(parseEndlessView({ ...view, bandMin: 0 })).toBeNull();
     expect(parseEndlessView({ ...view, product: '  ' })).toBeNull();
     expect(parseEndlessView(null)).toBeNull();
+  });
+});
+
+class MockReq extends EventEmitter {
+  method: string;
+  url: string;
+  headers: Record<string, string>;
+  complete = false;
+  constructor(method = 'POST', url = '/cabinet/say', headers: Record<string, string> = {}) {
+    super();
+    this.method = method;
+    this.url = url;
+    this.headers = headers;
+  }
+  resume(): void {
+    /* noop */
+  }
+  destroy(): void {
+    /* noop */
+  }
+}
+
+class MockRes extends EventEmitter {
+  statusCode = 200;
+  headers: Record<string, string> = {};
+  writableEnded = false;
+  writableFinished = false;
+  destroyed = false;
+  chunks: string[] = [];
+  endCalls = 0;
+  setHeader(name: string, value: string): void {
+    this.headers[name.toLowerCase()] = value;
+  }
+  end(chunk?: string): void {
+    this.endCalls += 1;
+    if (chunk !== undefined) this.chunks.push(String(chunk));
+    this.writableEnded = true;
+    this.writableFinished = true;
+  }
+}
+
+describe('dev proxy regex tightening and cabinet seat disconnect handling', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('uses exact segment-anchored regex proxy keys and rejects encoded separator/traversal bypasses', () => {
+    const proxyKeys = Object.keys(viteConfig.server?.proxy ?? {});
+    expect(proxyKeys).toEqual(['^/ollama(?:/|$)', '^/voice(?:/|$)']);
+
+    const ollamaProxyRe = new RegExp(proxyKeys[0]!);
+    const voiceProxyRe = new RegExp(proxyKeys[1]!);
+    expect(ollamaProxyRe.test('/ollama/api/tags')).toBe(true);
+    expect(ollamaProxyRe.test('/ollama%2fapi%2fpull')).toBe(false);
+    expect(ollamaProxyRe.test('/ollama;matrix/api/delete')).toBe(false);
+    expect(voiceProxyRe.test('/voice/health')).toBe(true);
+    expect(voiceProxyRe.test('/voice-leak')).toBe(false);
+
+    expect(isUnsafeProxyPath('/ollama%2fapi%2fpull')).toBe(true);
+    expect(isUnsafeProxyPath('/voice/audio/%2e%2e/secret')).toBe(true);
+    expect(isUnsafeProxyPath('/ollama/api/../api/pull')).toBe(true);
+
+    const mw = createDevAllowlistsMiddleware();
+    const runMw = (method: string, url: string) => {
+      const req = new MockReq(method, url) as unknown as IncomingMessage;
+      const res = new MockRes();
+      let calledNext = false;
+      mw(req, res as unknown as ServerResponse, () => {
+        calledNext = true;
+      });
+      return { res, calledNext };
+    };
+
+    expect(runMw('GET', '/ollama%2fapi%2fpull').res.statusCode).toBe(404);
+    expect(runMw('POST', '/ollama;matrix/api/delete').res.statusCode).toBe(404);
+    expect(runMw('POST', '/ollama/api/../api/pull').res.statusCode).toBe(404);
+    expect(runMw('GET', '/voice/audio/%2e%2e/secret').res.statusCode).toBe(404);
+    expect(runMw('GET', '/ollama/api/tags').calledNext).toBe(true);
+    expect(runMw('GET', '/voice/health').calledNext).toBe(true);
+    expect(runMw('GET', '/voice-leak').calledNext).toBe(true);
+  });
+
+  it('releases busy locks and aborts backend work when req or res closes prematurely', async () => {
+    let resolveWork!: (v: unknown) => void;
+    let capturedSignal: AbortSignal | undefined;
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn((_input: string, init?: RequestInit) => {
+      capturedSignal = init?.signal ?? undefined;
+      return new Promise(() => undefined);
+    }) as never;
+
+    try {
+      const sayMw = createCabinetSayMiddleware({
+        minIntervalMs: 0,
+        loadServer: async () => ({
+          askSayFor: (_view, _recent, _says, opts) => {
+            void opts.fetchImpl?.('http://127.0.0.1:11434/api/chat', {});
+            return new Promise((resolve) => {
+              resolveWork = resolve;
+            });
+          },
+          askEndlessFor: async () => ({}),
+        }),
+      });
+
+      const validBody = JSON.stringify({
+        view: {
+          kind: 'menu',
+          hp: 'mid',
+          column: 'left',
+          stick: 'still',
+          motion: 'drifting',
+          wave: 'inspect',
+        },
+      });
+
+      // Method, content-type, and content-length checks
+      const badMethod = new MockRes();
+      sayMw(new MockReq('GET', '/cabinet/say') as unknown as IncomingMessage, badMethod as unknown as ServerResponse);
+      expect(badMethod.statusCode).toBe(405);
+
+      const badType = new MockRes();
+      sayMw(
+        new MockReq('POST', '/cabinet/say', { 'content-type': 'text/plain' }) as unknown as IncomingMessage,
+        badType as unknown as ServerResponse,
+      );
+      expect(badType.statusCode).toBe(415);
+
+      const tooLarge = new MockRes();
+      sayMw(
+        new MockReq('POST', '/cabinet/say', {
+          'content-type': 'application/json',
+          'content-length': '999999',
+        }) as unknown as IncomingMessage,
+        tooLarge as unknown as ServerResponse,
+      );
+      expect(tooLarge.statusCode).toBe(413);
+
+      // Premature req 'close' before req.complete releases busy lock immediately
+      const earlyReq = new MockReq('POST', '/cabinet/say', { 'content-type': 'application/json' });
+      const earlyRes = new MockRes();
+      sayMw(earlyReq as unknown as IncomingMessage, earlyRes as unknown as ServerResponse);
+      earlyReq.emit('close');
+
+      // Now a second request proceeds (not locked into 429), holds work open while another gets 429,
+      // and premature res 'close' frees the lock and aborts the fetch signal.
+      const req1 = new MockReq('POST', '/cabinet/say', { 'content-type': 'application/json' });
+      const res1 = new MockRes();
+      sayMw(req1 as unknown as IncomingMessage, res1 as unknown as ServerResponse);
+      req1.emit('data', Buffer.from(validBody));
+      req1.complete = true;
+      req1.emit('end');
+      await new Promise((r) => setTimeout(r, 0));
+      expect(capturedSignal).toBeDefined();
+      expect(capturedSignal!.aborted).toBe(false);
+
+      const resWhileBusy = new MockRes();
+      sayMw(
+        new MockReq('POST', '/cabinet/say', { 'content-type': 'application/json' }) as unknown as IncomingMessage,
+        resWhileBusy as unknown as ServerResponse,
+      );
+      expect(resWhileBusy.statusCode).toBe(429);
+
+      // Client disconnects before response finishes
+      res1.emit('close');
+      await new Promise((r) => setTimeout(r, 0));
+      expect(capturedSignal!.aborted).toBe(true);
+
+      // Subsequent request succeeds cleanly instead of staying 429
+      resolveWork({ said: 'first', model: 'm' });
+      await new Promise((r) => setTimeout(r, 0));
+      expect(res1.endCalls).toBe(0);
+
+      const req3 = new MockReq('POST', '/cabinet/say', { 'content-type': 'application/json' });
+      const res3 = new MockRes();
+      sayMw(req3 as unknown as IncomingMessage, res3 as unknown as ServerResponse);
+      req3.emit('data', Buffer.from(validBody));
+      req3.complete = true;
+      req3.emit('end');
+      await new Promise((r) => setTimeout(r, 0));
+      expect(res3.statusCode).toBe(200);
+
+      // Also verify createCabinetEndlessMiddleware releases lock on premature req 'close'
+      const endlessMw = createCabinetEndlessMiddleware({
+        minIntervalMs: 0,
+        loadServer: async () => ({
+          askSayFor: async () => ({}),
+          askEndlessFor: async () => ({ request: { title: 't', code: 'x' } }),
+        }),
+      });
+      const eReq1 = new MockReq('POST', '/cabinet/endless', { 'content-type': 'application/json' });
+      endlessMw(eReq1 as unknown as IncomingMessage, new MockRes() as unknown as ServerResponse);
+      eReq1.emit('close');
+
+      const eReq2 = new MockReq('POST', '/cabinet/endless', { 'content-type': 'application/json' });
+      const eRes2 = new MockRes();
+      endlessMw(eReq2 as unknown as IncomingMessage, eRes2 as unknown as ServerResponse);
+      eReq2.emit('data', Buffer.from(JSON.stringify({
+        view: { product: 'p', stack: 'sql', bandMin: 1, bandMax: 2, recent: [], weak: [], newLevel: true },
+      })));
+      eReq2.complete = true;
+      eReq2.emit('end');
+      await new Promise((r) => setTimeout(r, 0));
+      expect(eRes2.statusCode).toBe(200);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
   });
 });
