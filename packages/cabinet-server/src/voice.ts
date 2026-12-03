@@ -94,7 +94,9 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 function baseUrl(url: string): string {
-  return url.replace(/\/+$/, '');
+  let end = url.length;
+  while (end > 0 && url.charCodeAt(end - 1) === 47) end--;
+  return url.slice(0, end);
 }
 
 export async function readJsonCapped(res: Response, maxBytes: number): Promise<unknown> {

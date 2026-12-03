@@ -431,8 +431,10 @@ jobs:
                   print("catalog/server.vibe.yaml: config.env CABINET=vibe", file=sys.stderr)
 
           if commits["catalog/server.yaml"] != commits["catalog/server.vibe.yaml"]:
+              s_pin = commits["catalog/server.yaml"]
+              v_pin = commits["catalog/server.vibe.yaml"]
               print(
-                  f"source.commit mismatch: server.yaml={commits[\x27catalog/server.yaml\x27]} != server.vibe.yaml={commits[\x27catalog/server.vibe.yaml\x27]}",
+                  f"source.commit mismatch: server.yaml={s_pin} != server.vibe.yaml={v_pin}",
                   file=sys.stderr,
               )
               sys.exit(1)
@@ -440,8 +442,9 @@ jobs:
           pkg_pm = json.loads(pathlib.Path("package.json").read_text(encoding="utf-8")).get("packageManager", "")
           dockerfile = pathlib.Path("Dockerfile").read_text(encoding="utf-8")
           m = re.search(r"corepack\s+prepare\s+(pnpm@[0-9]+(?:\.[0-9]+)*)", dockerfile)
-          if not m or m.group(1) != pkg_pm:
-              print(f"Dockerfile corepack prepare ({m.group(1) if m else \x27missing\x27}) != package.json packageManager ({pkg_pm})", file=sys.stderr)
+          found_pm = m.group(1) if m else "missing"
+          if not m or found_pm != pkg_pm:
+              print(f"Dockerfile corepack prepare ({found_pm}) != package.json packageManager ({pkg_pm})", file=sys.stderr)
               sys.exit(1)
           print(f"Dockerfile corepack matches packageManager: {pkg_pm}", file=sys.stderr)
           print(commits["catalog/server.yaml"])
