@@ -265,6 +265,10 @@ describe('dev proxy regex tightening and cabinet seat disconnect handling', () =
 
     expect(runMw('GET', '/ollama%2fapi%2fpull').res.statusCode).toBe(404);
     expect(runMw('POST', '/ollama;matrix/api/delete').res.statusCode).toBe(404);
+    expect(runMw('POST', '/ollama%3bmatrix/api/delete').res.statusCode).toBe(404);
+    expect(runMw('GET', '/ollama%3fprobe=1').res.statusCode).toBe(404);
+    expect(runMw('GET', '/voice%23frag').res.statusCode).toBe(404);
+    expect(runMw('GET', '/ollama\\api/tags').res.statusCode).toBe(404);
     expect(runMw('POST', '/ollama/api/../api/pull').res.statusCode).toBe(404);
     expect(runMw('GET', '/voice/audio/%2e%2e/secret').res.statusCode).toBe(404);
     expect(runMw('GET', '/ollama/api/tags').calledNext).toBe(true);
@@ -416,6 +420,116 @@ describe('dev proxy regex tightening and cabinet seat disconnect handling', () =
       expect(eRes2.statusCode).toBe(200);
     } finally {
       globalThis.fetch = origFetch;
+    }
+  });
+
+  it('releases stalled pre-end POST bodies with 408 and returns explicit 502/504 status codes on loadServer() or upstream timeouts', async () => {
+    vi.useFakeTimers();
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      // 1. Stalled pre-end POST body triggers 408 and releases busy lock cleanly
+      const stallMw = createCabinetSayMiddleware({
+        minIntervalMs: 0,
+        bodyTimeoutMs: 25,
+        loadServer: async () => ({
+          askSayFor: async () => ({ call: { text: 'ok', lead: 'x' } }),
+          askEndlessFor: async () => ({}),
+        }),
+      });
+
+      const stallReq = new MockReq('POST', '/cabinet/say', { 'content-type': 'application/json' });
+      const stallRes = new MockRes();
+      stallMw(stallReq as unknown as IncomingMessage, stallRes as unknown as ServerResponse);
+      await vi.advanceTimersByTimeAsync(30);
+      expect(stallRes.statusCode).toBe(408);
+
+      // Next request proceeds instead of staying locked in 429
+      const okReq = new MockReq('POST', '/cabinet/say', { 'content-type': 'application/json' });
+      const okRes = new MockRes();
+      stallMw(okReq as unknown as IncomingMessage, okRes as unknown as ServerResponse);
+      okReq.emit(
+        'data',
+        Buffer.from(
+          JSON.stringify({
+            view: {
+              kind: 'menu',
+              hp: 'mid',
+              column: 'left',
+              stick: 'still',
+              motion: 'drifting',
+              wave: 'inspect',
+            },
+          }),
+        ),
+      );
+      okReq.complete = true;
+      okReq.emit('end');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(okRes.statusCode).toBe(200);
+
+      // 2. loadServer() rejection sets 502 + logs error
+      const failLoadMw = createCabinetSayMiddleware({
+        minIntervalMs: 0,
+        loadServer: () => Promise.reject(new Error('module missing')),
+      });
+      const failReq = new MockReq('POST', '/cabinet/say', { 'content-type': 'application/json' });
+      const failRes = new MockRes();
+      failLoadMw(failReq as unknown as IncomingMessage, failRes as unknown as ServerResponse);
+      failReq.emit(
+        'data',
+        Buffer.from(
+          JSON.stringify({
+            view: {
+              kind: 'menu',
+              hp: 'mid',
+              column: 'left',
+              stick: 'still',
+              motion: 'drifting',
+              wave: 'inspect',
+            },
+          }),
+        ),
+      );
+      failReq.complete = true;
+      failReq.emit('end');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(failRes.statusCode).toBe(502);
+      expect(errSpy).toHaveBeenCalled();
+
+      // 3. Backend timeout sets 504
+      const hangMw = createCabinetSayMiddleware({
+        minIntervalMs: 0,
+        timeoutMs: 25,
+        loadServer: async () => ({
+          askSayFor: () => new Promise(() => undefined),
+          askEndlessFor: async () => ({}),
+        }),
+      });
+      const hangReq = new MockReq('POST', '/cabinet/say', { 'content-type': 'application/json' });
+      const hangRes = new MockRes();
+      hangMw(hangReq as unknown as IncomingMessage, hangRes as unknown as ServerResponse);
+      hangReq.emit(
+        'data',
+        Buffer.from(
+          JSON.stringify({
+            view: {
+              kind: 'menu',
+              hp: 'mid',
+              column: 'left',
+              stick: 'still',
+              motion: 'drifting',
+              wave: 'inspect',
+            },
+          }),
+        ),
+      );
+      hangReq.complete = true;
+      hangReq.emit('end');
+      await vi.advanceTimersByTimeAsync(30);
+      expect(hangRes.statusCode).toBe(504);
+    } finally {
+      errSpy.mockRestore();
+      vi.useRealTimers();
     }
   });
 });

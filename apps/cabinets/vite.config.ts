@@ -189,12 +189,12 @@ export function devAllowed(up: Upstream, method: string, rest: string): boolean 
   return false;
 }
 
-const ENCODED_PREFIX_BYPASS_RE = /^\/(?:ollama|voice)(?:%2f|%5c|;)/i;
+const ENCODED_PREFIX_BYPASS_RE = /^\/(?:ollama|voice)(?:%2f|%5c|%3b|%3f|%23|[;\\])/i;
 
-/** True when a proxy path uses encoded separators, backslashes, semicolons, or dot traversal. */
+/** True when a proxy path uses encoded separators, backslashes, semicolons, queries, fragments, or dot traversal. */
 export function isUnsafeProxyPath(rawPath: string): boolean {
   if (/[\\;\0]/.test(rawPath)) return true;
-  if (/%2f|%5c|%2e|%00|%3b/i.test(rawPath)) return true;
+  if (/%2f|%5c|%2e|%00|%3b|%3f|%23/i.test(rawPath)) return true;
   let decoded: string;
   try {
     decoded = decodeURIComponent(rawPath);
@@ -271,6 +271,7 @@ export interface CabinetSeatMiddlewareOpts {
   distPath?: string;
   minIntervalMs?: number;
   timeoutMs?: number;
+  bodyTimeoutMs?: number;
   loadServer?: () => Promise<CabinetServerModule>;
 }
 
@@ -294,6 +295,7 @@ function createCabinetSeatMiddleware<TView>(cfg: {
     cfg.opts?.distPath ?? path.resolve(here, '../../packages/cabinet-server/dist/index.js');
   const minIntervalMs = cfg.opts?.minIntervalMs ?? SAY_MIN_INTERVAL_MS;
   const timeoutMs = cfg.opts?.timeoutMs ?? cfg.timeoutMs;
+  const bodyTimeoutMs = cfg.opts?.bodyTimeoutMs ?? Math.min(timeoutMs, 10_000);
   const loadServer =
     cfg.opts?.loadServer ??
     (() => import(pathToFileURL(dist).href) as Promise<CabinetServerModule>);
@@ -344,26 +346,47 @@ function createCabinetSeatMiddleware<TView>(cfg: {
     let released = false;
     let clientClosed = false;
     const clientCtl = new AbortController();
+    let bodyTimer: ReturnType<typeof setTimeout> | undefined;
 
+    const clearBodyTimer = () => {
+      if (bodyTimer !== undefined) {
+        clearTimeout(bodyTimer);
+        bodyTimer = undefined;
+      }
+    };
     const release = () => {
       if (released) return;
       released = true;
       busy = false;
     };
     const abortRequest = () => {
+      clearBodyTimer();
       if (clientClosed) return;
       clientClosed = true;
       finished = true;
       if (!clientCtl.signal.aborted) clientCtl.abort();
       release();
     };
+    const armBodyTimer = () => {
+      clearBodyTimer();
+      bodyTimer = setTimeout(() => {
+        if (finished || clientClosed) return;
+        finished = true;
+        reject(408, 'request timeout');
+        req.destroy();
+        abortRequest();
+      }, bodyTimeoutMs);
+    };
+    armBodyTimer();
 
     req.on('data', (chunk: Buffer) => {
       if (overflow || finished || clientClosed) return;
+      armBodyTimer();
       size += chunk.length;
       if (size > SAY_MAX_BYTES) {
         overflow = true;
         finished = true;
+        clearBodyTimer();
         reject(413, 'too large');
         req.destroy();
         release();
@@ -375,6 +398,8 @@ function createCabinetSeatMiddleware<TView>(cfg: {
     req.on('end', () => {
       if (overflow || finished || clientClosed) return;
       finished = true;
+      clearBodyTimer();
+      let timedOut = false;
       void (async () => {
         if (!hasBuiltServer()) {
           if (!res.writableEnded) res.statusCode = 503;
@@ -397,7 +422,17 @@ function createCabinetSeatMiddleware<TView>(cfg: {
           send({ error: 'no answer' });
           return;
         }
-        const cs = await loadServer();
+        let cs: CabinetServerModule;
+        try {
+          cs = await loadServer();
+        } catch (err) {
+          console.error('[cabinets] failed to load cabinet-server:', err);
+          if (!clientClosed && !res.writableEnded && !res.destroyed) {
+            res.statusCode = 502;
+            send({ error: 'no answer' });
+          }
+          return;
+        }
         if (clientClosed) return;
 
         const ollama = process.env.OLLAMA_URL ?? 'http://127.0.0.1:11434';
@@ -421,7 +456,10 @@ function createCabinetSeatMiddleware<TView>(cfg: {
           const answer = await Promise.race([
             work,
             new Promise<never>((_, rej) => {
-              timer = setTimeout(() => rej(new Error('no answer')), timeoutMs);
+              timer = setTimeout(() => {
+                timedOut = true;
+                rej(new Error('no answer'));
+              }, timeoutMs);
               onAbort = () => rej(new Error('client closed'));
               if (clientCtl.signal.aborted) onAbort();
               else clientCtl.signal.addEventListener('abort', onAbort, { once: true });
@@ -435,6 +473,7 @@ function createCabinetSeatMiddleware<TView>(cfg: {
       })()
         .catch((err: unknown) => {
           if (clientClosed || res.writableEnded || res.destroyed) return;
+          res.statusCode = timedOut ? 504 : 502;
           const msg = err instanceof Error ? err.message : String(err);
           send({ error: /retired/i.test(msg) ? 'model retired' : 'no answer' });
         })

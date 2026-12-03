@@ -346,4 +346,56 @@ describe('COMPACT! procedural Web Audio engine', () => {
     expect(liveCtx.gains.every((g) => g.disconnected)).toBe(true);
     expect(liveCtx.listeners.get('statechange')?.size ?? 0).toBe(0);
   });
+
+  it('guards non-finite or throwing timestamps, cleans up on external closed transitions, reports status transitions, and catches suspend/close rejections', async () => {
+    const statuses: string[] = [];
+    const extCtx = new MockAudioContext();
+    extCtx.state = 'suspended';
+    extCtx.resumeImpl = () => Promise.reject(new Error('blocked'));
+
+    const audio = createCompactAudio({
+      music: 'on',
+      contextFactory: () => extCtx,
+      onStatusChange: (s) => statuses.push(s),
+    });
+
+    await audio.unlock();
+    expect(statuses).toContain('asleep');
+
+    // Recover to running -> status updates to 'running'
+    extCtx.resumeImpl = null;
+    await audio.unlock();
+    expect(statuses.at(-1)).toBe('running');
+
+    // Non-finite inputs, outputLatency, and throwing getOutputTimestamp never return NaN
+    extCtx.outputLatency = Number.NaN;
+    extCtx.timestamp = { contextTime: Number.POSITIVE_INFINITY, performanceTime: Number.NaN };
+    const pNan = audio.getScanlineRowPhase(Number.NaN);
+    expect(Number.isFinite(pNan)).toBe(true);
+    expect(pNan).toBeGreaterThanOrEqual(0);
+    expect(pNan).toBeLessThan(16);
+
+    extCtx.getOutputTimestamp = () => {
+      throw new Error('timestamp unsupported');
+    };
+    const pThrow = audio.getScanlineRowPhase(1000);
+    expect(Number.isFinite(pThrow)).toBe(true);
+
+    // Rejecting suspend() / close() never produce unhandled rejections
+    extCtx.suspend = () => Promise.reject(new Error('suspend refused'));
+    extCtx.close = () => Promise.reject(new Error('close refused'));
+    audio.pause();
+    await Promise.resolve();
+    await audio.resumeFromUser();
+
+    // External 'closed' statechange stops scheduler and reports unavailable
+    extCtx.emitStateChange('closed');
+    expect(statuses.at(-1)).toBe('unavailable');
+    expect(extCtx.listeners.get('statechange')?.size ?? 0).toBe(0);
+    const stepsAtClose = audio.debug().stepIndex;
+    vi.advanceTimersByTime(100);
+    expect(audio.debug().stepIndex).toBe(stepsAtClose);
+
+    audio.dispose();
+  });
 });

@@ -877,4 +877,57 @@ describe('lifecycle, race cancellation, and bed cleanup in typer-audio.ts', () =
       globalThis.fetch = wasFetch;
     }
   });
+
+  it('catches rejected ctx.resume() / ctx.close() promises and turns public methods into safe no-ops after close() or external closed state', async () => {
+    const unhandled: unknown[] = [];
+    const onRejected = (reason: unknown) => unhandled.push(reason);
+    process.on('unhandledRejection', onRejected);
+    const wasFetch = globalThis.fetch;
+    globalThis.fetch = (() => Promise.reject(new Error('offline'))) as never;
+
+    try {
+      const ctx = new RecordingContext();
+      ctx.state = 'suspended';
+      ctx.resume = () => Promise.reject(new Error('resume rejected'));
+      ctx.close = () => Promise.reject(new Error('close rejected'));
+
+      const shop = bedShop();
+      const audio = createTyperAudio(ctx as unknown as AudioContext, '/', 1, shop.make);
+
+      audio.resume();
+      await settle();
+      expect(unhandled).toEqual([]);
+
+      // External ctx.state === 'closed' before explicit close() suppresses further work
+      ctx.state = 'closed';
+      const startedBefore = ctx.started.length;
+      audio.resume();
+      audio.setMuted(true);
+      audio.setTheme('topre');
+      audio.setMusic('on');
+      audio.setStack('python');
+      audio.play({
+        name: 'deploy',
+        pitch: 0,
+        size: 0,
+        shake: 0,
+        flash: 0,
+        confetti: 0,
+        toast: '',
+      });
+      audio.tick(1 / 60, 2, false);
+      audio.setHidden(true);
+      audio.setBedDuck(true);
+      audio.end();
+      expect(ctx.started.length).toBe(startedBefore);
+
+      // Rejected close() is caught cleanly too
+      audio.close();
+      await settle();
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', onRejected);
+      globalThis.fetch = wasFetch;
+    }
+  });
 });

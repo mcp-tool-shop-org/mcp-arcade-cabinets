@@ -2,6 +2,9 @@
   "name": "@mcp-arcade-cabinets/cabinets",
   "version": "0.13.3",
   "private": true,
+  "sideEffects": [
+    "*.css"
+  ],
   "type": "module",
   "dependencies": {
     "@mcp-arcade-cabinets/cabinet-server": "workspace:*",

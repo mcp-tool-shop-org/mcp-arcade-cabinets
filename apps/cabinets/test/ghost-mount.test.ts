@@ -1299,4 +1299,122 @@ describe('input resets, closed AudioContext, and unmount/prefetch safety in ghos
       vi.unstubAllGlobals();
     }
   });
+
+  it('degrades cleanly on null 2D context and missing Audio, un-ducks on takeEl error, and recovers closed session music.ctx', async () => {
+    const madeAudios: HTMLAudioElement[] = [];
+    const RealAudio = globalThis.Audio;
+    class TrackedAudio extends RealAudio {
+      constructor() {
+        super();
+        madeAudios.push(this);
+      }
+    }
+
+    // 1. Null 2D canvas + undefined Audio -> no synchronous throw, surfaces display notice
+    HTMLCanvasElement.prototype.getContext = vi.fn(() => null) as never;
+    vi.stubGlobal('Audio', undefined);
+    try {
+      const ghost = await freshGhost();
+      const entry = TAPES[0]!;
+      const game = ghost.mountGhost(
+        root,
+        entry.name,
+        entry.tape,
+        () => undefined,
+        undefined,
+        false,
+      );
+      expect(root.querySelector('span[aria-label="cabinet"]')?.textContent).toContain(
+        'display: unavailable',
+      );
+      game.unmount();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    // 2. takeEl 'error' clears src and un-ducks beds, and closed music.ctx rebuilds on next gesture/mount
+    HTMLCanvasElement.prototype.getContext = vi.fn(() => canvasStub()) as never;
+    vi.stubGlobal('Audio', TrackedAudio);
+    const createdCtxs: { state: string; resumes: number }[] = [];
+    class SessionCtx {
+      state = 'running';
+      currentTime = 0;
+      destination = {};
+      resumes = 0;
+      readonly listeners = new Map<string, Set<() => void>>();
+      constructor() {
+        createdCtxs.push(this);
+      }
+      createGain() {
+        return { gain: paramStub(), connect: () => undefined, disconnect: () => undefined };
+      }
+      createOscillator() {
+        return {
+          type: 'sine',
+          frequency: paramStub(),
+          connect: () => undefined,
+          disconnect: () => undefined,
+          start: () => undefined,
+          stop: () => undefined,
+        };
+      }
+      resume() {
+        this.resumes += 1;
+        this.state = 'running';
+        return Promise.resolve();
+      }
+      close() {
+        this.state = 'closed';
+        return Promise.resolve();
+      }
+      addEventListener(type: string, fn: () => void) {
+        let s = this.listeners.get(type);
+        if (!s) {
+          s = new Set();
+          this.listeners.set(type, s);
+        }
+        s.add(fn);
+      }
+      removeEventListener(type: string, fn: () => void) {
+        this.listeners.get(type)?.delete(fn);
+      }
+    }
+
+    try {
+      await withAudioContext(SessionCtx, async () => {
+        const ghost = await freshGhost();
+        const entry = TAPES[0]!;
+        const game1 = ghost.mountGhost(
+          root,
+          entry.name,
+          entry.tape,
+          () => undefined,
+          undefined,
+          true,
+        );
+        expect(createdCtxs).toHaveLength(1);
+        const takeEl = madeAudios[0]!;
+        takeEl.setAttribute('src', '/voice/audio/abcd1234.wav');
+        takeEl.dispatchEvent(new Event('error'));
+        expect(takeEl.getAttribute('src')).toBeNull();
+
+        // Simulate browser closing session AudioContext -> next mount/gesture rebuilds a fresh context
+        createdCtxs[0]!.state = 'closed';
+        game1.unmount();
+
+        const game2 = ghost.mountGhost(
+          root,
+          entry.name,
+          entry.tape,
+          () => undefined,
+          undefined,
+          true,
+        );
+        expect(createdCtxs).toHaveLength(2);
+        game2.unmount();
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

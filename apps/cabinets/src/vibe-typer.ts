@@ -1064,6 +1064,7 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
 
   // ——— the state the shell keeps ————————————————————————————————————————————
   const ctx2d = canvas.getContext('2d');
+  if (!ctx2d) chromeWord('display: unavailable', true);
   // The painted device frames. A kind whose file is missing, slow, or broken
   // draws as `drawFrame`'s rectangles instead, so the game never waits on an
   // image and a Pages build without `vibe/frames/` still plays. Nothing here

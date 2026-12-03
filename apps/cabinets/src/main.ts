@@ -73,7 +73,7 @@ import {
   type Difficulty,
 } from './ghost';
 import { coarsePointer } from './pointer';
-import { TAPES } from './tapes';
+import { getTapes } from './tapes';
 import {
   DEFAULT_MUSIC,
   isMusicMode,
@@ -109,7 +109,7 @@ const root = document.getElementById('app');
 const app = root!;
 let cachedRoster: string[] | null = null;
 function roster(): string[] {
-  if (!cachedRoster) cachedRoster = TAPES.map((t) => t.name);
+  if (!cachedRoster) cachedRoster = getTapes().map((t) => t.name);
   return cachedRoster;
 }
 /** The last shifts this browser took, so the next draw stays fresh. Per viewer, never sent. */
@@ -577,8 +577,9 @@ function ghostMenu(wrap: HTMLElement, heading: MenuHeading = 'h1') {
   // the tape did not, so a player who worked their way down the roster came
   // back to the top of it. The stored name is the pick when the roster still
   // has it; the tape this cabinet opens on is the fallback.
+  const tapes = getTapes();
   const indexOf = (name: string | undefined): number =>
-    name === undefined ? -1 : TAPES.findIndex((x) => x.name === name);
+    name === undefined ? -1 : tapes.findIndex((x) => x.name === name);
   const opening = indexOf('naive-ndjson');
   const stored = indexOf(prefs.tape);
   let picked = Math.max(0, stored >= 0 ? stored : opening);
@@ -588,7 +589,7 @@ function ghostMenu(wrap: HTMLElement, heading: MenuHeading = 'h1') {
   const mark = () => {
     rows.forEach((row, i) => row.classList.toggle('picked', i === picked));
   };
-  TAPES.forEach((t, i) => {
+  tapes.forEach((t, i) => {
     const li = document.createElement('li');
     li.className = 'tape-row';
     const name = button(t.name, 'tape-name');
@@ -719,7 +720,8 @@ function ghostMenu(wrap: HTMLElement, heading: MenuHeading = 'h1') {
 
 /** Mount the tape at index i; the end scene's Next tape walks the list in order. */
 function playAt(i: number, fromClick = false) {
-  const t = TAPES[i % TAPES.length]!;
+  const tapes = getTapes();
+  const t = tapes[i % tapes.length]!;
   // The end scene walks the roster on its own, so this is also where the walk
   // is written down: a player who let it carry them along comes back where it
   // left them, not at the top of the list.
@@ -795,7 +797,7 @@ function startShift(draw: ShiftDraw) {
 function callCard(shift: Shift, i: number) {
   unmountActive();
   const { names } = shift.draw;
-  const entry = TAPES.find((t) => t.name === names[i]);
+  const entry = getTapes().find((t) => t.name === names[i]);
   if (!entry) {
     safeMenu();
     return;
@@ -883,8 +885,9 @@ function shiftEnd(shift: Shift) {
   wrap.append(h, h2, muted('The task list is closed. These were the calls.'));
   const list = document.createElement('ul');
   list.className = 'tape-list';
+  const tapes = getTapes();
   for (const name of shift.draw.names) {
-    const entry = TAPES.find((t) => t.name === name);
+    const entry = tapes.find((t) => t.name === name);
     const li = document.createElement('li');
     li.className = 'tape-row';
     // The same strip the call card takes. No shipped tape carries a digit in
@@ -940,7 +943,7 @@ function shiftEnd(shift: Shift) {
 
 /** Tool names off the bundled tapes, so a request can name a thing the player runs (G30). */
 function tapeSeeds(): IntegrationSeed[] {
-  return TAPES.map((entry) => {
+  return getTapes().map((entry) => {
     const tools = new Set<string>();
     for (const row of entry.tape.rows) {
       if (row.method !== 'tools/call') continue;

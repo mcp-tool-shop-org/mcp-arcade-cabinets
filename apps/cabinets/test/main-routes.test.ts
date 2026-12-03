@@ -344,4 +344,19 @@ describe('shared arcade shell routing & active-cabinet teardown', () => {
       expect(body, `${label} no longer claims Two cabinets`).not.toMatch(/two cabinets/i);
     }
   });
+
+  it('declares CSS-safe sideEffects in package.json and exports lazy getTapes() without breaking TAPES', async () => {
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    const pkg = JSON.parse(readFileSync(path.resolve(here, '..', 'package.json'), 'utf8')) as {
+      sideEffects?: unknown;
+    };
+    expect(pkg.sideEffects).toEqual(['*.css']);
+
+    const tapesMod = await import('../src/tapes');
+    const a = tapesMod.getTapes();
+    const b = tapesMod.getTapes();
+    expect(a.length).toBeGreaterThan(0);
+    expect(b).toBe(a);
+    expect(tapesMod.TAPES).toBe(a);
+  });
 });

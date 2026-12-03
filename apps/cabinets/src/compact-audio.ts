@@ -137,10 +137,13 @@ export interface CompactAudioEngine {
   dispose: () => void;
 }
 
+export type AudioContextStatus = 'running' | 'asleep' | 'unavailable';
+
 export interface CreateCompactAudioOptions {
   muted?: boolean;
   music?: CompactMusicMode;
   contextFactory?: () => AudioContextLike | null;
+  onStatusChange?: (status: AudioContextStatus) => void;
 }
 
 function defaultContextFactory(): AudioContextLike | null {
@@ -194,6 +197,13 @@ export function createCompactAudio(opts: CreateCompactAudioOptions = {}): Compac
   let disposed = false;
   let contextFailed = false;
   let wakingFromState = false;
+  let lastStatus: AudioContextStatus | null = null;
+
+  function notifyStatus(status: AudioContextStatus): void {
+    if (disposed || lastStatus === status) return;
+    lastStatus = status;
+    opts.onStatusChange?.(status);
+  }
 
   let bpm = 112;
   let primedChambers = 0;
@@ -433,8 +443,25 @@ export function createCompactAudio(opts: CreateCompactAudioOptions = {}): Compac
     }
   }
 
+  function cleanupClosedContext(): void {
+    stopScheduler();
+    voices.length = 0;
+    if (ctx) {
+      ctx.removeEventListener?.('statechange', onContextStateChange);
+    }
+    ctx = null;
+    masterGain = null;
+    subHumOsc = null;
+    subHumGain = null;
+  }
+
   function schedulerTick(): void {
     if (!ctx || paused || disposed) return;
+    if (ctx.state === 'closed') {
+      cleanupClosedContext();
+      notifyStatus('unavailable');
+      return;
+    }
     if (ctx.state !== 'running') return;
 
     // Stall clamp: never burst-play queued notes after a tab backgrounding or main-thread hitch!
@@ -454,7 +481,7 @@ export function createCompactAudio(opts: CreateCompactAudioOptions = {}): Compac
   }
 
   function startScheduler(): void {
-    if (schedulerTimer !== null || !ctx || disposed || paused) return;
+    if (schedulerTimer !== null || !ctx || ctx.state === 'closed' || disposed || paused) return;
     nextNoteTime = ctx.currentTime + 0.02;
     barOriginAudioTime = nextNoteTime;
     schedulerTimer = setInterval(schedulerTick, LOOKAHEAD_POLL_MS);
@@ -469,7 +496,13 @@ export function createCompactAudio(opts: CreateCompactAudioOptions = {}): Compac
 
   const onContextStateChange = (): void => {
     if (disposed || !ctx) return;
+    if (ctx.state === 'closed') {
+      cleanupClosedContext();
+      notifyStatus('unavailable');
+      return;
+    }
     if (ctx.state === 'running') {
+      notifyStatus('running');
       if (!paused) {
         startScheduler();
         updateSubHum();
@@ -482,32 +515,61 @@ export function createCompactAudio(opts: CreateCompactAudioOptions = {}): Compac
       try {
         void Promise.resolve(target.resume())
           .then(() => {
-            if (!disposed && target === ctx && !paused && target.state === 'running') {
-              startScheduler();
-              updateSubHum();
+            if (disposed || target !== ctx) return;
+            if ((target.state as string) === 'closed') {
+              cleanupClosedContext();
+              notifyStatus('unavailable');
+              return;
+            }
+            if (target.state === 'running') {
+              notifyStatus('running');
+              if (!paused) {
+                startScheduler();
+                updateSubHum();
+              }
+            } else if (!paused) {
+              notifyStatus('asleep');
             }
           })
-          .catch(() => undefined)
+          .catch(() => {
+            if (!disposed && target === ctx && !paused) {
+              notifyStatus((target.state as string) === 'closed' ? 'unavailable' : 'asleep');
+            }
+          })
           .finally(() => {
             wakingFromState = false;
           });
       } catch {
         wakingFromState = false;
+        if (!paused) notifyStatus('asleep');
       }
     }
   };
 
   function ensureContext(): AudioContextLike | null {
-    if (disposed || contextFailed) return null;
-    if (ctx) return ctx;
+    if (disposed || contextFailed) {
+      if (contextFailed) notifyStatus('unavailable');
+      return null;
+    }
+    if (ctx) {
+      if (ctx.state === 'closed') {
+        cleanupClosedContext();
+      } else {
+        return ctx;
+      }
+    }
     let built: AudioContextLike | null = null;
     try {
       built = makeContext();
     } catch {
       contextFailed = true;
+      notifyStatus('unavailable');
       return null;
     }
-    if (!built) return null;
+    if (!built) {
+      notifyStatus('unavailable');
+      return null;
+    }
 
     try {
       const master = built.createGain();
@@ -529,7 +591,10 @@ export function createCompactAudio(opts: CreateCompactAudioOptions = {}): Compac
       subHumOsc = humOsc;
       subHumGain = humGain;
       built.addEventListener?.('statechange', onContextStateChange);
-      if (!paused) startScheduler();
+      if (built.state === 'running') {
+        notifyStatus('running');
+        if (!paused) startScheduler();
+      }
       return built;
     } catch {
       contextFailed = true;
@@ -542,6 +607,7 @@ export function createCompactAudio(opts: CreateCompactAudioOptions = {}): Compac
       } catch {
         /* ignore close failure */
       }
+      notifyStatus('unavailable');
       return null;
     }
   }
@@ -567,15 +633,32 @@ export function createCompactAudio(opts: CreateCompactAudioOptions = {}): Compac
   async function unlock(): Promise<void> {
     if (disposed || paused) return;
     const c = ensureContext();
-    if (!c || c.state === 'closed') return;
+    if (!c) return;
+    if (c.state === 'closed') {
+      cleanupClosedContext();
+      notifyStatus('unavailable');
+      return;
+    }
+    let resumedOk = true;
     if (c.state === 'suspended' || c.state === 'interrupted') {
       try {
         await c.resume();
       } catch {
-        /* browser refused without user gesture */
+        resumedOk = false;
       }
     }
-    if (disposed || c !== ctx || paused || c.state === 'closed') return;
+    if (disposed || c !== ctx) return;
+    if ((c.state as string) === 'closed') {
+      cleanupClosedContext();
+      notifyStatus('unavailable');
+      return;
+    }
+    if (paused) return;
+    if (!resumedOk || c.state !== 'running') {
+      notifyStatus('asleep');
+      return;
+    }
+    notifyStatus('running');
     startScheduler();
     updateSubHum();
   }
@@ -585,7 +668,11 @@ export function createCompactAudio(opts: CreateCompactAudioOptions = {}): Compac
     stopScheduler();
     updateSubHum();
     if (ctx && typeof ctx.suspend === 'function' && ctx.state === 'running') {
-      void ctx.suspend().catch(() => undefined);
+      try {
+        void Promise.resolve(ctx.suspend()).catch(() => undefined);
+      } catch {
+        /* ignore synchronous suspend throw */
+      }
     }
   }
 
@@ -593,15 +680,32 @@ export function createCompactAudio(opts: CreateCompactAudioOptions = {}): Compac
     if (disposed) return;
     paused = false;
     const c = ensureContext();
-    if (!c || c.state === 'closed') return;
+    if (!c) return;
+    if (c.state === 'closed') {
+      cleanupClosedContext();
+      notifyStatus('unavailable');
+      return;
+    }
+    let resumedOk = true;
     if (c.state === 'suspended' || c.state === 'interrupted') {
       try {
         await c.resume();
       } catch {
-        /* ignore */
+        resumedOk = false;
       }
     }
-    if (disposed || c !== ctx || paused || c.state === 'closed') return;
+    if (disposed || c !== ctx) return;
+    if ((c.state as string) === 'closed') {
+      cleanupClosedContext();
+      notifyStatus('unavailable');
+      return;
+    }
+    if (paused) return;
+    if (!resumedOk || c.state !== 'running') {
+      notifyStatus('asleep');
+      return;
+    }
+    notifyStatus('running');
     nextNoteTime = c.currentTime + 0.02;
     startScheduler();
     updateSubHum();
@@ -861,28 +965,48 @@ export function createCompactAudio(opts: CreateCompactAudioOptions = {}): Compac
   }
 
   function getScanlineRowPhase(perfNowMs: number): number {
+    const safePerf = Number.isFinite(perfNowMs) ? perfNowMs : 0;
+    const safeBpm = Number.isFinite(bpm) && bpm > 0 ? bpm : 112;
     if (!ctx || ctx.state !== 'running' || paused) {
-      const barMs = (60_000 / bpm) * 4;
-      return (((perfNowMs % barMs) + barMs) % barMs) / (barMs / 16);
+      const barMs = (60_000 / safeBpm) * 4;
+      const out = (((safePerf % barMs) + barMs) % barMs) / (barMs / 16);
+      return Number.isFinite(out) ? out : 0;
     }
 
-    let tAudible = ctx.currentTime - (ctx.outputLatency ?? ctx.baseLatency ?? 0);
+    const current = Number.isFinite(ctx.currentTime) ? ctx.currentTime : 0;
+    const latency =
+      typeof ctx.outputLatency === 'number' && Number.isFinite(ctx.outputLatency)
+        ? ctx.outputLatency
+        : typeof ctx.baseLatency === 'number' && Number.isFinite(ctx.baseLatency)
+          ? ctx.baseLatency
+          : 0;
+    let tAudible = current - latency;
     if (typeof ctx.getOutputTimestamp === 'function') {
-      const ts = ctx.getOutputTimestamp();
-      if (
-        ts &&
-        typeof ts.contextTime === 'number' &&
-        ts.contextTime > 0 &&
-        typeof ts.performanceTime === 'number'
-      ) {
-        const elapsedSinceStampSec = Math.max(0, (perfNowMs - ts.performanceTime) / 1000);
-        tAudible = ts.contextTime + elapsedSinceStampSec;
+      try {
+        const ts = ctx.getOutputTimestamp();
+        if (
+          ts &&
+          typeof ts.contextTime === 'number' &&
+          Number.isFinite(ts.contextTime) &&
+          ts.contextTime > 0 &&
+          typeof ts.performanceTime === 'number' &&
+          Number.isFinite(ts.performanceTime)
+        ) {
+          const elapsedSinceStampSec = Math.max(0, (safePerf - ts.performanceTime) / 1000);
+          tAudible = ts.contextTime + elapsedSinceStampSec;
+        }
+      } catch {
+        /* fall back to currentTime - latency */
       }
     }
 
-    const barSec = sixteenthDurationSec() * 16;
-    const rel = (((tAudible - barOriginAudioTime) % barSec) + barSec) % barSec;
-    return (rel / barSec) * 16;
+    const stepSec = 60 / safeBpm / 4;
+    const barSec = stepSec * 16;
+    if (!Number.isFinite(tAudible) || !Number.isFinite(barSec) || barSec <= 0) return 0;
+    const origin = Number.isFinite(barOriginAudioTime) ? barOriginAudioTime : 0;
+    const rel = (((tAudible - origin) % barSec) + barSec) % barSec;
+    const phase = (rel / barSec) * 16;
+    return Number.isFinite(phase) ? phase : 0;
   }
 
   function setMuted(nextMuted: boolean): void {
@@ -942,7 +1066,11 @@ export function createCompactAudio(opts: CreateCompactAudioOptions = {}): Compac
       } catch {
         /* ignore */
       }
-      void ctx.close().catch(() => undefined);
+      try {
+        void Promise.resolve(ctx.close()).catch(() => undefined);
+      } catch {
+        /* ignore close failure */
+      }
     }
     ctx = null;
     masterGain = null;

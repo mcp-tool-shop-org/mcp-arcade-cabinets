@@ -792,18 +792,24 @@ export function createTyperAudio(
     keepBed({ stopAt, stop: () => stopQuietly(osc) });
   };
 
+  const isDead = (): boolean => closed || (ctx.state as string) === 'closed';
+
   load(theme);
 
   return {
     resume() {
-      if (closed) return;
+      if (isDead()) return;
       const state = ctx.state as string;
       if (state === 'suspended' || state === 'interrupted') {
-        void ctx.resume();
+        try {
+          void Promise.resolve(ctx.resume()).catch(() => undefined);
+        } catch {
+          /* ignore synchronous resume failure */
+        }
       }
     },
     setMuted(next: boolean) {
-      if (next === muted) return;
+      if (isDead() || next === muted) return;
       muted = next;
       master.gain.value = muted ? 0 : MASTER;
       // `master` cannot reach a media element, so the recordings are muted by
@@ -813,12 +819,12 @@ export function createTyperAudio(
       else if (playing !== null) startTrack(playing);
     },
     setTheme(next: Theme) {
-      if (next === theme && loading === next) return;
+      if (isDead() || (next === theme && loading === next)) return;
       theme = next;
       load(next);
     },
     setMusic(next: MusicMode) {
-      if (next === music) return;
+      if (isDead() || next === music) return;
       music = next;
       if (next === 'off') duckUntil = 0;
       // The bar already scheduled plays out; the next one is the new mode's.
@@ -835,7 +841,7 @@ export function createTyperAudio(
       return music;
     },
     setStack(next: string) {
-      if (!isVibeTrackKey(next) || next === stack) return;
+      if (isDead() || !isVibeTrackKey(next) || next === stack) return;
       stack = next;
       askTrack(next);
       pickTrack();
@@ -844,7 +850,7 @@ export function createTyperAudio(
       return playing;
     },
     play(cue: Cue) {
-      if (muted) return;
+      if (isDead() || muted) return;
       switch (cue.name) {
         case 'key':
           keystroke(rateFor(cue.pitch), 0.9);
@@ -1008,7 +1014,7 @@ export function createTyperAudio(
     tick(dt: number, hype: number, hold: boolean) {
       // A frame that arrives while the tab is away (a test's own clock, a
       // stray timer) may not move a bed that is paused where it stands.
-      if (muted || ended || hidden) return;
+      if (isDead() || muted || ended || hidden) return;
       // `off` schedules nothing at all. The cues are untouched by this.
       if (music === 'off') return;
       const mode = BED_MODES[music];
@@ -1040,7 +1046,7 @@ export function createTyperAudio(
       }
     },
     setHidden(next: boolean) {
-      if (next === hidden) return;
+      if (isDead() || next === hidden) return;
       hidden = next;
       if (next) {
         // The cross is finished where it was headed before everything stops,
@@ -1056,12 +1062,13 @@ export function createTyperAudio(
       startTrack(playing);
     },
     setBedDuck(on: boolean) {
-      if (voiceDuck === on) return;
+      if (isDead() || voiceDuck === on) return;
       voiceDuck = on;
       if (music === 'off' || ended) return;
       setBed(bedLevel());
     },
     end() {
+      if (isDead() || ended) return;
       ended = true;
       playing = null;
       stopTracks();
@@ -1098,7 +1105,7 @@ export function createTyperAudio(
       voices = [];
       bedVoices = [];
       try {
-        void ctx.close();
+        void Promise.resolve(ctx.close()).catch(() => undefined);
       } catch {
         /* a context the test stubbed: nothing to close */
       }

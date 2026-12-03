@@ -47,10 +47,10 @@ import {
   createCompactAudio,
   isCompactMusicMode,
   type AudioContextLike,
+  type AudioContextStatus,
   type CompactAudioEngine,
   type CompactMusicMode,
 } from './compact-audio';
-import { coarsePointer } from './pointer';
 
 export type CompactVisualMode = 'phosphor' | 'crisp' | 'calm';
 export const COMPACT_VISUAL_MODES: readonly CompactVisualMode[] = ['phosphor', 'crisp', 'calm'];
@@ -533,12 +533,26 @@ export function resolveSeedInput(
   return { seed: normalizeCompactSeed(xmur3HashString(trimmed)) };
 }
 
+function safeMatchMedia(query: string): MediaQueryList | null {
+  try {
+    return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia(query)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export function mountCompact(root: HTMLElement, opts: MountCompactOptions): CompactMount {
   const patterns: CompactPatterns = DEFAULT_PATTERNS;
   const words = patterns.cabinet.words;
   const prefs = readCompactPrefs();
 
-  let visualMode: CompactVisualMode = opts.mode ?? prefs.mode ?? DEFAULT_VISUAL_MODE;
+  const motionMq = safeMatchMedia('(prefers-reduced-motion: reduce)');
+  const pointerMq = safeMatchMedia('(pointer: coarse)');
+  let modeTouched = opts.mode !== undefined || prefs.mode !== undefined;
+  let visualMode: CompactVisualMode =
+    opts.mode ?? prefs.mode ?? (motionMq?.matches === true ? 'calm' : DEFAULT_VISUAL_MODE);
   let dasPreset: CompactDasPreset = opts.das ?? prefs.das ?? 'epoch';
   let dropMode: CompactDropMode = opts.drop ?? prefs.drop ?? 'firm';
 
@@ -554,14 +568,55 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
   const recorder = new ReplayRecorder(sim);
   let finishedReplay: ReplayData | null = null;
 
+  let soundNotice = '';
+  let canvasUnavailable = false;
+  let unmounted = false;
+
+  // Screen-reader polite status line (words only, zero digits)
+  const liveStatus = document.createElement('p');
+  liveStatus.className = 'offscreen';
+  liveStatus.setAttribute('role', 'status');
+  liveStatus.setAttribute('aria-live', 'polite');
+
+  const statusWord = document.createElement('p');
+  statusWord.className = 'muted compact-status';
+  statusWord.setAttribute('aria-label', 'cabinet status');
+  statusWord.hidden = true;
+
+  const syncChromeStatus = (spokenNotice?: string): void => {
+    const parts: string[] = [];
+    if (canvasUnavailable) parts.push('display: unavailable');
+    if (soundNotice) parts.push(soundNotice);
+    const text = parts.join(' · ');
+    if (statusWord.textContent !== text) statusWord.textContent = text;
+    statusWord.hidden = text === '';
+    if (spokenNotice !== undefined && liveStatus.textContent !== spokenNotice) {
+      liveStatus.textContent = spokenNotice;
+    }
+  };
+
+  const handleAudioStatus = (status: AudioContextStatus): void => {
+    if (status === 'running') {
+      soundNotice = '';
+      const cur = liveStatus.textContent ?? '';
+      syncChromeStatus(cur === 'sound asleep' || cur === 'sound unavailable' ? '' : undefined);
+      return;
+    }
+    if (status === 'asleep') {
+      soundNotice = 'sound: asleep, press window to wake';
+      syncChromeStatus('sound asleep');
+      return;
+    }
+    soundNotice = 'sound: not on this browser';
+    syncChromeStatus('sound unavailable');
+  };
+
   const audio = createCompactAudio({
     muted: opts.muted ?? prefs.muted === 'on',
     music: opts.music ?? prefs.music ?? DEFAULT_COMPACT_MUSIC,
     ...(opts.audioContextFactory ? { contextFactory: opts.audioContextFactory } : {}),
+    onStatusChange: handleAudioStatus,
   });
-  if (opts.startAudio) {
-    void audio.unlock();
-  }
 
   let currentDpr = readDevicePixelRatio();
   let atlas = buildTileAtlas(visualMode, currentDpr);
@@ -587,9 +642,11 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
   // Digital Uint8 touch arcade pad (coarse pointers & responsive play — zero column teleportation!)
   const touchPad = document.createElement('div');
   touchPad.className = 'compact-touch-pad';
-  if (!coarsePointer()) {
-    touchPad.hidden = true;
-  }
+  let isCoarse = pointerMq?.matches === true;
+  const syncTouchPad = (): void => {
+    touchPad.hidden = sim.phase === 'over' || !isCoarse;
+  };
+  syncTouchPad();
 
   let keyMask = 0;
   const activeTouches = new Map<number, number>();
@@ -654,6 +711,7 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
   };
   syncModeBtn();
   modeBtn.addEventListener('click', () => {
+    modeTouched = true;
     const idx = COMPACT_VISUAL_MODES.indexOf(visualMode);
     visualMode = COMPACT_VISUAL_MODES[(idx + 1) % COMPACT_VISUAL_MODES.length]!;
     writeCompactPrefs({ mode: visualMode });
@@ -663,6 +721,29 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
     syncModeBtn();
     canvas.focus();
   });
+
+  const onMotionChange = (e: MediaQueryListEvent) => {
+    if (unmounted || modeTouched) return;
+    const nextMode: CompactVisualMode = e.matches ? 'calm' : DEFAULT_VISUAL_MODE;
+    if (nextMode === visualMode) return;
+    visualMode = nextMode;
+    releaseAtlas(atlas);
+    currentDpr = readDevicePixelRatio();
+    atlas = buildTileAtlas(visualMode, currentDpr);
+    syncModeBtn();
+  };
+  if (motionMq && typeof motionMq.addEventListener === 'function') {
+    motionMq.addEventListener('change', onMotionChange);
+  }
+
+  const onPointerChange = (e: MediaQueryListEvent) => {
+    if (unmounted) return;
+    isCoarse = e.matches;
+    syncTouchPad();
+  };
+  if (pointerMq && typeof pointerMq.addEventListener === 'function') {
+    pointerMq.addEventListener('change', onPointerChange);
+  }
 
   const soundBtn = document.createElement('button');
   soundBtn.type = 'button';
@@ -737,19 +818,17 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
 
   controls.append(modeBtn, soundBtn, musicSelect, dasSelect, dropSelect, pauseBtn, backBtn);
 
-  // Screen-reader polite status line (words only, zero digits)
-  const liveStatus = document.createElement('p');
-  liveStatus.className = 'offscreen';
-  liveStatus.setAttribute('role', 'status');
-  liveStatus.setAttribute('aria-live', 'polite');
-
   // End-of-run zero-digit diegetic summary card (hidden until sim.phase === 'over')
   const endCard = document.createElement('div');
   endCard.className = 'column block compact-end-card';
   endCard.hidden = true;
 
-  wrap.append(fieldBox, touchPad, controls, liveStatus, endCard);
+  wrap.append(fieldBox, touchPad, controls, statusWord, liveStatus, endCard);
   root.append(wrap);
+
+  if (opts.startAudio) {
+    void audio.unlock();
+  }
 
   const compactChromeAllowance = (): number => {
     const docRoot = document.documentElement;
@@ -1053,7 +1132,17 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
 
   function renderFrame(perfNowMs = livePerfNow()): void {
     const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    if (!ctx) {
+      if (!canvasUnavailable) {
+        canvasUnavailable = true;
+        syncChromeStatus('display unavailable');
+      }
+      return;
+    }
+    if (canvasUnavailable) {
+      canvasUnavailable = false;
+      syncChromeStatus('');
+    }
 
     ctx.save();
     ctx.setTransform?.(currentDpr, 0, 0, currentDpr, 0, 0);
@@ -1493,7 +1582,6 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
 
   let rafId: number | null = null;
   let lastRafAt: number | null = null;
-  let unmounted = false;
 
   const frameLoop = (now: number) => {
     if (unmounted) return;
@@ -1525,6 +1613,12 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
     window.removeEventListener('blur', onWindowBlur);
     window.removeEventListener('resize', layoutField);
     document.removeEventListener('visibilitychange', onVisibilityChange);
+    if (motionMq && typeof motionMq.removeEventListener === 'function') {
+      motionMq.removeEventListener('change', onMotionChange);
+    }
+    if (pointerMq && typeof pointerMq.removeEventListener === 'function') {
+      pointerMq.removeEventListener('change', onPointerChange);
+    }
     releaseAtlas(atlas);
     atlas = null;
     root.classList.remove('playing');

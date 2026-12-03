@@ -582,4 +582,129 @@ describe('COMPACT! mounted cabinet', () => {
     expect(secondAtlasCanvas.width).toBe(0);
     expect(secondAtlasCanvas.height).toBe(0);
   });
+
+  it('defaults to calm under prefers-reduced-motion, tracks dynamic pointer/motion changes, and surfaces audio and null-canvas unavailability notices', async () => {
+    const mqListeners = new Map<string, ((e: { matches: boolean }) => void)[]>();
+    const mqMatches: Record<string, boolean> = {
+      '(prefers-reduced-motion: reduce)': true,
+      '(pointer: coarse)': false,
+    };
+    window.matchMedia = ((query: string) =>
+      ({
+        get matches() {
+          return mqMatches[query] ?? false;
+        },
+        media: query,
+        addEventListener: (_t: string, fn: (e: { matches: boolean }) => void) => {
+          const list = mqListeners.get(query) ?? [];
+          list.push(fn);
+          mqListeners.set(query, list);
+        },
+        removeEventListener: (_t: string, fn: (e: { matches: boolean }) => void) => {
+          const list = mqListeners.get(query) ?? [];
+          mqListeners.set(
+            query,
+            list.filter((f) => f !== fn),
+          );
+        },
+      }) as unknown as MediaQueryList) as unknown as typeof window.matchMedia;
+
+    // 1. Null 2D canvas + unavailable audio (null factory + startAudio: true)
+    HTMLCanvasElement.prototype.getContext = vi.fn(() => null) as never;
+    mount = mountCompact(root, {
+      seed: 61,
+      tier: 0,
+      onExit: () => undefined,
+      startAudio: true,
+      audioContextFactory: () => null,
+    });
+
+    // Should default to 'calm' from prefers-reduced-motion without crashing on null 2D context
+    expect(mount.getVisualMode()).toBe('calm');
+    const statusWord = root.querySelector('.compact-status') as HTMLElement;
+    const liveStatus = root.querySelector('[role="status"][aria-live="polite"]') as HTMLElement;
+    expect(statusWord.hidden).toBe(false);
+    expect(statusWord.textContent).toContain('display: unavailable');
+    expect(statusWord.textContent).toContain('sound: not on this browser');
+    expect(/\d/.test(statusWord.textContent ?? '')).toBe(false);
+    expect(/\d/.test(liveStatus.textContent ?? '')).toBe(false);
+
+    // Dynamic pointer change reveals and hides touchPad dynamically
+    const touchPad = root.querySelector('.compact-touch-pad') as HTMLElement;
+    expect(touchPad.hidden).toBe(true);
+    for (const fn of mqListeners.get('(pointer: coarse)') ?? []) fn({ matches: true });
+    expect(touchPad.hidden).toBe(false);
+    for (const fn of mqListeners.get('(pointer: coarse)') ?? []) fn({ matches: false });
+    expect(touchPad.hidden).toBe(true);
+
+    // Dynamic motion toggle reverts calm -> phosphor until player clicks look button manually
+    for (const fn of mqListeners.get('(prefers-reduced-motion: reduce)') ?? []) {
+      fn({ matches: false });
+    }
+    expect(mount.getVisualMode()).toBe('phosphor');
+    const lookBtn = [...root.querySelectorAll('button')].find((b) =>
+      (b.textContent ?? '').startsWith('look:'),
+    )!;
+    lookBtn.click(); // explicit player override to 'crisp'
+    expect(mount.getVisualMode()).toBe('crisp');
+    for (const fn of mqListeners.get('(prefers-reduced-motion: reduce)') ?? []) {
+      fn({ matches: true });
+    }
+    expect(mount.getVisualMode()).toBe('crisp');
+
+    mount.unmount();
+    expect(mqListeners.get('(prefers-reduced-motion: reduce)') ?? []).toHaveLength(0);
+    expect(mqListeners.get('(pointer: coarse)') ?? []).toHaveLength(0);
+
+    // 2. Blocked AudioContext resume reports sound asleep until unlocked
+    HTMLCanvasElement.prototype.getContext = vi.fn(() => recordingContext(canvasRec)) as never;
+    let resumeBlocked = true;
+    mount = mountCompact(root, {
+      seed: 62,
+      tier: 0,
+      onExit: () => undefined,
+      startAudio: true,
+      audioContextFactory: () => ({
+        currentTime: 0,
+        sampleRate: 48000,
+        get state() {
+          return resumeBlocked ? 'suspended' : 'running';
+        },
+        destination: {},
+        createGain: () => ({
+          gain: {
+            value: 0,
+            setValueAtTime: () => undefined,
+            exponentialRampToValueAtTime: () => undefined,
+            linearRampToValueAtTime: () => undefined,
+            cancelScheduledValues: () => undefined,
+          },
+          connect: () => undefined,
+          disconnect: () => undefined,
+        }),
+        createOscillator: () => ({
+          type: 'sine',
+          frequency: {
+            value: 0,
+            setValueAtTime: () => undefined,
+            exponentialRampToValueAtTime: () => undefined,
+            linearRampToValueAtTime: () => undefined,
+            cancelScheduledValues: () => undefined,
+          },
+          connect: () => undefined,
+          start: () => undefined,
+          stop: () => undefined,
+        }),
+        resume: () =>
+          resumeBlocked ? Promise.reject(new Error('not allowed')) : Promise.resolve(),
+        close: async () => undefined,
+      }),
+    });
+    await Promise.resolve();
+    const asleepStatus = root.querySelector('.compact-status') as HTMLElement;
+    expect(asleepStatus.textContent).toContain('sound: asleep');
+    resumeBlocked = false;
+    await mount.audio.unlock();
+    expect(asleepStatus.hidden).toBe(true);
+  });
 });

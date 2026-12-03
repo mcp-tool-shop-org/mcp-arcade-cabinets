@@ -6,19 +6,26 @@
 
 import { loadTape, type Tape } from '@mcp-arcade-cabinets/tape-core';
 
-const files = import.meta.glob('../../../fixtures/tapes/*.tape.json', {
-  eager: true,
-  import: 'default',
-}) as Record<string, unknown>;
-
 export interface TapeEntry {
   name: string;
   tape: Tape;
 }
 
-export const TAPES: TapeEntry[] = Object.entries(files)
-  .map(([path, json]) => ({
-    name: path.replace(/^.*\//, '').replace(/\.tape\.json$/, ''),
-    tape: loadTape(json),
-  }))
-  .sort((a, b) => a.name.localeCompare(b.name));
+let cachedTapes: TapeEntry[] | null = null;
+
+export function getTapes(): TapeEntry[] {
+  if (cachedTapes) return cachedTapes;
+  const files = import.meta.glob('../../../fixtures/tapes/*.tape.json', {
+    eager: true,
+    import: 'default',
+  }) as Record<string, unknown>;
+  cachedTapes = Object.entries(files)
+    .map(([path, json]) => ({
+      name: path.replace(/^.*\//, '').replace(/\.tape\.json$/, ''),
+      tape: loadTape(json),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return cachedTapes;
+}
+
+export const TAPES: TapeEntry[] = /*#__PURE__*/ getTapes();

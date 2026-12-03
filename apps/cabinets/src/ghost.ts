@@ -75,7 +75,7 @@ import type { Tape } from '@mcp-arcade-cabinets/tape-core';
 
 import { coarsePointer } from './pointer';
 import { LOCAL_SEATS } from './seats';
-import { TAPES } from './tapes';
+import { getTapes } from './tapes';
 /**
  * Director (2026-09-17): a round flows into the next tape. The scene is a
  * breath, long enough to read the closing line, not a hold; a seven-second
@@ -551,6 +551,12 @@ const BED_SETTLE_MS = 8000;
 const loadBeds = () => {
   if (bedsRequested) return;
   bedsRequested = true;
+  if (typeof Audio === 'undefined') {
+    for (const key of TRACK_KEYS) bedMissing.add(key);
+    bedsSettled = true;
+    for (const fn of bedWatchers) fn();
+    return;
+  }
   const pending = new Set<string>(TRACK_KEYS);
   const notify = () => {
     for (const fn of bedWatchers) fn();
@@ -807,28 +813,36 @@ export function mountGhost(
     if (left || node.textContent === text) return;
     node.textContent = text;
   };
-  const takeEl = new Audio();
-  takeEl.volume = 0.9;
+  const takeEl = typeof Audio === 'undefined' ? null : new Audio();
   const duckBeds = (on: boolean) => {
     music.audio?.setBedDuck(on);
   };
   const stopTake = () => {
-    if (!takeEl.paused) takeEl.pause();
-    if (takeEl.getAttribute('src')) takeEl.removeAttribute('src');
+    if (takeEl) {
+      if (!takeEl.paused) takeEl.pause();
+      if (takeEl.getAttribute('src')) takeEl.removeAttribute('src');
+    }
     duckBeds(false);
   };
-  takeEl.addEventListener('play', () => {
-    if (!left && !music.muted) duckBeds(true);
-  });
-  takeEl.addEventListener('playing', () => {
-    if (!left && !music.muted) duckBeds(true);
-  });
-  takeEl.addEventListener('pause', () => {
-    if (!left) duckBeds(false);
-  });
-  takeEl.addEventListener('ended', () => {
-    if (!left) duckBeds(false);
-  });
+  if (takeEl) {
+    takeEl.volume = 0.9;
+    takeEl.addEventListener('play', () => {
+      if (!left && !music.muted) duckBeds(true);
+    });
+    takeEl.addEventListener('playing', () => {
+      if (!left && !music.muted) duckBeds(true);
+    });
+    takeEl.addEventListener('pause', () => {
+      if (!left) duckBeds(false);
+    });
+    takeEl.addEventListener('ended', () => {
+      if (!left) duckBeds(false);
+    });
+    takeEl.addEventListener('error', () => {
+      if (takeEl.getAttribute('src')) takeEl.removeAttribute('src');
+      if (!left) duckBeds(false);
+    });
+  }
   const markVoiceDown = () => {
     const wasOn = voice.checked;
     if (workerUp) voiceSawDown = true;
@@ -1050,6 +1064,7 @@ export function mountGhost(
   let fullWord = '';
   /** What the sound is doing when it is not simply playing. Words only. */
   let soundWord = '';
+  let canvasWord = '';
   /** The one seat word a player can act on; the transient ones stay quiet. */
   let seatNote = '';
   let voiceNote = '';
@@ -1061,6 +1076,7 @@ export function mountGhost(
     if (artMissing) parts.push('art: using blocks');
     if (artSlow) parts.push('art: still arriving');
     if (musicMissing) parts.push('music: chiptune');
+    if (canvasWord) parts.push(canvasWord);
     if (soundWord) parts.push(soundWord);
     if (fullWord) parts.push(fullWord);
     if (seatNote) parts.push(seatNote);
@@ -1222,8 +1238,13 @@ export function mountGhost(
   onFullChange(layoutField, true);
   window.addEventListener('resize', layoutField);
   layoutField();
-  const ctx = canvas.getContext('2d')!;
-  ctx.imageSmoothingEnabled = false;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.imageSmoothingEnabled = false;
+  } else {
+    canvasWord = 'display: unavailable';
+    writeChrome();
+  }
 
   // Sprites are files under /sprites/<key>.png, one per SPRITE_KEY. A key
   // whose file is missing or not yet loaded draws as its rectangle, so the
@@ -1282,25 +1303,26 @@ export function mountGhost(
   // wider (gradients, patterns), so adapt rather than widen the contract.
   const draw: DrawContext = {
     drawSprite(key, x, y, w, h) {
+      if (!ctx) return false;
       const img = atlas.get(key);
       if (!img) return false;
       ctx.drawImage(img, x, y, w, h);
       return true;
     },
     get fillStyle() {
-      return String(ctx.fillStyle);
+      return ctx ? String(ctx.fillStyle) : '';
     },
     set fillStyle(v: string) {
-      ctx.fillStyle = v;
+      if (ctx) ctx.fillStyle = v;
     },
     get font() {
-      return ctx.font;
+      return ctx ? ctx.font : '';
     },
     set font(v: string) {
-      ctx.font = v;
+      if (ctx) ctx.font = v;
     },
-    fillRect: (x, y, w, h) => ctx.fillRect(x, y, w, h),
-    fillText: (t, x, y) => ctx.fillText(t, x, y, FIELD.width - 32),
+    fillRect: (x, y, w, h) => ctx?.fillRect(x, y, w, h),
+    fillText: (t, x, y) => ctx?.fillText(t, x, y, FIELD.width - 32),
   };
 
   const furniture = [
@@ -1318,11 +1340,15 @@ export function mountGhost(
   };
   bedWatchers.add(watchBeds);
   if (bedsSettled) watchBeds();
+  if (music.ctx && music.ctx.state === 'closed') {
+    music.audio = null;
+    music.ctx = null;
+  }
   let audio: AudioOut | null = music.audio;
   let muted = music.muted;
   mute.textContent = soundWords(muted);
   const takeIsPlaying = () =>
-    !takeEl.paused && !takeEl.ended && Boolean(takeEl.getAttribute('src'));
+    Boolean(takeEl && !takeEl.paused && !takeEl.ended && takeEl.getAttribute('src'));
   /** A construction that threw is tried once, not once a gesture. */
   let audioFailed = false;
   const SOUND_ASLEEP = 'sound: asleep, click the field';
@@ -1355,8 +1381,22 @@ export function mountGhost(
       settled(false);
     }
   };
-  const onCtxState = () => wakeAudio();
+  const onCtxState = () => {
+    if (music.ctx?.state === 'closed') {
+      resetClosedMusic();
+      return;
+    }
+    wakeAudio();
+  };
+  const resetClosedMusic = () => {
+    if (!music.ctx || music.ctx.state !== 'closed') return;
+    music.ctx.removeEventListener?.('statechange', onCtxState);
+    music.ctx = null;
+    music.audio = null;
+    audio = null;
+  };
   const ensureAudio = () => {
+    resetClosedMusic();
     if (audio) {
       // A gesture is also the moment to wake a context that went to sleep.
       wakeAudio();
@@ -1417,7 +1457,7 @@ export function mountGhost(
     mute.textContent = soundWords(muted);
     ensureAudio();
     audio?.setMuted(muted);
-    takeEl.muted = muted;
+    if (takeEl) takeEl.muted = muted;
     if (muted || !takeIsPlaying()) duckBeds(false);
     else duckBeds(true);
   });
@@ -1651,16 +1691,20 @@ export function mountGhost(
   const voicer = createVoicer({
     speak: (job) => speakLine(job, { url: '/voice' }),
     play: (url) => {
-      if (left) return;
+      if (left || !takeEl) return;
       if (!voice.checked) return;
-      takeEl.pause();
+      if (!takeEl.paused) takeEl.pause();
       takeEl.muted = muted;
       if (muted) return;
       // The worker's url is relative to the worker; the dev proxy mounts it at /voice.
       takeEl.src = `/voice${url}`;
-      void takeEl.play().catch(() => {
+      try {
+        void Promise.resolve(takeEl.play()).catch(() => {
+          duckBeds(false);
+        });
+      } catch {
         duckBeds(false);
-      });
+      }
     },
     captionSeconds: 2.4,
     // Through the dedupe helper like every other writer of this span: writing
@@ -1672,7 +1716,7 @@ export function mountGhost(
   // are the levers, and the seat machine drives `fire` one beat ahead.
   const live: Live = { round, state, input };
   const host = hostForRound(() => live, {
-    tapes: () => tapeCards(TAPES),
+    tapes: () => tapeCards(getTapes()),
     voiceReady: () => voice.checked && workerUp,
     voice: (job) => {
       if (!left && voice.checked) voicer.job(job);
@@ -2118,8 +2162,10 @@ export function mountGhost(
     }
     if (state.scene) {
       // A frame, so the end reads as a scene and not a pause.
-      ctx.fillStyle = '#8a6a3a';
-      ctx.fillRect(0, 0, FIELD.width, 4);
+      if (ctx) {
+        ctx.fillStyle = '#8a6a3a';
+        ctx.fillRect(0, 0, FIELD.width, 4);
+      }
       nextBtn.disabled = false;
       // The zones come off the scene: a tap on the field restarts the tape,
       // and a zone sitting over it would eat that tap.

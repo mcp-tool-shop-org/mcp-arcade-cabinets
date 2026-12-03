@@ -795,14 +795,19 @@
          The third cabinet: a phosphor context window on a 4:3 canvas, a
          digital arcade pad on coarse pointers, and a zero-digit end card. */
       .compact-touch-pad {
-        display: flex;
+        display: none;
         flex-wrap: wrap;
         gap: 0.4rem;
         max-width: 640px;
         touch-action: none;
       }
-      .compact-touch-pad[hidden] {
-        display: none;
+      @media (pointer: coarse) {
+        .compact-touch-pad {
+          display: flex;
+        }
+        .compact-touch-pad[hidden] {
+          display: none;
+        }
       }
       .cpad-btn {
         min-width: 4.4rem;
