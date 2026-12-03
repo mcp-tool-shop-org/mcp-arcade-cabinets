@@ -1,4 +1,14 @@
-# HANDOFF — v0.13.2 shipped (2026-09-30)
+# HANDOFF — v0.13.3 + COMPACT! (`3909320e`) + Stages A–D health pass (2026-12-03)
+
+**Current state on `main`:** `v0.13.3` shipped (`@modelcontextprotocol/sdk` `^1.32.1`, GHSA-6qxp-vccf-f47h), **Seed 72 `COMPACT!` landed** (`PR #21` -> `3909320e`), and the **2026-12-03 Stages A–D dogfood health pass** (`swarm-1796324008-d980`) hardened the workspace ahead of the next release tag:
+
+- **Three shipped browser cabinets (`/play/`):** Ghost on the Menu (`/play/#ghost`), Vibe Typer (`/play/#vibe`), and **COMPACT!** (`/play/#compact`, `packages/compact` — zero-float 60 Hz context-window action-puzzler, 2,000-seed 4-bot calibration green, lock C1–C10 in `docs/compact.dispatch.md`, `"private": true` for Pages only).
+- **npm & Docker (unchanged split):** Only `@mcptoolshop/ghost-on-the-menu` and `@mcptoolshop/vibe-typer` publish to npm (both bundled with `VITE_CABINET` tree-shaking and `compact` exclusion checks in `release.yml`); `catalog/server.yaml` and `catalog/server.vibe.yaml` both pin `source.commit` cleanly, and `Dockerfile` runs non-root with narrowed build context and sanitized `CABINET` diagnostics.
+- **CI, tooling & docs:** `ci.yml`, `pages.yml`, and `release.yml` bind all workflow expressions through `env:`, run all three `pnpm test:play` acceptance gates plus `voice/tests/test_worker.py`, verify both stdio container seats over `--network=none`, enforce expanded zero-float ESLint rules in `packages/compact/src/sim`, enable `isolatedModules` + `forceConsistentCasingInFileNames` in `tsconfig.base.json`, configure V8 coverage in `vitest.config.ts`, and document local env overrides in `.env.example`.
+
+---
+
+# Earlier — v0.13.2 shipped (2026-09-30)
 
 **v0.13.2 is a dependency patch, cut on the Director's word the same day as 0.13.1.** It ships the lockfile fix merged as #5: `fast-uri` 3.1.8 (bundled through the MCP SDK's `ajv`) and `ip-address` 10.7.2 (lockfile only). That closes Dependabot alerts #1–#3. No path from the cabinets reached either bug. Tagged at `3c7b3d3`. Every surface was updated:
 

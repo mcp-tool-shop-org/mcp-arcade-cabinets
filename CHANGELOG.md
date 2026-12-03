@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **COMPACT!** (`packages/compact` and `/play/#compact`, `PR #21`): zero-float 60 Hz context-window action-puzzler with cyan signal roofs, chamber compaction shockwaves, three floor anchors, three-word replay codes, four calibration bots, and a Starlight handbook page (`handbook/compact/`). Stays `"private": true` on Pages and is excluded from both npm launcher tarballs.
+- **Root `.env.example`**: documents optional container, tape, local/hosted seat, and host voice worker environment variables with safe loopback or empty defaults and zero secrets.
+- **Trust and threat model summary** in `README.md` (`## Trust and threat model`), plus all three cabinets' `patterns/` paths listed in `SECURITY.md`.
+- **Dual-cabinet CI & Pages gates**: `ci.yml` runs all three `pnpm test:play` gates (`ghost`, `vibe-typer`, `compact`), runs `voice/tests/test_worker.py` under stock Python 3 with stubbed `numpy`/`soundfile`, verifies full schema parity for both `catalog/tools.json` and `catalog/tools.vibe.json`, and smoke-tests both `CABINET=ghost` and `CABINET=vibe` over `--network=none` stdio; `pages.yml` verifies Vibe Typer `keys/` + `vibe/` assets, PWA assets, and `COMPACT!` bundle presence.
+
+### Changed
+
+- **Zero-float lint & TypeScript baseline**: extended `eslint.config.js` to ban `**`, `**=`, `parseFloat`, `Float32Array`, `Float64Array`, non-integer numeric literals, and remaining floating-point `Math` properties in `packages/compact/src/sim/**/*.ts`; enabled `isolatedModules` and `forceConsistentCasingInFileNames` in `tsconfig.base.json`; configured V8 coverage paths in `vitest.config.ts`.
+- **Container build & diagnostics**: narrowed `Dockerfile` build context to the four packages required by `cabinet-server` (`tape-core`, `ghost-on-the-menu`, `vibe-typer`, `cabinet-server`) and updated the `ENTRYPOINT` fallback to sanitize and echo unrecognized `CABINET` values while preserving the `mcp-arcade-cabinets: CABINET was not understood` prefix.
+- **Root operator documentation**: refreshed `CLAUDE.md`, `HANDOFF.md`, `SHIP_GATE.md`, `README.md`, `SECURITY.md`, and `package.json` description for the three-cabinet `/play/` arcade and two-launcher npm split.
+
+### Fixed
+
+- **Release & workflow diagnostics**: added `VIBE_SERVER_VERSION` verification and `compact` bleed checks to `release.yml`, asserted zero exit code on `--mcp` stdio smoke checks, improved `npm view` non-404 and mid-publish failure reporting, excluded fork PRs from OIDC Codecov uploads, added Atlas/voice/Pages remediation lines in job summaries, and formatted non-blocking Docker stdio reproduction commands.
+
+### Security
+
+- **Dependency overrides**: updated `minimatch` (`^11.0.8`), `cross-spawn` (`^7.1.2`), `ws` (`^8.23.1`), and site `postcss-selector-parser` (`^7.1.6`).
+- **Workflow & container hardening**: moved all `${{ ... }}` expressions out of shell `run:` blocks into `env:` bindings across `ci.yml`, `pages.yml`, and `release.yml`, passed `--ignore-scripts` to `pnpm install --frozen-lockfile` in CI and release workflows, pinned `npm@11.20.0` in `release.yml`, removed `chown -R node:node /app` in `Dockerfile`, and updated `catalog/server.yaml` and `catalog/server.vibe.yaml` `source.commit` pins to `3909320e`.
+
 ## [0.13.3] - 2026-10-15
 
 ### Security
