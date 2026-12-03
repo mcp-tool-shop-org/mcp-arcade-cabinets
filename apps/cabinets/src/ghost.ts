@@ -994,6 +994,7 @@ export function mountGhost(
       : []),
     'Left, right, space.',
     ...(canFull ? ['F toggles full screen.'] : []),
+    ...(onNext ? ['Escape holds the closing scene.'] : []),
     extra.hintTail ?? 'Click the field to restart the same tape.',
   ].join(' ');
   // The field's own short name, and the hint tied to it rather than copied
@@ -1207,9 +1208,7 @@ export function mountGhost(
     // integer step below applies there too, so a full screen is crisp.
     const onFull = fullEl() === root;
     const maxW = onFull ? window.innerWidth : wrap.clientWidth || FIELD.width;
-    const maxH = onFull
-      ? window.innerHeight
-      : Math.max(FIELD.height, window.innerHeight - chromeAllowance());
+    const maxH = onFull ? window.innerHeight : Math.max(0, window.innerHeight - chromeAllowance());
     const s = Math.min(Math.floor(maxW / FIELD.width), Math.floor(maxH / FIELD.height));
     /*
       Pixel-locked from one times up, not from two.
@@ -1490,8 +1489,14 @@ export function mountGhost(
     ' ': 'fire',
   };
   const onKey = (down: boolean) => (e: KeyboardEvent) => {
-    if (chromeTarget(e.target)) return;
     if (down && (e.ctrlKey || e.metaKey || e.altKey)) return;
+    // Escape on the end scene holds the auto-advance timer even when focus sits
+    // on a control button rather than on the canvas.
+    if (down && e.key === 'Escape' && state.scene) {
+      holdScene();
+      return;
+    }
+    if (chromeTarget(e.target)) return;
     // Escape on the field holds the end scene where it is: a player reading
     // the trophies is not fighting a clock nobody showed them. The arrows and
     // fire do NOT hold it: a player is still pressing those when the scene
@@ -1651,7 +1656,7 @@ export function mountGhost(
   /** True once the player asked to keep the scene up; what follows then waits. */
   let sceneHeld = false;
   /** What the chrome row says while the scene runs down, and once it is held. */
-  const FLOW_ON = extra.flowWord ?? 'the next tape follows on its own';
+  const FLOW_ON = `${extra.flowWord ?? 'the next tape follows on its own'}; press Escape to hold`;
   const FLOW_HELD = 'it waits for you now';
   /**
    * Stop the end scene's clock. Escape on the field does this, and so does

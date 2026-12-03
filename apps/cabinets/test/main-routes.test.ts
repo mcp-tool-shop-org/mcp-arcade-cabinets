@@ -345,6 +345,46 @@ describe('shared arcade shell routing & active-cabinet teardown', () => {
     }
   });
 
+  it('supports roving tabIndex, aria-labelledby, Arrow/Home/End navigation, and menu() return-focus restoration', async () => {
+    await bootShell('#ghost');
+    const body = app().querySelector('#cabinet-body') as HTMLElement;
+    const tabs = [...app().querySelectorAll('[role="tab"]')] as HTMLButtonElement[];
+
+    expect(tabs.map((t) => t.id)).toEqual([
+      'cabinet-tab-ghost',
+      'cabinet-tab-vibe',
+      'cabinet-tab-compact',
+    ]);
+    expect(tabs.map((t) => t.tabIndex)).toEqual([0, -1, -1]);
+    expect(body.getAttribute('aria-labelledby')).toBe('cabinet-tab-ghost');
+
+    // ArrowRight moves focus to Vibe Typer and updates roving tabIndex + aria-labelledby
+    tabs[0]!.focus();
+    tabs[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    expect(document.activeElement).toBe(tabs[1]);
+    expect(tabs.map((t) => t.tabIndex)).toEqual([-1, 0, -1]);
+    expect(body.getAttribute('aria-labelledby')).toBe('cabinet-tab-vibe');
+
+    // End jumps to COMPACT!, Home jumps back to Ghost, ArrowLeft wraps to COMPACT!
+    tabs[1]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+    expect(document.activeElement).toBe(tabs[2]);
+    expect(body.getAttribute('aria-labelledby')).toBe('cabinet-tab-compact');
+    tabs[2]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+    expect(document.activeElement).toBe(tabs[0]);
+    expect(body.getAttribute('aria-labelledby')).toBe('cabinet-tab-ghost');
+    tabs[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    expect(document.activeElement).toBe(tabs[2]);
+    expect(body.getAttribute('aria-labelledby')).toBe('cabinet-tab-compact');
+
+    // Exiting an active cabinet restores focus to the menu's h1 heading
+    byText('button.commit', 'Play').click();
+    expect(handles).toHaveLength(1);
+    handles[0]!.onExit();
+    const head = app().querySelector('h1') as HTMLElement;
+    expect(head.tabIndex).toBe(-1);
+    expect(document.activeElement).toBe(head);
+  });
+
   it('declares CSS-safe sideEffects in package.json and exports lazy getTapes() without breaking TAPES', async () => {
     const here = path.dirname(fileURLToPath(import.meta.url));
     const pkg = JSON.parse(readFileSync(path.resolve(here, '..', 'package.json'), 'utf8')) as {

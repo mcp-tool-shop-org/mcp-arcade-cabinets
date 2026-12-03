@@ -752,8 +752,21 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
   const prefs = readVibePrefs();
   const storedWeak = readWeak();
   const agentName = cleanName(opts.agentName) || 'the agent';
-  /** Whether this player is typing on glass. Read once, at the mount. */
-  const onFinger = coarsePointer();
+  const pointerMq = (() => {
+    try {
+      return typeof matchMedia === 'function' ? matchMedia('(pointer: coarse)') : null;
+    } catch {
+      return null;
+    }
+  })();
+  /** Whether this player is typing on glass; updated dynamically on pointer changes. */
+  let onFinger = pointerMq ? pointerMq.matches === true : coarsePointer();
+  const onPointer = (e: MediaQueryListEvent) => {
+    onFinger = e.matches;
+  };
+  if (pointerMq && typeof pointerMq.addEventListener === 'function') {
+    pointerMq.addEventListener('change', onPointer);
+  }
 
   const state: RunState = createRun({
     seed: opts.seed,
@@ -903,8 +916,12 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
   const beatText = el('span', 'vibe-beat-word', words.beats[state.beat]);
   beatWord.append(beatText);
   const codeBox = el('div', 'vibe-code');
-  const tabHint = el('div', 'vibe-tab', 'Tab');
+  const tabHint = el('button', 'vibe-tab', 'Tab') as HTMLButtonElement;
+  tabHint.type = 'button';
+  tabHint.setAttribute('aria-label', 'accept completion');
   tabHint.hidden = true;
+  const lineSaid = el('span', 'offscreen');
+  liveStatus(lineSaid, 'editor prompt');
   /**
    * The one thing on a phone that raises a keyboard.
    *
@@ -931,7 +948,7 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
   typeBox.setAttribute('autocorrect', 'off');
   typeBox.spellcheck = false;
   typeBox.autocomplete = 'off';
-  editorPane.append(beatWord, codeBox, tabHint, typeBox);
+  editorPane.append(beatWord, codeBox, tabHint, lineSaid, typeBox);
 
   const canvas = el('canvas', 'vibe-preview');
   canvas.width = PREVIEW_W * PREVIEW_DPR;
@@ -1221,6 +1238,10 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
   let creepHeld = 0;
   let escSince = 0;
   let lastSig = '';
+  let announcedTarget = '';
+  let announcedBeat = state.beat;
+  let announcedCopilot = false;
+  let pendingRetry = false;
   const pieces: Piece[] = [];
   let specks: Speck[] = [];
   let shipped = false;
@@ -1684,7 +1705,7 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
       state.requestIndex,
       over ? 'over' : '',
     ].join('|');
-    if (sig === lastSig) return;
+    if (sig === lastSig && !pendingRetry) return;
     lastSig = sig;
     beatText.textContent = words.beats[state.beat];
     codeBox.replaceChildren();
@@ -1711,7 +1732,47 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
     } else {
       codeBox.append(el('div', 'vibe-line', ' '));
     }
-    tabHint.hidden = state.copilot === null || state.beat === 'request' || state.beat === 'ship';
+    const copilotReady =
+      state.copilot !== null && state.beat !== 'request' && state.beat !== 'ship';
+    tabHint.hidden = !copilotReady;
+    if (pendingRetry && state.target !== '') {
+      pendingRetry = false;
+      const retryLine = `hmm, retry: ${state.target}`;
+      writeWord(
+        lineSaid,
+        lineSaid.textContent === retryLine ? `hmm, try again: ${state.target}` : retryLine,
+      );
+      announcedTarget = state.target;
+      announcedBeat = state.beat;
+      announcedCopilot = copilotReady;
+    } else {
+      pendingRetry = false;
+      if (state.beat === 'creep' && announcedBeat !== 'creep') {
+        announcedBeat = 'creep';
+        announcedTarget = '';
+        announcedCopilot = false;
+        writeWord(lineSaid, 'one more line is coming');
+      } else if (
+        (state.beat === 'code' || state.beat === 'reply' || state.beat === 'sync') &&
+        state.target !== ''
+      ) {
+        const targetChanged = state.target !== announcedTarget || state.beat !== announcedBeat;
+        const copilotJustReady = copilotReady && !announcedCopilot;
+        if (targetChanged && copilotReady) {
+          writeWord(lineSaid, `${state.target}, completion ready`);
+        } else if (targetChanged) {
+          writeWord(lineSaid, state.target);
+        } else if (copilotJustReady) {
+          writeWord(lineSaid, 'completion ready, press Tab');
+        }
+        announcedTarget = state.target;
+        announcedBeat = state.beat;
+        announcedCopilot = copilotReady;
+      } else {
+        announcedBeat = state.beat;
+        announcedCopilot = false;
+      }
+    }
     keepCaretInView();
   };
 
@@ -1992,6 +2053,9 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
       });
     });
     for (const event of state.events) {
+      if (event.kind === 'hmm' || (event.kind === 'line' && !event.ok)) {
+        pendingRetry = true;
+      }
       if (event.kind === 'piece') {
         // The kind is read here because here is the only place the shipped
         // snippet is still in reach: `ship` pushes this event and the step
@@ -2517,12 +2581,21 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
   typeBox.addEventListener('beforeinput', onBoxBefore);
   typeBox.addEventListener('input', onBoxInput);
   typeBox.addEventListener('keydown', onBoxKey);
-  // A tap on the editor is a player asking for their keyboard. Only where the
-  // pointer is coarse: with a mouse, focus belongs to the pane as before.
-  const onPaneDown = () => {
-    if (!left && !over) typeBox.focus();
+  // A tap on the editor is a player asking for their keyboard when the
+  // pointer is coarse or arrives as touch (including mid-run tablet undocks).
+  const onPaneDown = (e: Event) => {
+    if (left || over) return;
+    const pe = e as PointerEvent;
+    if (onFinger || pe.pointerType === 'touch') typeBox.focus();
   };
-  if (onFinger) editorPane.addEventListener('pointerdown', onPaneDown);
+  editorPane.addEventListener('pointerdown', onPaneDown);
+  const onTabHintClick = () => {
+    if (left || over || state.copilot === null) return;
+    ensureAudio();
+    queue.push({ tab: true });
+    takeKeys();
+  };
+  tabHint.addEventListener('click', onTabHintClick);
 
   /** The field's keys, taken down. The standup drops them; so does leaving. */
   const dropKeys = () => {
@@ -2596,6 +2669,7 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
 
   const retroPanel = (): HTMLElement => {
     const panel = el('section', 'vibe-retro');
+    panel.id = 'vibe-retro-panel';
     panel.append(el('h2', undefined, 'the retro'));
     const pairs = Object.entries(state.weakBigrams)
       .sort((a, b) => b[1] - a[1])
@@ -2607,6 +2681,10 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
       const top = pairs[0]![1];
       for (const [pair, count] of pairs) {
         const key = el('span', 'vibe-key', pair.replace(/ /g, '␣'));
+        const spoken = pair.includes(' ')
+          ? [...pair].map((c) => (c === ' ' ? 'space' : c)).join(' ')
+          : pair;
+        key.setAttribute('aria-label', spoken);
         key.style.opacity = String(top > 0 ? 0.35 + 0.65 * (count / top) : 1);
         key.title = 'a pair worth another pass';
         map.append(key);
@@ -2761,6 +2839,8 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
     const offered = runs % RETRO_EVERY === 0;
     const retro = el('button', offered ? undefined : 'linky', 'Retro');
     retro.type = 'button';
+    retro.setAttribute('aria-expanded', 'false');
+    retro.setAttribute('aria-controls', 'vibe-retro-panel');
     if (!offered) retro.title = 'a quieter look at the run, if you want one';
     row.append(retro);
     scene.append(row);
@@ -2769,9 +2849,11 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
       if (panel) {
         panel.remove();
         panel = null;
+        retro.setAttribute('aria-expanded', 'false');
         return;
       }
       panel = retroPanel();
+      retro.setAttribute('aria-expanded', 'true');
       scene.append(panel);
     });
     back.addEventListener('click', () => {
@@ -2815,6 +2897,10 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
     if (motionMq && typeof motionMq.removeEventListener === 'function') {
       motionMq.removeEventListener('change', onMotion);
     }
+    if (pointerMq && typeof pointerMq.removeEventListener === 'function') {
+      pointerMq.removeEventListener('change', onPointer);
+    }
+    tabHint.removeEventListener('click', onTabHintClick);
     audio?.end();
     audio?.close();
     audio = null;

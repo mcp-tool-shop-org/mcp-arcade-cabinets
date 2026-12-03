@@ -197,6 +197,7 @@ export function createCompactAudio(opts: CreateCompactAudioOptions = {}): Compac
   let disposed = false;
   let contextFailed = false;
   let wakingFromState = false;
+  let unlockGen = 0;
   let lastStatus: AudioContextStatus | null = null;
 
   function notifyStatus(status: AudioContextStatus): void {
@@ -632,6 +633,7 @@ export function createCompactAudio(opts: CreateCompactAudioOptions = {}): Compac
 
   async function unlock(): Promise<void> {
     if (disposed || paused) return;
+    const gen = ++unlockGen;
     const c = ensureContext();
     if (!c) return;
     if (c.state === 'closed') {
@@ -647,7 +649,7 @@ export function createCompactAudio(opts: CreateCompactAudioOptions = {}): Compac
         resumedOk = false;
       }
     }
-    if (disposed || c !== ctx) return;
+    if (disposed || c !== ctx || gen !== unlockGen) return;
     if ((c.state as string) === 'closed') {
       cleanupClosedContext();
       notifyStatus('unavailable');
@@ -678,6 +680,7 @@ export function createCompactAudio(opts: CreateCompactAudioOptions = {}): Compac
 
   async function resumeFromUser(): Promise<void> {
     if (disposed) return;
+    const gen = ++unlockGen;
     paused = false;
     const c = ensureContext();
     if (!c) return;
@@ -694,7 +697,7 @@ export function createCompactAudio(opts: CreateCompactAudioOptions = {}): Compac
         resumedOk = false;
       }
     }
-    if (disposed || c !== ctx) return;
+    if (disposed || c !== ctx || gen !== unlockGen) return;
     if ((c.state as string) === 'closed') {
       cleanupClosedContext();
       notifyStatus('unavailable');

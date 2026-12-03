@@ -151,6 +151,36 @@ function liveShiftStatus(el: HTMLElement): void {
   el.setAttribute('aria-label', 'shift code status');
 }
 
+function bindCodeBoxClear(
+  input: HTMLInputElement,
+  status: HTMLElement,
+  onInput?: () => void,
+): void {
+  input.addEventListener('input', () => {
+    input.removeAttribute('aria-invalid');
+    input.removeAttribute('aria-describedby');
+    if (status.textContent !== '') status.textContent = '';
+    onInput?.();
+  });
+}
+
+function setCodeValidationError(
+  input: HTMLInputElement,
+  status: HTMLElement,
+  message: string,
+): void {
+  status.textContent = message;
+  input.setAttribute('aria-invalid', 'true');
+  input.setAttribute('aria-describedby', status.id);
+  input.focus();
+}
+
+function clearCodeValidationError(input: HTMLInputElement, status: HTMLElement): void {
+  input.removeAttribute('aria-invalid');
+  input.removeAttribute('aria-describedby');
+  if (status.textContent !== '') status.textContent = '';
+}
+
 /**
  * What a cabinet asks for on glass, said before the player presses Play.
  *
@@ -354,8 +384,13 @@ function switchMenu(body: HTMLElement, initial?: CabinetId) {
     rows.forEach((row, i) => {
       const on = CABINETS[i]!.id === picked;
       row.classList.toggle('picked', on);
-      tabs[i]?.setAttribute('aria-selected', on ? 'true' : 'false');
+      const tab = tabs[i];
+      if (tab) {
+        tab.setAttribute('aria-selected', on ? 'true' : 'false');
+        tab.tabIndex = on ? 0 : -1;
+      }
     });
+    body.setAttribute('aria-labelledby', `cabinet-tab-${picked}`);
     body.replaceChildren();
     if (picked === 'ghost') ghostMenu(body, 'h2');
     else if (picked === 'vibe') vibeMenu(body, 'h2');
@@ -366,9 +401,11 @@ function switchMenu(body: HTMLElement, initial?: CabinetId) {
     li.className = 'tape-row cabinet-card';
     li.setAttribute('role', 'presentation');
     const name = button(cabinet.name, 'tape-name');
+    name.id = `cabinet-tab-${cabinet.id}`;
     name.setAttribute('role', 'tab');
     name.setAttribute('aria-controls', body.id);
     name.setAttribute('aria-selected', 'false');
+    name.tabIndex = -1;
     const line = document.createElement('span');
     line.className = 'tape-diff cabinet-line';
     line.textContent = cabinet.line;
@@ -392,12 +429,16 @@ function switchMenu(body: HTMLElement, initial?: CabinetId) {
       paint();
     });
     name.addEventListener('keydown', (e) => {
-      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-      const step = e.key === 'ArrowRight' ? 1 : -1;
-      const next = tabs[(i + step + tabs.length) % tabs.length];
+      let nextIndex = -1;
+      if (e.key === 'ArrowRight') nextIndex = (i + 1) % tabs.length;
+      else if (e.key === 'ArrowLeft') nextIndex = (i - 1 + tabs.length) % tabs.length;
+      else if (e.key === 'Home') nextIndex = 0;
+      else if (e.key === 'End') nextIndex = tabs.length - 1;
+      if (nextIndex < 0) return;
+      const next = tabs[nextIndex];
       if (!next) return;
       e.preventDefault();
-      // Focus follows the arrow to the card it lands on, and that card opens.
+      // Focus follows the arrow/Home/End key to the card it lands on, and that card opens.
       next.focus();
       next.click();
     });
@@ -586,13 +627,19 @@ function ghostMenu(wrap: HTMLElement, heading: MenuHeading = 'h1') {
   const list = document.createElement('ul');
   list.className = 'tape-list';
   const rows: HTMLLIElement[] = [];
+  const names: HTMLButtonElement[] = [];
   const mark = () => {
-    rows.forEach((row, i) => row.classList.toggle('picked', i === picked));
+    rows.forEach((row, i) => {
+      const on = i === picked;
+      row.classList.toggle('picked', on);
+      names[i]?.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
   };
   tapes.forEach((t, i) => {
     const li = document.createElement('li');
     li.className = 'tape-row';
     const name = button(t.name, 'tape-name');
+    names.push(name);
     const tagged = labelTape(t.tape);
     const diff = document.createElement('span');
     diff.className = 'tape-diff';
@@ -676,10 +723,10 @@ function ghostMenu(wrap: HTMLElement, heading: MenuHeading = 'h1') {
     replay.disabled = code.value.trim() === '';
   };
   syncReplay();
-  code.addEventListener('input', syncReplay);
   const status = muted('');
   status.id = 'shift-code-status';
   liveShiftStatus(status);
+  bindCodeBoxClear(code, status, syncReplay);
   shiftRow.append(shiftTier, shift, shiftWhat, code, replay);
   wrap.append(
     muted(
@@ -699,17 +746,16 @@ function ghostMenu(wrap: HTMLElement, heading: MenuHeading = 'h1') {
   const tryReplay = () => {
     const read = decodeShift(roster(), code.value);
     if (!read.ok) {
-      status.textContent =
+      setCodeValidationError(
+        code,
+        status,
         read.why === 'another menu'
           ? 'that code is from another menu of tapes'
-          : 'not a shift code: four words, as the end of a shift spells them';
-      code.setAttribute('aria-invalid', 'true');
-      code.setAttribute('aria-describedby', status.id);
+          : 'not a shift code: four words, as the end of a shift spells them',
+      );
       return;
     }
-    code.removeAttribute('aria-invalid');
-    code.removeAttribute('aria-describedby');
-    status.textContent = '';
+    clearCodeValidationError(code, status);
     startShift(read.draw);
   };
   replay.addEventListener('click', tryReplay);
@@ -973,8 +1019,8 @@ function integrationSeasoning(): Snippet[] {
  * letter is told so, rather than played as a seed phrase.
  */
 function looksLikeRunCode(raw: string): boolean {
-  const flat = raw.replace(/[\s-]/g, '');
-  return (flat.length === 16 || flat.length === 17) && /^[0-9a-z]+$/i.test(flat);
+  const trimmed = raw.trim();
+  return /^([0-9a-z]{4}[\s-]+){3}[0-9a-z]{4,5}$/i.test(trimmed);
 }
 
 /** A typed seed replays; a blank box draws the next one off the last run. */
@@ -1030,9 +1076,13 @@ export function vibeMenu(wrap: HTMLElement, heading: MenuHeading = 'h1') {
 
   let picked: number | 'endless' =
     prefs.endless === 'on' ? 'endless' : Math.min(prefs.level ?? 0, VIBE.levels.levels.length - 1);
-  const rows: { el: HTMLLIElement; id: number | 'endless' }[] = [];
+  const rows: { el: HTMLLIElement; btn: HTMLButtonElement; id: number | 'endless' }[] = [];
   const mark = () => {
-    rows.forEach((row) => row.el.classList.toggle('picked', row.id === picked));
+    rows.forEach((row) => {
+      const on = row.id === picked;
+      row.el.classList.toggle('picked', on);
+      row.btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
   };
 
   // ——— the levels, by stack ————————————————————————————————————————————————
@@ -1071,7 +1121,7 @@ export function vibeMenu(wrap: HTMLElement, heading: MenuHeading = 'h1') {
       picked = id;
       mark();
     });
-    rows.push({ el: li, id });
+    rows.push({ el: li, btn: name, id });
     list.append(li);
   };
 
@@ -1262,8 +1312,11 @@ export function vibeMenu(wrap: HTMLElement, heading: MenuHeading = 'h1') {
   // What the box has to say about a code, under it, in the same live region
   // grammar the shooter's shift box uses.
   const codeWord = muted('');
+  codeWord.id = 'vibe-code-status';
   codeWord.setAttribute('role', 'status');
+  codeWord.setAttribute('aria-live', 'polite');
   codeWord.setAttribute('aria-label', 'run code status');
+  bindCodeBoxClear(seedBox, codeWord);
   wrap.append(row, settings, row2, codeWord);
 
   const start = () => {
@@ -1277,18 +1330,26 @@ export function vibeMenu(wrap: HTMLElement, heading: MenuHeading = 'h1') {
     // A run code is longer than a seed phrase is allowed to be, and is kept
     // whole; anything else is cut to what the box holds.
     const typed = seedBox.value.trim();
-    const raw = looksLikeRunCode(typed) ? typed : typed.slice(0, SEED_MAX);
+    const shapedLikeCode = looksLikeRunCode(typed);
+    const directValidCode =
+      !shapedLikeCode && !/^\d+$/.test(typed) && /^[0-9A-Z]{16,17}$/.test(typed)
+        ? parseRunCode(typed)
+        : null;
+    const raw = shapedLikeCode || directValidCode ? typed : typed.slice(0, SEED_MAX);
     seedBox.value = raw;
     // A run code in the box wins over the seed and the settings beside it:
     // the code names the run. Something shaped like a code that does not
     // read is answered under the box rather than played as a seed phrase.
-    const code = looksLikeRunCode(raw) ? parseRunCode(raw) : null;
-    if (looksLikeRunCode(raw) && !code) {
-      codeWord.textContent = 'that run code has a typo in it';
-      seedBox.focus();
+    const code = shapedLikeCode ? parseRunCode(raw) : directValidCode;
+    if (shapedLikeCode && !code) {
+      setCodeValidationError(
+        seedBox,
+        codeWord,
+        'that run code has a typo in it; check the four-part code or clear the box',
+      );
       return;
     }
-    codeWord.textContent = '';
+    clearCodeValidationError(seedBox, codeWord);
     const seed = code ? code.seed : seedFrom(raw, prefs.last ?? 1, runs);
     const name = cleanName(agent.value) || VIBE.cabinet.agentName;
     const endless = code ? code.endless : picked === 'endless';
@@ -1491,8 +1552,11 @@ export function compactMenu(wrap: HTMLElement, heading: MenuHeading = 'h1') {
   launchRow.append(codeBox, playBtn);
 
   const codeStatus = muted('');
+  codeStatus.id = 'compact-code-status';
   codeStatus.setAttribute('role', 'status');
+  codeStatus.setAttribute('aria-live', 'polite');
   codeStatus.setAttribute('aria-label', 'replay code status');
+  bindCodeBoxClear(codeBox, codeStatus);
 
   wrap.append(tierRow, settings, launchRow, codeStatus);
 
@@ -1500,14 +1564,14 @@ export function compactMenu(wrap: HTMLElement, heading: MenuHeading = 'h1') {
     const typed = codeBox.value.trim();
     const parsedCode = looksLikeCompactWordCode(typed) ? parseCompactCode(typed) : null;
     if (looksLikeCompactWordCode(typed) && !parsedCode) {
-      codeStatus.textContent =
-        'that three-word code has a typo or checksum mismatch; check the words or clear the box';
-      codeBox.setAttribute('aria-invalid', 'true');
-      codeBox.focus();
+      setCodeValidationError(
+        codeBox,
+        codeStatus,
+        'that three-word code has a typo or checksum mismatch; check the words or clear the box',
+      );
       return;
     }
-    codeBox.removeAttribute('aria-invalid');
-    codeStatus.textContent = '';
+    clearCodeValidationError(codeBox, codeStatus);
 
     const fallbackSeed = normalizeCompactSeed((prefs.lastSeed ?? 0) + 1);
     const resolved = parsedCode

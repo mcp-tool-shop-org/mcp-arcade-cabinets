@@ -100,8 +100,10 @@ describe('where the player was on the roster', () => {
     const names = [...app().querySelectorAll('button.tape-name')] as HTMLButtonElement[];
     const later = names[names.length - 1]!;
     const chosen = later.textContent ?? '';
+    expect(names.some((b) => b.getAttribute('aria-pressed') === 'true')).toBe(true);
     later.click();
     expect(readPrefs().tape).toBe(chosen);
+    expect(later.getAttribute('aria-pressed')).toBe('true');
 
     await paint();
     byText('button.tape-name', 'Ghost on the Menu').click();
@@ -201,7 +203,16 @@ describe('the call card between calls', () => {
     byText('button', 'Replay').click();
     expect(status.textContent).not.toBe('');
     expect(box.getAttribute('aria-invalid')).toBe('true');
+    expect(box.getAttribute('aria-describedby')).toBe('shift-code-status');
+    expect(document.activeElement).toBe(box);
     expect(app().querySelector('.call-card')).toBeNull();
+
+    // Editing or clearing clears the validation error state
+    box.value = '';
+    box.dispatchEvent(new Event('input'));
+    expect(box.getAttribute('aria-invalid')).toBeNull();
+    expect(box.getAttribute('aria-describedby')).toBeNull();
+    expect(status.textContent).toBe('');
 
     // A real one takes the page to the first call of the same four. The way
     // back to the menu is the card's own button, and the code the shift wrote

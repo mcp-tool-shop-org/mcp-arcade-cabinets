@@ -7,6 +7,10 @@
 // is checked here is the wiring, not the game. The play-through belongs to
 // `pnpm test:play ghost`.
 
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TRACK_KEYS } from '@mcp-arcade-cabinets/ghost-on-the-menu';
@@ -1416,5 +1420,77 @@ describe('input resets, closed AudioContext, and unmount/prefetch safety in ghos
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('allows Escape to hold the closing scene from control focus, names Escape hold in FLOW_ON/hint, un-clamps landscape layoutField, and keeps fullscreen live regions accessible', () => {
+    // 1. Short/landscape viewport produces s = 0 and clears inline canvas dimensions
+    const origH = Object.getOwnPropertyDescriptor(window, 'innerHeight');
+    const origW = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+    try {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 844 });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: 390 });
+      const shortGame = mount();
+      const field = root.querySelector('canvas.field') as HTMLCanvasElement;
+      expect(field.style.width).toBe('');
+      expect(field.style.height).toBe('');
+      shortGame.unmount();
+    } finally {
+      if (origH) Object.defineProperty(window, 'innerHeight', origH);
+      else Reflect.deleteProperty(window, 'innerHeight');
+      if (origW) Object.defineProperty(window, 'innerWidth', origW);
+      else Reflect.deleteProperty(window, 'innerWidth');
+    }
+
+    // 2. When onNext is present, hint and FLOW_ON advertise Escape hold, and Escape holds even when a control button is focused
+    const frames: FrameRequestCallback[] = [];
+    globalThis.requestAnimationFrame = vi.fn((cb: FrameRequestCallback) => {
+      frames.push(cb);
+      return frames.length;
+    }) as unknown as typeof requestAnimationFrame;
+    const onNext = vi.fn();
+    const entry = TAPES[0]!;
+    const game = mountGhost(root, entry.name, entry.tape, () => undefined, onNext, false, {
+      difficulty: 'recorded',
+    });
+
+    expect(root.querySelector('#ghost-hint')!.textContent).toContain(
+      'Escape holds the closing scene.',
+    );
+    const nextBtn = [...root.querySelectorAll('button')].find(
+      (b) => b.textContent === 'Next tape',
+    )!;
+    const backBtn = [...root.querySelectorAll('button')].find(
+      (b) => b.textContent === 'Back to the cabinets',
+    ) as HTMLButtonElement;
+
+    let now = 0;
+    let guard = 0;
+    while (nextBtn.disabled && guard++ < 6000) frames.shift()!((now += 50));
+
+    const chrome = root.querySelector('[aria-label="cabinet"]')!;
+    expect(chrome.textContent).toContain('the next tape follows on its own; press Escape to hold');
+
+    // Focus sits on a chrome control button -> Escape STILL invokes holdScene()!
+    backBtn.focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(chrome.textContent).toContain('it waits for you now');
+
+    const sceneAt = now;
+    while (now - sceneAt < NEXT_TAPE_S * 1000 * 2 && frames.length > 0) {
+      frames.shift()!((now += 50));
+    }
+    expect(onNext).not.toHaveBeenCalled();
+    game.unmount();
+
+    // 3. Fullscreen CSS overrides visibility: hidden on offscreen / status live regions
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    const html = readFileSync(path.resolve(here, '..', 'index.html'), 'utf8');
+    expect(html).toMatch(/main\.playing:fullscreen\s+\.offscreen[\s\S]*?visibility:\s*visible/);
+    expect(html).toMatch(
+      /main\.playing:fullscreen\s+\[aria-live='polite'\][\s\S]*?visibility:\s*visible/,
+    );
+    expect(html).toMatch(
+      /main\.playing:fullscreen\s+\[role='status'\][\s\S]*?visibility:\s*visible/,
+    );
   });
 });

@@ -637,6 +637,13 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
   canvas.height = Math.round(COMPACT_CANVAS_H * currentDpr);
   canvas.tabIndex = 0;
   canvas.setAttribute('aria-label', 'COMPACT! context window field');
+  const wakeFromField = (): void => {
+    if (isCurtainUp()) return;
+    canvas.focus();
+    void audio.unlock();
+  };
+  canvas.addEventListener('pointerdown', wakeFromField);
+  canvas.addEventListener('click', wakeFromField);
   fieldBox.append(canvas);
 
   // Digital Uint8 touch arcade pad (coarse pointers & responsive play — zero column teleportation!)
@@ -649,22 +656,78 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
   syncTouchPad();
 
   let keyMask = 0;
+  let touchPulseMask = 0;
   const activeTouches = new Map<number, number>();
+  const padButtons: { bit: number; btn: HTMLButtonElement; clearTapState: () => void }[] = [];
   const computeTouchMask = (): number => {
     let mask = 0;
     for (const bit of activeTouches.values()) mask |= bit;
     return mask;
   };
+  const syncPadPressedState = (): void => {
+    for (const entry of padButtons) {
+      let held = false;
+      for (const bit of activeTouches.values()) {
+        if (bit === entry.bit) {
+          held = true;
+          break;
+        }
+      }
+      entry.btn.setAttribute('aria-pressed', held ? 'true' : 'false');
+    }
+  };
+  const clearTouchInputs = (): void => {
+    activeTouches.clear();
+    touchPulseMask = 0;
+    for (const entry of padButtons) entry.clearTapState();
+    syncPadPressedState();
+  };
 
-  const padDefs: { label: string; bit: number; cls: string }[] = [
-    { label: 'left', bit: INPUT_LEFT, cls: 'cpad-left' },
-    { label: 'right', bit: INPUT_RIGHT, cls: 'cpad-right' },
-    { label: 'soft drop', bit: INPUT_SOFT_DROP, cls: 'cpad-soft-drop' },
-    { label: 'turn ccw', bit: INPUT_ROTATE_CCW, cls: 'cpad-ccw' },
-    { label: 'turn cw', bit: INPUT_ROTATE_CW, cls: 'cpad-cw' },
-    { label: 'flip', bit: INPUT_ROTATE_180, cls: 'cpad-flip' },
-    { label: 'drop', bit: INPUT_HARD_DROP, cls: 'cpad-drop' },
-    { label: 'compact', bit: INPUT_COMPACT, cls: 'cpad-compact commit' },
+  const padDefs: {
+    label: string;
+    ariaLabel: string;
+    bit: number;
+    cls: string;
+    discrete?: boolean;
+  }[] = [
+    { label: 'left', ariaLabel: 'move left', bit: INPUT_LEFT, cls: 'cpad-left' },
+    { label: 'right', ariaLabel: 'move right', bit: INPUT_RIGHT, cls: 'cpad-right' },
+    { label: 'soft drop', ariaLabel: 'soft drop', bit: INPUT_SOFT_DROP, cls: 'cpad-soft-drop' },
+    {
+      label: 'turn ccw',
+      ariaLabel: 'turn counter-clockwise',
+      bit: INPUT_ROTATE_CCW,
+      cls: 'cpad-ccw',
+      discrete: true,
+    },
+    {
+      label: 'turn cw',
+      ariaLabel: 'turn clockwise',
+      bit: INPUT_ROTATE_CW,
+      cls: 'cpad-cw',
+      discrete: true,
+    },
+    {
+      label: 'flip',
+      ariaLabel: 'flip piece',
+      bit: INPUT_ROTATE_180,
+      cls: 'cpad-flip',
+      discrete: true,
+    },
+    {
+      label: 'drop',
+      ariaLabel: 'hard drop',
+      bit: INPUT_HARD_DROP,
+      cls: 'cpad-drop',
+      discrete: true,
+    },
+    {
+      label: 'compact',
+      ariaLabel: 'compact primed chambers',
+      bit: INPUT_COMPACT,
+      cls: 'cpad-compact commit',
+      discrete: true,
+    },
   ];
 
   for (const def of padDefs) {
@@ -672,7 +735,19 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
     btn.type = 'button';
     btn.className = `cpad-btn ${def.cls}`;
     btn.textContent = def.label;
+    btn.setAttribute('aria-label', def.ariaLabel);
+    btn.setAttribute('aria-pressed', 'false');
     btn.setAttribute('data-bit', String(def.bit));
+    let lastPointerUpAt = -Infinity;
+    const entry = {
+      bit: def.bit,
+      btn,
+      clearTapState: () => {
+        lastPointerUpAt = -Infinity;
+      },
+    };
+    padButtons.push(entry);
+
     const pressBit = (e: Event) => {
       e.preventDefault();
       if (isCurtainUp() || sim.phase === 'over') return;
@@ -680,6 +755,7 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
       const pe = e as PointerEvent;
       const pid = typeof pe.pointerId === 'number' ? pe.pointerId : 0;
       activeTouches.set(pid, def.bit);
+      syncPadPressedState();
       try {
         btn.setPointerCapture?.(pid);
       } catch {
@@ -690,13 +766,30 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
       e.preventDefault();
       const pe = e as PointerEvent;
       const pid = typeof pe.pointerId === 'number' ? pe.pointerId : 0;
+      if (!activeTouches.has(pid)) return;
       activeTouches.delete(pid);
+      lastPointerUpAt = livePerfNow();
+      syncPadPressedState();
     };
     btn.addEventListener('pointerdown', pressBit);
     btn.addEventListener('pointerup', releaseBit);
     btn.addEventListener('pointercancel', releaseBit);
     btn.addEventListener('pointerleave', releaseBit);
     btn.addEventListener('lostpointercapture', releaseBit);
+    if (def.discrete) {
+      btn.addEventListener('click', (e) => {
+        if (isCurtainUp() || sim.phase === 'over') return;
+        const pe = e as PointerEvent;
+        const me = e as MouseEvent;
+        const heldNow = btn.getAttribute('aria-pressed') === 'true';
+        const isRecentPointerTap =
+          (Boolean(pe.pointerType) || me.detail > 0) &&
+          (heldNow || livePerfNow() - lastPointerUpAt < 500);
+        if (isRecentPointerTap) return;
+        void audio.unlock();
+        touchPulseMask |= def.bit;
+      });
+    }
     touchPad.append(btn);
   }
 
@@ -754,6 +847,9 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
   soundBtn.addEventListener('click', () => {
     const nextMuted = !audio.isMuted();
     audio.setMuted(nextMuted);
+    if (!nextMuted && !isCurtainUp()) {
+      void audio.unlock();
+    }
     writeCompactPrefs({ muted: nextMuted ? 'on' : 'off' });
     syncSoundBtn();
     canvas.focus();
@@ -818,12 +914,19 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
 
   controls.append(modeBtn, soundBtn, musicSelect, dasSelect, dropSelect, pauseBtn, backBtn);
 
+  const hint = document.createElement('p');
+  hint.className = 'muted';
+  hint.id = 'compact-hint';
+  hint.textContent =
+    'Left, right, a, or d moves; down or s drops softly; space drops; up or x turns clockwise, z or control turns counter-clockwise, shift or v flips; c or enter compacts; p or escape pauses.';
+  canvas.setAttribute('aria-describedby', hint.id);
+
   // End-of-run zero-digit diegetic summary card (hidden until sim.phase === 'over')
   const endCard = document.createElement('div');
   endCard.className = 'column block compact-end-card';
   endCard.hidden = true;
 
-  wrap.append(fieldBox, touchPad, controls, statusWord, liveStatus, endCard);
+  wrap.append(fieldBox, touchPad, controls, statusWord, hint, liveStatus, endCard);
   root.append(wrap);
 
   if (opts.startAudio) {
@@ -859,7 +962,7 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
   const layoutField = () => {
     syncCanvasResolution();
     const maxW = wrap.clientWidth || COMPACT_CANVAS_W;
-    const maxH = Math.max(COMPACT_CANVAS_H, window.innerHeight - compactChromeAllowance());
+    const maxH = Math.max(0, window.innerHeight - compactChromeAllowance());
     const s = Math.min(Math.floor(maxW / COMPACT_CANVAS_W), Math.floor(maxH / COMPACT_CANVAS_H));
     if (s >= 1) {
       canvas.style.width = `${COMPACT_CANVAS_W * s}px`;
@@ -887,9 +990,9 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
     paused = true;
     resumeRemainingMs = 0;
     keyMask = 0;
-    activeTouches.clear();
+    clearTouchInputs();
     pauseBtn.textContent = 'Resume';
-    liveStatus.textContent = words.paused;
+    liveStatus.textContent = `${words.paused}, press resume, p, or escape`;
     audio.pause();
   }
 
@@ -898,7 +1001,7 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
     paused = false;
     resumeRemainingMs = RESUME_COUNTDOWN_MS;
     keyMask = 0;
-    activeTouches.clear();
+    clearTouchInputs();
     pauseBtn.textContent = 'Pause';
     liveStatus.textContent = words.resuming;
     void audio.resumeFromUser();
@@ -1018,7 +1121,7 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
     if (endCardRendered) return;
     endCardRendered = true;
     keyMask = 0;
-    activeTouches.clear();
+    clearTouchInputs();
     finishedReplay = recorder.finish(sim);
     touchPad.hidden = true;
     pauseBtn.disabled = true;
@@ -1047,24 +1150,39 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
     codeLine.className = 'shift-code compact-replay-code';
     codeLine.textContent = sim.code;
 
+    const codeWhy = document.createElement('p');
+    codeWhy.className = 'muted';
+    codeWhy.textContent = 'Type these three words on the menu to replay the same window.';
+
     const actionRow = document.createElement('div');
     actionRow.className = 'row';
 
     const copyBtn = document.createElement('button');
     copyBtn.type = 'button';
     copyBtn.textContent = 'Copy replay code';
+    const reportCopyUnavailable = () => {
+      copyBtn.textContent = 'Copy unavailable';
+      liveStatus.textContent = 'clipboard unavailable; copy the three words above';
+    };
     copyBtn.addEventListener('click', () => {
       if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-        void navigator.clipboard.writeText(sim.code).then(
-          () => {
-            copyBtn.textContent = 'Copied replay code';
-          },
-          () => {
-            copyBtn.textContent = sim.code;
-          },
-        );
+        try {
+          void Promise.resolve(navigator.clipboard.writeText(sim.code)).then(
+            () => {
+              if (unmounted) return;
+              copyBtn.textContent = 'Copied replay code';
+              liveStatus.textContent = 'copied replay code';
+            },
+            () => {
+              if (unmounted) return;
+              reportCopyUnavailable();
+            },
+          );
+        } catch {
+          reportCopyUnavailable();
+        }
       } else {
-        copyBtn.textContent = sim.code;
+        reportCopyUnavailable();
       }
     });
 
@@ -1119,7 +1237,7 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
     });
 
     actionRow.append(againBtn, freshBtn, copyBtn);
-    endCard.append(endTitle, metaLine, codeLine, actionRow);
+    endCard.append(endTitle, metaLine, codeLine, codeWhy, actionRow);
     liveStatus.textContent = `${endTitle.textContent}. replay ${sim.code}`;
     againBtn.focus();
   }
@@ -1178,7 +1296,7 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
           ctx.fillText(words.paused, cx, cy - 12);
           ctx.fillStyle = '#8b95a8';
           ctx.font = '14px system-ui, sans-serif';
-          ctx.fillText('press resume or escape to realign', cx, cy + 18);
+          ctx.fillText('press resume, p, or escape to realign', cx, cy + 18);
         } else {
           // Non-numeric 1.5s masked countdown: 3 shrinking concentric phosphor rings / pips (ZERO digits!)
           ctx.fillText(words.resuming, cx, cy - 52);
@@ -1490,23 +1608,34 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
     }
   }
 
+  let wasQuarantined = sim.anchors.some((a) => a.hp > 0 && a.quarantineLocks > 0);
+  let wasSurgeImminent = surgeRadixGlyphs(sim, patterns).imminent;
+
   function eventPriority(ev: SimEvent): { prio: number; text: string } | null {
     switch (ev.kind) {
       case 'anchor_shattered':
-        return { prio: 6, text: 'anchor shattered' };
+        return { prio: 10, text: 'anchor shattered' };
       case 'anchor_damaged':
-        return { prio: 5, text: 'anchor cracked' };
+        return { prio: 9, text: 'anchor cracked' };
       case 'anchor_repaired':
-        return { prio: 4, text: 'anchor repaired' };
+        return { prio: 8, text: 'anchor repaired' };
+      case 'quarantine_start':
+        return { prio: 7, text: `anchor ${words.quarantine}` };
       case 'epoch_advance':
-        return { prio: 3, text: `${words.epoch} ${ev.name}` };
+        return { prio: 6, text: `${words.epoch} ${ev.name}` };
+      case 'epoch_gate':
+        return { prio: 4, text: 'epoch gate reached' };
       case 'line_clear':
         return {
-          prio: 2,
+          prio: 3,
           text: ev.chain > 1 ? `${words.chain} cascade` : 'row collapse',
         };
+      case 'compact':
+        return ev.mintedSlag > 0 ? { prio: 2, text: `${words.drift} slag minted` } : null;
       case 'chamber_primed':
         return { prio: 1, text: words.primed };
+      case 'compact_whiff':
+        return { prio: 0, text: 'no chamber primed' };
       default:
         return null;
     }
@@ -1525,7 +1654,7 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
     if (resumeRemainingMs > 0) {
       resumeRemainingMs = Math.max(0, resumeRemainingMs - clamped);
       if (resumeRemainingMs === 0) {
-        liveStatus.textContent = '';
+        liveStatus.textContent = 'window active';
       }
       renderFrame(perfNowMs);
       return;
@@ -1534,10 +1663,16 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
     const isLive = () => sim.phase !== 'over';
     if (isLive()) {
       let bestAnnouncement: { prio: number; text: string } | null = null;
+      const noteCandidate = (cand: { prio: number; text: string } | null): void => {
+        if (cand && (!bestAnnouncement || cand.prio > bestAnnouncement.prio)) {
+          bestAnnouncement = cand;
+        }
+      };
       accumScaled += Math.round(clamped * 60);
       while (accumScaled >= 1000 && isLive()) {
         accumScaled -= 1000;
-        let combined = (keyMask | computeTouchMask()) & 0xff;
+        let combined = (keyMask | computeTouchMask() | touchPulseMask) & 0xff;
+        touchPulseMask = 0;
         // Sonic drop option converts soft-drop into instant non-locking surface drop
         if (dropMode === 'sonic' && (combined & INPUT_SOFT_DROP) !== 0 && sim.active) {
           const d = dropDistance(
@@ -1559,11 +1694,20 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
             lastChainDisplayed = ev.chain;
             chainFlashTicks = 90;
           }
-          const cand = eventPriority(ev);
-          if (cand && (!bestAnnouncement || cand.prio > bestAnnouncement.prio)) {
-            bestAnnouncement = cand;
-          }
+          noteCandidate(eventPriority(ev));
         }
+        const quarantinedNow = sim.anchors.some((a) => a.hp > 0 && a.quarantineLocks > 0);
+        if (quarantinedNow && !wasQuarantined) {
+          noteCandidate({ prio: 7, text: `anchor ${words.quarantine}` });
+        }
+        wasQuarantined = quarantinedNow;
+
+        const surgeImminentNow = surgeRadixGlyphs(sim, patterns).imminent;
+        if (surgeImminentNow && !wasSurgeImminent) {
+          noteCandidate({ prio: 5, text: `noise ${words.surge} imminent` });
+        }
+        wasSurgeImminent = surgeImminentNow;
+
         if (chainFlashTicks > 0) chainFlashTicks -= 1;
 
         audio.syncSimState(sim);
@@ -1603,7 +1747,7 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
     if (unmounted) return;
     unmounted = true;
     keyMask = 0;
-    activeTouches.clear();
+    clearTouchInputs();
     if (rafId !== null && typeof cancelAnimationFrame === 'function') {
       cancelAnimationFrame(rafId);
       rafId = null;

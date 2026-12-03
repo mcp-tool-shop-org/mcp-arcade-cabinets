@@ -440,6 +440,26 @@
         place-items: center;
         background: #000;
       }
+      /* Keep live status regions exposed to the accessibility tree in fullscreen
+         while remaining visually clipped offscreen over the dark canvas. */
+      main.playing:fullscreen .offscreen,
+      main.playing:-webkit-full-screen .offscreen,
+      main.playing:fullscreen [aria-live='polite'],
+      main.playing:-webkit-full-screen [aria-live='polite'],
+      main.playing:fullscreen [role='status'],
+      main.playing:-webkit-full-screen [role='status'] {
+        visibility: visible;
+        position: fixed;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        padding: 0;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+        border: 0;
+        pointer-events: none;
+      }
       /* ——— Vibe Typer ——————————————————————————————————————————————
          The second cabinet: three panes and a board. DOM for the chat and
          the editor, canvas for the preview. Dark like the rest; nothing
@@ -742,9 +762,13 @@
       .vibe-tab {
         align-self: flex-start;
         border: 1px solid var(--edge);
+        background: transparent;
         color: #9a9aa6;
         font-size: max(0.7rem, calc(var(--vibe-font, 0.95rem) * 0.6));
         padding: 0.1rem 0.4rem;
+      }
+      .vibe-tab[hidden] {
+        display: none;
       }
       .vibe-preview-pane {
         padding: 0.5rem;
@@ -814,6 +838,16 @@
         padding: 0.55rem 0.75rem;
         user-select: none;
         touch-action: none;
+      }
+      .cpad-btn[aria-pressed='true'] {
+        border-color: #6cf5e8;
+        background: #1a2d33;
+        color: #a8fff7;
+      }
+      .cpad-btn.commit[aria-pressed='true'] {
+        border-color: #a8fff7;
+        background: #3b6e6c;
+        color: #fff;
       }
       .compact-controls {
         max-width: 640px;

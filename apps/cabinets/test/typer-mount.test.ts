@@ -2258,4 +2258,127 @@ describe('Escape focus bypass, blur reset, closed audio, and standup/seat cleanu
       vi.useRealTimers();
     }
   });
+
+  it('exposes editor prompt/retry/copilot/creep via aria-live, makes tabHint clickable, tracks pointer:coarse dynamically, and wires Retro aria-expanded and space key labels', () => {
+    const mqListeners = new Map<string, ((e: { matches: boolean }) => void)[]>();
+    const mqMatches: Record<string, boolean> = { '(pointer: coarse)': false };
+    window.matchMedia = ((query: string) =>
+      ({
+        get matches() {
+          return mqMatches[query] ?? false;
+        },
+        media: query,
+        addEventListener: (_t: string, fn: (e: { matches: boolean }) => void) => {
+          const list = mqListeners.get(query) ?? [];
+          list.push(fn);
+          mqListeners.set(query, list);
+        },
+        removeEventListener: (_t: string, fn: (e: { matches: boolean }) => void) => {
+          const list = mqListeners.get(query) ?? [];
+          mqListeners.set(
+            query,
+            list.filter((f) => f !== fn),
+          );
+        },
+      }) as unknown as MediaQueryList) as unknown as typeof window.matchMedia;
+
+    // 1. Live editor announcements (target line, wrong-line hmm, copilot completion, clickable tabHint)
+    mount = mountLevel(0, 1);
+    settle(mount);
+    const promptLive = root.querySelector('[aria-label="editor prompt"]') as HTMLElement;
+    expect(promptLive).not.toBeNull();
+    expect(promptLive.getAttribute('aria-live')).toBe('polite');
+    const firstTarget = liveTarget();
+    expect(promptLive.textContent).toBe(firstTarget);
+
+    // Wrong line Enter announces hmm retry without breaking zero-digit / no-ghost rules
+    press(firstTarget[0] === 'x' ? 'q' : 'x');
+    mount.tick(STEP);
+    press('Enter');
+    mount.tick(STEP);
+    expect(promptLive.textContent).toContain('hmm, retry:');
+    expect(promptLive.textContent).toContain(firstTarget);
+    expect(/ghost/i.test(root.textContent ?? '')).toBe(false);
+
+    // Dynamic pointer change updates onFinger so pane click focuses typeBox mid-run
+    const editorPane = root.querySelector('.vibe-editor') as HTMLElement;
+    const box = typeBox();
+    expect(document.activeElement).not.toBe(box);
+    mqMatches['(pointer: coarse)'] = true;
+    for (const fn of mqListeners.get('(pointer: coarse)') ?? []) fn({ matches: true });
+    editorPane.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(document.activeElement).toBe(box);
+    mqMatches['(pointer: coarse)'] = false;
+    for (const fn of mqListeners.get('(pointer: coarse)') ?? []) fn({ matches: false });
+
+    // Wait for copilot chip -> click tabHint button instead of pressing Tab
+    const tabBtn = () => root.querySelector('button.vibe-tab') as HTMLButtonElement;
+    expect(playUntil(mount, () => tabBtn().hidden === false)).toBe(true);
+    expect(tabBtn().type).toBe('button');
+    expect(promptLive.textContent).toContain('completion ready');
+    tabBtn().click();
+    mount.tick(STEP);
+    expect(liveTarget()).not.toBe('');
+
+    // Induce multiple space-bigram misses so Retro persists and renders .vibe-key with 'space' aria-label
+    const targetWithSpace = playUntil(mount, () => liveTarget().slice(1).includes(' '));
+    expect(targetWithSpace).toBe(true);
+    const spaceLine = liveTarget();
+    let missedSpace = false;
+    for (let idx = 0; idx < spaceLine.length; idx++) {
+      const ch = spaceLine[idx]!;
+      if (!missedSpace && idx > 0 && ch === ' ') {
+        missedSpace = true;
+        for (let k = 0; k < 5; k++) {
+          press('q');
+          mount.tick(STEP);
+          press('Backspace');
+          mount.tick(STEP);
+        }
+      }
+      press(ch);
+      mount.tick(STEP);
+    }
+    press('Enter');
+    mount.tick(STEP);
+
+    // Standup Retro toggle manages aria-expanded & aria-controls, and .vibe-key omits raw '␣' in aria-label
+    expect(playToStandup(mount)).toBe(true);
+    const retroBtn = [...root.querySelectorAll('.vibe-standup button')].find(
+      (b) => b.textContent === 'Retro',
+    ) as HTMLButtonElement;
+    expect(retroBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(retroBtn.getAttribute('aria-controls')).toBe('vibe-retro-panel');
+
+    retroBtn.click();
+    expect(retroBtn.getAttribute('aria-expanded')).toBe('true');
+    const retroPanel = root.querySelector('#vibe-retro-panel')!;
+    expect(retroPanel).not.toBeNull();
+    const keys = [...retroPanel.querySelectorAll('.vibe-key')] as HTMLElement[];
+    expect(keys.some((k) => k.getAttribute('aria-label')?.includes('space'))).toBe(true);
+    for (const k of keys) {
+      expect(k.getAttribute('aria-label')).not.toContain('␣');
+    }
+
+    retroBtn.click();
+    expect(retroBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(root.querySelector('#vibe-retro-panel')).toBeNull();
+
+    mount.unmount();
+    expect(mqListeners.get('(pointer: coarse)') ?? []).toHaveLength(0);
+
+    // 2. Scope creep beat announces 'one more line is coming' via editor prompt live region
+    const creepIndex = DEFAULT_PATTERNS.levels.levels.findIndex((_, i) =>
+      planOf(createRun({ seed: 1, tier: 0, endless: false, levelIndex: i })).requests.some(
+        (r) => r.creep !== undefined,
+      ),
+    );
+    expect(creepIndex).toBeGreaterThanOrEqual(0);
+    mount = mountLevel(creepIndex, 1);
+    const creepLive = () => root.querySelector('[aria-label="editor prompt"]')?.textContent ?? '';
+    expect(playUntil(mount, () => creepLive() === 'one more line is coming')).toBe(true);
+
+    mount.unmount();
+    Reflect.deleteProperty(window, 'matchMedia');
+  });
 });

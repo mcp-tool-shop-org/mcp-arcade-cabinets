@@ -134,12 +134,23 @@ describe('COMPACT! menu & immediate preference persistence', () => {
     expect(opts.tier).toBe(3);
     expect(opts.code).toBe(code.toUpperCase());
 
-    // Mutate one word into a non-dictionary word -> refuses to mount and prints clear status
+    // Mutate one word into a non-dictionary word -> refuses to mount and prints clear accessible status
     box.value = 'notaword-vector-latch';
     play.click();
     expect(vi.mocked(mountCompact)).toHaveBeenCalledTimes(1);
     expect(box.getAttribute('aria-invalid')).toBe('true');
-    expect(wrap.querySelector('[aria-label="replay code status"]')!.textContent).toContain('typo');
+    expect(box.getAttribute('aria-describedby')).toBe('compact-code-status');
+    expect(document.activeElement).toBe(box);
+    const status = wrap.querySelector('#compact-code-status') as HTMLElement;
+    expect(status.getAttribute('aria-live')).toBe('polite');
+    expect(status.textContent).toContain('typo');
+
+    // Editing or clearing the box clears validation error state
+    box.value = '';
+    box.dispatchEvent(new Event('input'));
+    expect(box.getAttribute('aria-invalid')).toBeNull();
+    expect(box.getAttribute('aria-describedby')).toBeNull();
+    expect(status.textContent).toBe('');
 
     // Verify forgetCompactPick clears stored seed/lastSeed while keeping visual preferences
     writeCompactPrefs({ mode: 'crisp', seed: code, lastSeed: 424242 });

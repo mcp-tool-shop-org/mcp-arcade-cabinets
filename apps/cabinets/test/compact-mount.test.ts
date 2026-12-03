@@ -13,11 +13,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   COLS,
   CellKind,
+  DEFAULT_PATTERNS,
   FLOOR_ROW,
   INPUT_COMPACT,
+  INPUT_HARD_DROP,
   INPUT_LEFT,
   INPUT_RIGHT,
+  INPUT_ROTATE_180,
+  INPUT_ROTATE_CCW,
+  INPUT_ROTATE_CW,
   INPUT_SOFT_DROP,
+  VOICE_FORBIDDEN,
   packCell,
 } from '@mcp-arcade-cabinets/compact';
 
@@ -706,5 +712,273 @@ describe('COMPACT! mounted cabinet', () => {
     resumeBlocked = false;
     await mount.audio.unlock();
     expect(asleepStatus.hidden).toBe(true);
+  });
+
+  it('announces pause hint, countdown completion, edge-triggered threats, whiff, slag, epoch gate, and copyBtn status cleanly', async () => {
+    mount = mountCompact(root, {
+      seed: 17,
+      tier: 0,
+      onExit: () => undefined,
+      startAudio: false,
+      audioContextFactory: () => null,
+    });
+
+    const fieldCanvas = root.querySelector('canvas.compact-canvas') as HTMLCanvasElement;
+    const hint = root.querySelector('#compact-hint') as HTMLElement;
+    const liveStatus = root.querySelector('[role="status"][aria-live="polite"]') as HTMLElement;
+
+    expect(hint).not.toBeNull();
+    expect(fieldCanvas.getAttribute('aria-describedby')).toBe('compact-hint');
+    expect(VOICE_FORBIDDEN.test(hint.textContent ?? '')).toBe(false);
+
+    // Pause announcement & curtain text mention P and resume instructions
+    mount.pause();
+    expect(liveStatus.textContent).toBe('window masked, press resume, p, or escape');
+    canvasRec.texts = [];
+    mount.tick(16.6667);
+    expect(canvasRec.texts).toContain('press resume, p, or escape to realign');
+
+    // Resume countdown completion announces window active (digit-free)
+    mount.beginResume();
+    for (let i = 0; i < 15; i++) mount.tick(100);
+    expect(mount.isCurtainUp()).toBe(false);
+    expect(liveStatus.textContent).toBe('window active');
+    expect(VOICE_FORBIDDEN.test(liveStatus.textContent ?? '')).toBe(false);
+
+    // Whiff announcement
+    const st = mount.getState();
+    st.primed.chamberCount = 0;
+    st.prevMask = 0;
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true }));
+    mount.tick(16.6667);
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'c', bubbles: true }));
+    expect(liveStatus.textContent).toBe('no chamber primed');
+
+    // Edge-triggered quarantine threat
+    st.anchors[0].hp = 2;
+    st.anchors[0].quarantineLocks = 2;
+    mount.tick(16.6667);
+    expect(liveStatus.textContent).toBe('anchor quarantine');
+
+    // Does not repeat quarantine while unchanged
+    liveStatus.textContent = '';
+    mount.tick(16.6667);
+    expect(liveStatus.textContent).toBe('');
+
+    // Edge-triggered imminent noise surge
+    st.surgePending = true;
+    mount.tick(16.6667);
+    expect(liveStatus.textContent).toBe('noise surge imminent');
+
+    // Epoch gate reached on piece lock at 99% epoch points threshold
+    st.surgePending = false;
+    st.epochPoints = DEFAULT_PATTERNS.epochs.epochs[st.epochIndex]!.pointsNeeded - 1;
+    st.epochGateReached = false;
+    st.prevMask = 0;
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    mount.tick(16.6667);
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', bubbles: true }));
+    expect(liveStatus.textContent).toBe('epoch gate reached');
+
+    // Wait out ARE entry delay after piece lock before triggering compaction
+    for (let i = 0; i < 30 && st.phase !== 'active'; i++) mount.tick(16.6667);
+
+    // Drift slag minting during compaction announces zero-digit slag notice
+    st.anchors[0].hp = 2;
+    st.anchors[0].quarantineLocks = 0;
+    st.surgePending = false;
+    st.epochPoints = 0;
+    st.epochGateReached = false;
+    st.compactHeat = 12;
+    for (let r = 14; r <= FLOOR_ROW; r++) {
+      st.grid[r * COLS + 2] = 0;
+      st.grid[r * COLS + 3] = 0;
+    }
+    st.grid[15 * COLS + 2] = packCell(CellKind.SIGNAL);
+    st.grid[15 * COLS + 3] = packCell(CellKind.SIGNAL);
+    st.grid[16 * COLS + 2] = packCell(CellKind.NOISE, 0, 0, true);
+    st.grid[16 * COLS + 3] = packCell(CellKind.NOISE, 0, 0, true);
+    st.grid[17 * COLS + 2] = packCell(CellKind.NOISE, 0, 0, true);
+    st.grid[17 * COLS + 3] = packCell(CellKind.NOISE, 0, 0, true);
+    st.grid[18 * COLS + 2] = packCell(CellKind.SIGNAL);
+    st.grid[18 * COLS + 3] = packCell(CellKind.SIGNAL);
+    st.grid[FLOOR_ROW * COLS + 2] = packCell(CellKind.SUMMARY_T2, 0, 2, false);
+    st.primed.chamberCount = 1;
+    st.prevMask = 0;
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true }));
+    mount.tick(16.6667);
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'c', bubbles: true }));
+    expect(liveStatus.textContent).toBe('drift slag minted');
+    expect(VOICE_FORBIDDEN.test(liveStatus.textContent ?? '')).toBe(false);
+
+    // End card copyBtn clipboard success & unavailable fallback UX + replay helper line
+    st.anchors[0].hp = 0;
+    st.anchors[1].hp = 0;
+    st.anchors[2].hp = 1;
+    st.grid[FLOOR_ROW * COLS + 1] = 0;
+    st.grid[FLOOR_ROW * COLS + 4] = 0;
+    st.grid[FLOOR_ROW * COLS + 8] = packCell(CellKind.ANCHOR, 1);
+    st.grid[18 * COLS + 8] = packCell(CellKind.HAZARD);
+    st.prevMask = 0;
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true }));
+    mount.tick(16.6667);
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'c', bubbles: true }));
+    expect(st.phase).toBe('over');
+
+    const endCard = root.querySelector('.compact-end-card') as HTMLElement;
+    expect(endCard.textContent).toContain('Type these three words on the menu to replay');
+    expect(VOICE_FORBIDDEN.test(endCard.textContent ?? '')).toBe(false);
+
+    const copyBtn = [...endCard.querySelectorAll('button')].find((b) =>
+      (b.textContent ?? '').includes('Copy'),
+    ) as HTMLButtonElement;
+
+    const origClip = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    try {
+      const writeText = vi.fn(() => Promise.resolve());
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText },
+      });
+      copyBtn.click();
+      await Promise.resolve();
+      expect(writeText).toHaveBeenCalledWith(st.code);
+      expect(copyBtn.textContent).toBe('Copied replay code');
+      expect(liveStatus.textContent).toBe('copied replay code');
+
+      const rejected = vi.fn(() => Promise.reject(new Error('denied')));
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: rejected },
+      });
+      copyBtn.click();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(copyBtn.textContent).toBe('Copy unavailable');
+      expect(copyBtn.textContent).not.toBe(st.code);
+      expect(liveStatus.textContent).toBe('clipboard unavailable; copy the three words above');
+    } finally {
+      if (origClip) Object.defineProperty(navigator, 'clipboard', origClip);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
+  it('sets descriptive aria-labels, aria-pressed state, synthetic discrete click, canvas/soundBtn audio wake, and landscape layoutField scaling', async () => {
+    const pointerEvt = (type: string, pointerId: number) => {
+      const e = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(e, 'pointerId', { value: pointerId });
+      return e;
+    };
+
+    const origHeight = Object.getOwnPropertyDescriptor(window, 'innerHeight');
+    const origWidth = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+    let resumeBlocked = true;
+
+    try {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 844 });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: 390 });
+
+      mount = mountCompact(root, {
+        seed: 73,
+        tier: 0,
+        muted: true,
+        onExit: () => undefined,
+        startAudio: false,
+        audioContextFactory: () => ({
+          currentTime: 0,
+          sampleRate: 48000,
+          get state() {
+            return resumeBlocked ? 'suspended' : 'running';
+          },
+          destination: {},
+          createGain: () => ({
+            gain: {
+              value: 0,
+              setValueAtTime: () => undefined,
+              exponentialRampToValueAtTime: () => undefined,
+              linearRampToValueAtTime: () => undefined,
+              cancelScheduledValues: () => undefined,
+            },
+            connect: () => undefined,
+            disconnect: () => undefined,
+          }),
+          createOscillator: () => ({
+            type: 'sine',
+            frequency: {
+              value: 0,
+              setValueAtTime: () => undefined,
+              exponentialRampToValueAtTime: () => undefined,
+              linearRampToValueAtTime: () => undefined,
+              cancelScheduledValues: () => undefined,
+            },
+            connect: () => undefined,
+            start: () => undefined,
+            stop: () => undefined,
+          }),
+          resume: () => (resumeBlocked ? Promise.reject(new Error('locked')) : Promise.resolve()),
+          close: async () => undefined,
+        }),
+      });
+
+      const canvas = root.querySelector('canvas.compact-canvas') as HTMLCanvasElement;
+      // Short landscape height (390) forces s = 0, clearing inline fixed dimensions
+      expect(canvas.style.width).toBe('');
+      expect(canvas.style.height).toBe('');
+
+      // Pad buttons have descriptive aria-labels and aria-pressed="false" initially
+      const ccw = root.querySelector(
+        `.cpad-btn[data-bit="${INPUT_ROTATE_CCW}"]`,
+      ) as HTMLButtonElement;
+      const cw = root.querySelector(
+        `.cpad-btn[data-bit="${INPUT_ROTATE_CW}"]`,
+      ) as HTMLButtonElement;
+      const flip = root.querySelector(
+        `.cpad-btn[data-bit="${INPUT_ROTATE_180}"]`,
+      ) as HTMLButtonElement;
+      const drop = root.querySelector(
+        `.cpad-btn[data-bit="${INPUT_HARD_DROP}"]`,
+      ) as HTMLButtonElement;
+      const compactBtn = root.querySelector(
+        `.cpad-btn[data-bit="${INPUT_COMPACT}"]`,
+      ) as HTMLButtonElement;
+
+      expect(ccw.getAttribute('aria-label')).toBe('turn counter-clockwise');
+      expect(cw.getAttribute('aria-label')).toBe('turn clockwise');
+      expect(flip.getAttribute('aria-label')).toBe('flip piece');
+      expect(drop.getAttribute('aria-label')).toBe('hard drop');
+      expect(compactBtn.getAttribute('aria-label')).toBe('compact primed chambers');
+      expect(ccw.getAttribute('aria-pressed')).toBe('false');
+
+      ccw.dispatchEvent(pointerEvt('pointerdown', 10));
+      expect(ccw.getAttribute('aria-pressed')).toBe('true');
+      ccw.dispatchEvent(pointerEvt('pointercancel', 10));
+      expect(ccw.getAttribute('aria-pressed')).toBe('false');
+
+      // Synthetic click on discrete touch button pulses one tick without pointerdown
+      const rotBefore = mount.getState().active!.rot;
+      cw.click();
+      mount.tick(16.6667);
+      expect(mount.getState().active!.rot).not.toBe(rotBefore);
+      await Promise.resolve();
+
+      // Unmuting soundBtn and clicking canvas both attempt audio.unlock()
+      const soundBtn = [...root.querySelectorAll('button')].find((b) =>
+        (b.textContent ?? '').startsWith('sound:'),
+      ) as HTMLButtonElement;
+      const asleepStatus = root.querySelector('.compact-status') as HTMLElement;
+      expect(asleepStatus.textContent).toContain('sound: asleep');
+      resumeBlocked = false;
+      soundBtn.click(); // muted: true -> false unlocks asleep context
+      await Promise.resolve();
+      expect(mount.audio.debug().contextState).toBe('running');
+      expect(asleepStatus.hidden).toBe(true);
+      canvas.click();
+      expect(document.activeElement).toBe(canvas);
+    } finally {
+      if (origHeight) Object.defineProperty(window, 'innerHeight', origHeight);
+      else Reflect.deleteProperty(window, 'innerHeight');
+      if (origWidth) Object.defineProperty(window, 'innerWidth', origWidth);
+      else Reflect.deleteProperty(window, 'innerWidth');
+    }
   });
 });
