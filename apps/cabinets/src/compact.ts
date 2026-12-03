@@ -41,6 +41,7 @@ import {
   type Tier,
 } from '@mcp-arcade-cabinets/compact';
 
+import { bindCopyButton, buildShareUrl } from './clipboard';
 import {
   COMPACT_MUSIC_MODES,
   DEFAULT_COMPACT_MUSIC,
@@ -1176,30 +1177,29 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
     const copyBtn = document.createElement('button');
     copyBtn.type = 'button';
     copyBtn.textContent = 'Copy replay code';
-    const reportCopyUnavailable = () => {
-      copyBtn.textContent = 'Copy unavailable';
-      liveStatus.textContent = 'clipboard unavailable; copy the three words above';
-    };
-    copyBtn.addEventListener('click', () => {
-      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-        try {
-          void Promise.resolve(navigator.clipboard.writeText(sim.code)).then(
-            () => {
-              if (unmounted) return;
-              copyBtn.textContent = 'Copied replay code';
-              liveStatus.textContent = 'copied replay code';
-            },
-            () => {
-              if (unmounted) return;
-              reportCopyUnavailable();
-            },
-          );
-        } catch {
-          reportCopyUnavailable();
-        }
-      } else {
-        reportCopyUnavailable();
-      }
+    bindCopyButton({
+      button: copyBtn,
+      getValue: () => sim.code,
+      status: liveStatus,
+      copiedText: 'Copied replay code',
+      copiedStatus: 'copied replay code',
+      unavailableText: 'Copy unavailable',
+      unavailableStatus: 'clipboard unavailable; copy the three words above',
+      isDead: () => unmounted,
+    });
+
+    const shareBtn = document.createElement('button');
+    shareBtn.type = 'button';
+    shareBtn.textContent = 'Share link';
+    bindCopyButton({
+      button: shareBtn,
+      getValue: () => buildShareUrl('compact', sim.code),
+      status: liveStatus,
+      copiedText: 'Link copied',
+      copiedStatus: 'copied replay link',
+      unavailableText: 'Share unavailable',
+      unavailableStatus: 'clipboard unavailable; copy the three words above',
+      isDead: () => unmounted,
     });
 
     const liveMountOpts = (): MountCompactOptions => ({
@@ -1252,7 +1252,7 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
       }
     });
 
-    actionRow.append(againBtn, freshBtn, copyBtn);
+    actionRow.append(againBtn, freshBtn, copyBtn, shareBtn);
     endCard.append(endTitle, metaLine, codeLine, codeWhy, actionRow);
     liveStatus.textContent = `${endTitle.textContent}. replay ${sim.code}`;
     againBtn.focus();

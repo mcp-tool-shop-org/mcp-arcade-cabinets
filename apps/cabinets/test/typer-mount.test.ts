@@ -1467,11 +1467,13 @@ describe('the keys the field does not own', () => {
       expect(keyOn(window, key).defaultPrevented, key).toBe(false);
     }
     const buttons = [...root.querySelectorAll('.vibe-standup button')];
-    // The row grew two ways forward (the same product again, the next one)
-    // beside the way out and the retro; none of the four may swallow a key.
+    // The row offers replay, next product, copy run code, share link, exit, and retro;
+    // none of them may swallow Enter or Space.
     expect(buttons.map((b) => b.textContent)).toEqual([
       'Build this again',
       'The next product',
+      'Copy run code',
+      'Share link',
       'Back to the cabinets',
       'Retro',
     ]);
@@ -2094,6 +2096,8 @@ describe('the end card’s way forward', () => {
     expect(standupButtons()).toEqual([
       'Build this again',
       'The next product',
+      'Copy run code',
+      'Share link',
       'Back to the cabinets',
       'Retro',
     ]);
@@ -2132,9 +2136,80 @@ describe('the end card’s way forward', () => {
       startAudio: false,
     });
     expect(toStandup(mount)).toBe(true);
-    expect(standupButtons()).toEqual(['Take this ladder again', 'Back to the cabinets', 'Retro']);
+    expect(standupButtons()).toEqual([
+      'Take this ladder again',
+      'Copy run code',
+      'Share link',
+      'Back to the cabinets',
+      'Retro',
+    ]);
     // A ladder nobody shipped marks nothing and moves no stored level.
     expect(readVibePrefs().shipped).toBeUndefined();
+  });
+
+  it('copies run codes and share links from standup with polite live status while preserving primary focus', async () => {
+    mount = mountLevel(0, 1);
+    expect(playToStandup(mount)).toBe(true);
+    expect((document.activeElement as HTMLElement | null)?.textContent).toBe('The next product');
+
+    const runCodeText = (root.querySelector('.vibe-seed')!.textContent ?? '').replace(
+      /^code\s+/,
+      '',
+    );
+    expect(runCodeText.length).toBeGreaterThan(0);
+
+    const status = root.querySelector('[aria-label="standup status"]') as HTMLElement;
+    expect(status.getAttribute('role')).toBe('status');
+    expect(status.getAttribute('aria-live')).toBe('polite');
+
+    const copyBtn = [...root.querySelectorAll('.vibe-standup button')].find(
+      (b) => b.textContent === 'Copy run code',
+    ) as HTMLButtonElement;
+    const shareBtn = [...root.querySelectorAll('.vibe-standup button')].find(
+      (b) => b.textContent === 'Share link',
+    ) as HTMLButtonElement;
+
+    const origClip = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    try {
+      const writeText = vi.fn(() => Promise.resolve());
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText },
+      });
+
+      copyBtn.click();
+      await Promise.resolve();
+      expect(writeText).toHaveBeenCalledWith(runCodeText);
+      expect(copyBtn.textContent).toBe('Copied run code');
+      expect(status.textContent).toBe('copied run code');
+
+      shareBtn.click();
+      await Promise.resolve();
+      const sharedUrl = (writeText.mock.calls.at(-1) as unknown[] | undefined)?.[0] as string;
+      expect(sharedUrl).toContain(`#vibe?code=${encodeURIComponent(runCodeText)}`);
+      expect(shareBtn.textContent).toBe('Link copied');
+      expect(status.textContent).toBe('copied run link');
+
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: vi.fn(() => Promise.reject(new Error('denied'))) },
+      });
+
+      copyBtn.click();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(copyBtn.textContent).toBe('Copy unavailable');
+      expect(status.textContent).toBe('clipboard unavailable; copy the code above');
+
+      shareBtn.click();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(shareBtn.textContent).toBe('Share unavailable');
+      expect(status.textContent).toBe('clipboard unavailable; copy the code above');
+    } finally {
+      if (origClip) Object.defineProperty(navigator, 'clipboard', origClip);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
   });
 });
 

@@ -46,6 +46,7 @@ import {
   tierMetaOf as compactTierMetaOf,
 } from '@mcp-arcade-cabinets/compact';
 
+import { bindCopyButton, buildShareUrl } from './clipboard';
 import {
   COMPACT_DAS_PRESETS,
   COMPACT_DROP_MODES,
@@ -280,11 +281,37 @@ function rememberCabinet(picked: CabinetId): void {
   }
 }
 
-/** What the URL hash says about which cabinet to show. */
-function parseHash(): CabinetId | '' {
-  const h = location.hash.slice(1);
-  if (h === 'ghost' || h === 'vibe' || h === 'compact') return h;
-  return '';
+export interface ShellRoute {
+  cabinet: CabinetId | '';
+  code?: string;
+}
+
+/**
+ * Parse `#<cabinet>?code=...` / `?code=...` (and `seed=...`) from URL hash and
+ * search params so shared replay links land directly on the target cabinet
+ * with the replay/seed box prefilled. Pure of cabinet-specific needles for DCE.
+ */
+export function parseShellRoute(hash: string, search = ''): ShellRoute {
+  const rawHash = hash.startsWith('#') ? hash.slice(1) : hash;
+  const qAt = rawHash.indexOf('?');
+  const cabPart = (qAt >= 0 ? rawHash.slice(0, qAt) : rawHash).trim();
+  const hashQuery = qAt >= 0 ? rawHash.slice(qAt + 1) : '';
+  const cabinet: CabinetId | '' =
+    cabPart === 'ghost' || cabPart === 'vibe' || cabPart === 'compact' ? cabPart : '';
+
+  const hashParams = hashQuery !== '' ? new URLSearchParams(hashQuery) : null;
+  const searchBody = search.startsWith('?') ? search.slice(1) : search;
+  const searchParams = searchBody !== '' ? new URLSearchParams(searchBody) : null;
+  const rawCode =
+    hashParams?.get('code')?.trim() ||
+    hashParams?.get('seed')?.trim() ||
+    searchParams?.get('code')?.trim() ||
+    searchParams?.get('seed')?.trim() ||
+    '';
+  return {
+    cabinet,
+    ...(rawCode !== '' ? { code: rawCode } : {}),
+  };
 }
 
 /** Expected hash string from our own tab click, so that single hashchange is ignored. */
@@ -365,9 +392,10 @@ function cabinetCards(): { id: CabinetId; name: string; line: string; phone: str
  * is what is announced, and focus stays on the card the player pressed.
  * Left and Right move between them, which is what a tab list promises.
  */
-function switchMenu(body: HTMLElement, initial?: CabinetId) {
+function switchMenu(body: HTMLElement, initial?: CabinetId, initialCode?: string) {
   const CABINETS = cabinetCards();
   let picked: CabinetId = initial ?? readRememberedCabinet();
+  let pendingUrlCode: string | undefined = initialCode;
   const title = document.createElement('h1');
   title.id = 'cabinet-switch';
   title.textContent = 'the cabinets';
@@ -381,6 +409,8 @@ function switchMenu(body: HTMLElement, initial?: CabinetId) {
   const tabs: HTMLButtonElement[] = [];
   const paint = () => {
     dropSeatLook();
+    const codeForTab = pendingUrlCode;
+    pendingUrlCode = undefined;
     rows.forEach((row, i) => {
       const on = CABINETS[i]!.id === picked;
       row.classList.toggle('picked', on);
@@ -392,9 +422,9 @@ function switchMenu(body: HTMLElement, initial?: CabinetId) {
     });
     body.setAttribute('aria-labelledby', `cabinet-tab-${picked}`);
     body.replaceChildren();
-    if (picked === 'ghost') ghostMenu(body, 'h2');
-    else if (picked === 'vibe') vibeMenu(body, 'h2');
-    else compactMenu(body, 'h2');
+    if (picked === 'ghost') ghostMenu(body, 'h2', codeForTab);
+    else if (picked === 'vibe') vibeMenu(body, 'h2', codeForTab);
+    else compactMenu(body, 'h2', codeForTab);
   };
   CABINETS.forEach((cabinet, i) => {
     const li = document.createElement('li');
@@ -418,6 +448,7 @@ function switchMenu(body: HTMLElement, initial?: CabinetId) {
     }
     name.addEventListener('click', () => {
       picked = cabinet.id;
+      pendingUrlCode = undefined;
       rememberCabinet(picked);
       const nextHash = `#${picked}`;
       if (location.hash !== nextHash) {
@@ -466,18 +497,18 @@ function menu() {
   app.replaceChildren();
   const body = document.createElement('section');
   body.className = 'column';
+  const route = parseShellRoute(location.hash, location.search);
   if (HAS_GHOST && HAS_VIBE && HAS_COMPACT) {
-    const fromHash = parseHash();
-    switchMenu(body, fromHash || undefined);
+    switchMenu(body, route.cabinet || undefined, route.code);
   } else if (HAS_GHOST) {
     app.append(body);
-    ghostMenu(body);
+    ghostMenu(body, 'h1', route.code);
   } else if (HAS_VIBE) {
     app.append(body);
-    vibeMenu(body);
+    vibeMenu(body, 'h1', route.code);
   } else {
     app.append(body);
-    compactMenu(body);
+    compactMenu(body, 'h1', route.code);
   }
   // Coming back from a round, the element the player activated has just been
   // destroyed and focus falls to the document: a keyboard player had to Tab
@@ -591,7 +622,7 @@ function safeMenu(): void {
  */
 export type MenuHeading = 'h1' | 'h2';
 
-function ghostMenu(wrap: HTMLElement, heading: MenuHeading = 'h1') {
+function ghostMenu(wrap: HTMLElement, heading: MenuHeading = 'h1', urlCode?: string) {
   const h = document.createElement(heading);
   h.textContent = 'Ghost on the Menu';
   const prefs = readPrefs();
@@ -717,7 +748,9 @@ function ghostMenu(wrap: HTMLElement, heading: MenuHeading = 'h1') {
   code.autocomplete = 'off';
   code.spellcheck = false;
   code.size = 28;
-  if (prefs.shiftCode) code.value = prefs.shiftCode;
+  const prefillCode =
+    urlCode !== undefined && urlCode.trim() !== '' ? urlCode.trim() : prefs.shiftCode;
+  if (prefillCode) code.value = prefillCode;
   const replay = button('Replay');
   const syncReplay = () => {
     replay.disabled = code.value.trim() === '';
@@ -963,15 +996,42 @@ function shiftEnd(shift: Shift) {
   row.className = 'row';
   const again = button('Take this shift again', 'commit');
   const fresh = button('A new shift');
+  const copyBtn = button('Copy shift code');
+  const shareBtn = button('Share link');
   const back = button('Back to the cabinets');
-  row.append(again, fresh, back);
-  wrap.append(row);
+  const shiftStatus = document.createElement('p');
+  shiftStatus.className = 'offscreen';
+  shiftStatus.setAttribute('role', 'status');
+  shiftStatus.setAttribute('aria-live', 'polite');
+  shiftStatus.setAttribute('aria-label', 'shift end status');
+  row.append(again, fresh, copyBtn, shareBtn, back);
+  wrap.append(row, shiftStatus);
   app.append(wrap);
   // The scene that has just replaced the round takes focus, the way the call
   // card does: its first control, so a keyboard player carries on from here
   // instead of Tabbing from the top of the document again, and a reader's
   // software is told where it is.
   again.focus();
+  bindCopyButton({
+    button: copyBtn,
+    getValue: () => shift.code,
+    status: shiftStatus,
+    copiedText: 'Copied shift code',
+    copiedStatus: 'copied shift code',
+    unavailableText: 'Copy unavailable',
+    unavailableStatus: 'clipboard unavailable; copy the four words above',
+    isDead: () => !wrap.isConnected,
+  });
+  bindCopyButton({
+    button: shareBtn,
+    getValue: () => buildShareUrl('ghost', shift.code),
+    status: shiftStatus,
+    copiedText: 'Link copied',
+    copiedStatus: 'copied shift link',
+    unavailableText: 'Share unavailable',
+    unavailableStatus: 'clipboard unavailable; copy the four words above',
+    isDead: () => !wrap.isConnected,
+  });
   again.addEventListener('click', () => callCard(shift, 0));
   fresh.addEventListener('click', () => {
     const seed = hashWords(`${Date.now()}|${performance.now()}`);
@@ -1053,7 +1113,7 @@ function dropSeatLook(): void {
   seatLook = null;
 }
 
-export function vibeMenu(wrap: HTMLElement, heading: MenuHeading = 'h1') {
+export function vibeMenu(wrap: HTMLElement, heading: MenuHeading = 'h1', urlCode?: string) {
   const prefs = readVibePrefs();
   const h = document.createElement(heading);
   h.textContent = VIBE.cabinet.name;
@@ -1306,7 +1366,8 @@ export function vibeMenu(wrap: HTMLElement, heading: MenuHeading = 'h1') {
   seedBox.autocomplete = 'off';
   seedBox.spellcheck = false;
   seedBox.size = 18;
-  if (prefs.seed) seedBox.value = prefs.seed;
+  const prefillSeed = urlCode !== undefined && urlCode.trim() !== '' ? urlCode.trim() : prefs.seed;
+  if (prefillSeed) seedBox.value = prefillSeed;
   const play = button('Play', 'commit');
   row2.append(agent, seedBox, play);
   // What the box has to say about a code, under it, in the same live region
@@ -1417,7 +1478,7 @@ function looksLikeCompactWordCode(raw: string): boolean {
   return parts.length === 3 && parts.every((p) => /^[a-z0-9]+$/i.test(p));
 }
 
-export function compactMenu(wrap: HTMLElement, heading: MenuHeading = 'h1') {
+export function compactMenu(wrap: HTMLElement, heading: MenuHeading = 'h1', urlCode?: string) {
   const prefs = readCompactPrefs();
   const h = document.createElement(heading);
   h.textContent = COMPACT_PATTERNS.cabinet.name;
@@ -1547,7 +1608,8 @@ export function compactMenu(wrap: HTMLElement, heading: MenuHeading = 'h1') {
   codeBox.autocomplete = 'off';
   codeBox.spellcheck = false;
   codeBox.size = 28;
-  if (prefs.seed) codeBox.value = prefs.seed;
+  const prefillCode = urlCode !== undefined && urlCode.trim() !== '' ? urlCode.trim() : prefs.seed;
+  if (prefillCode) codeBox.value = prefillCode;
   const playBtn = button('Play', 'commit');
   launchRow.append(codeBox, playBtn);
 

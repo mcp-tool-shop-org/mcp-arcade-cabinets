@@ -864,6 +864,10 @@ describe('COMPACT! mounted cabinet', () => {
     const copyBtn = [...endCard.querySelectorAll('button')].find((b) =>
       (b.textContent ?? '').includes('Copy'),
     ) as HTMLButtonElement;
+    const shareBtn = [...endCard.querySelectorAll('button')].find(
+      (b) => b.textContent === 'Share link',
+    ) as HTMLButtonElement;
+    expect(shareBtn).toBeTruthy();
 
     const origClip = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
     try {
@@ -877,6 +881,18 @@ describe('COMPACT! mounted cabinet', () => {
       expect(writeText).toHaveBeenCalledWith(st.code);
       expect(copyBtn.textContent).toBe('Copied replay code');
       expect(liveStatus.textContent).toBe('copied replay code');
+      expect(/\d/.test(liveStatus.textContent ?? '')).toBe(false);
+      expect(VOICE_FORBIDDEN.test(liveStatus.textContent ?? '')).toBe(false);
+
+      shareBtn.click();
+      await Promise.resolve();
+      const shareWritten = (writeText.mock.calls.at(-1) as unknown[] | undefined)?.[0] as string;
+      expect(shareWritten).toContain(`#compact?code=${encodeURIComponent(st.code)}`);
+      expect(shareBtn.textContent).toBe('Link copied');
+      expect(liveStatus.textContent).toBe('copied replay link');
+      expect(/\d/.test(liveStatus.textContent ?? '')).toBe(false);
+      expect(/\d/.test(endCard.textContent ?? '')).toBe(false);
+      expect(VOICE_FORBIDDEN.test(liveStatus.textContent ?? '')).toBe(false);
 
       const rejected = vi.fn(() => Promise.reject(new Error('denied')));
       Object.defineProperty(navigator, 'clipboard', {
@@ -889,6 +905,14 @@ describe('COMPACT! mounted cabinet', () => {
       expect(copyBtn.textContent).toBe('Copy unavailable');
       expect(copyBtn.textContent).not.toBe(st.code);
       expect(liveStatus.textContent).toBe('clipboard unavailable; copy the three words above');
+      expect(/\d/.test(liveStatus.textContent ?? '')).toBe(false);
+
+      shareBtn.click();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(shareBtn.textContent).toBe('Share unavailable');
+      expect(liveStatus.textContent).toBe('clipboard unavailable; copy the three words above');
+      expect(/\d/.test(liveStatus.textContent ?? '')).toBe(false);
     } finally {
       if (origClip) Object.defineProperty(navigator, 'clipboard', origClip);
       else Reflect.deleteProperty(navigator, 'clipboard');

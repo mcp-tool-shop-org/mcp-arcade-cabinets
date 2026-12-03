@@ -10,6 +10,18 @@ import { fileURLToPath } from 'node:url';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { encodeCompactCode } from '@mcp-arcade-cabinets/compact';
+import { drawShift, encodeShift } from '@mcp-arcade-cabinets/ghost-on-the-menu';
+import {
+  DEFAULT_CORPUS,
+  WEAK_CLEAN,
+  corpusDigestOf,
+  corpusFingerprint,
+  mintRunCode,
+} from '@mcp-arcade-cabinets/vibe-typer';
+
+import { getTapes } from '../src/tapes';
+
 interface MountedHandle {
   cabinet: 'ghost' | 'vibe' | 'compact';
   id: number;
@@ -161,6 +173,7 @@ beforeEach(() => {
   throwOnGhostMount = false;
   throwOnVibeMount = false;
   winListeners = [];
+  window.history.replaceState(null, '', '/');
   location.hash = '';
   globalThis.fetch = vi.fn(() => Promise.reject(new Error('no network in shell test'))) as never;
   vi.spyOn(window, 'addEventListener').mockImplementation(((
@@ -183,6 +196,7 @@ afterEach(() => {
   Reflect.deleteProperty(document, 'fullscreenElement');
   Reflect.deleteProperty(document, 'exitFullscreen');
   document.body.replaceChildren();
+  window.history.replaceState(null, '', '/');
   location.hash = '';
 });
 
@@ -421,5 +435,206 @@ describe('shared arcade shell routing & active-cabinet teardown', () => {
     expect(a.length).toBeGreaterThan(0);
     expect(b).toBe(a);
     expect(tapesMod.TAPES).toBe(a);
+  });
+
+  it('parses shareable #cabinet?code=... and ?seed=... URLs without breaking query fallback', async () => {
+    const { parseShellRoute } = await import('../src/main');
+    expect(parseShellRoute('#compact?code=moss-latch-vector')).toEqual({
+      cabinet: 'compact',
+      code: 'moss-latch-vector',
+    });
+    expect(parseShellRoute('#vibe?seed=blue-moon')).toEqual({
+      cabinet: 'vibe',
+      code: 'blue-moon',
+    });
+    expect(parseShellRoute('#ghost?code=moss+anvil+river+slate')).toEqual({
+      cabinet: 'ghost',
+      code: 'moss anvil river slate',
+    });
+    expect(parseShellRoute('#compact', '?code=from-search')).toEqual({
+      cabinet: 'compact',
+      code: 'from-search',
+    });
+    expect(parseShellRoute('#compact?code=hash-wins', '?code=search-loses')).toEqual({
+      cabinet: 'compact',
+      code: 'hash-wins',
+    });
+    expect(parseShellRoute('', '?seed=solo-seed')).toEqual({
+      cabinet: '',
+      code: 'solo-seed',
+    });
+    expect(parseShellRoute('#unknown?code=still-read')).toEqual({
+      cabinet: '',
+      code: 'still-read',
+    });
+  });
+
+  it('prefills COMPACT!, Vibe Typer, and Ghost inputs from shareable URLs without mutating storage, and clears queries on tab switch', async () => {
+    const compactCode = encodeCompactCode(5150, 2);
+    const vibeCode = mintRunCode({
+      seed: 91,
+      tier: 1,
+      endless: true,
+      weak: WEAK_CLEAN,
+      corpus: corpusDigestOf(corpusFingerprint(DEFAULT_CORPUS)),
+    });
+    const roster = getTapes().map((t) => t.name);
+    const ghostShiftCode = encodeShift(roster, drawShift(roster, 42, 0, []));
+
+    // COMPACT! URL prefill wins over stored prefs without writing localStorage until Play.
+    localStorage.setItem('compact.prefs', JSON.stringify({ seed: 'old-seed', tier: 0 }));
+    await bootShell(`#compact?code=${encodeURIComponent(compactCode)}`);
+    const compactBox = app().querySelector(
+      'input[aria-label="replay code or seed"]',
+    ) as HTMLInputElement;
+    expect(compactBox.value).toBe(compactCode);
+    expect(JSON.parse(localStorage.getItem('compact.prefs')!).seed).toBe('old-seed');
+    expect(localStorage.getItem('arcade.cabinet')).toBeNull();
+
+    // Switching tabs clears URL query params back to #<picked> and drops the transient URL code.
+    byText('button[role="tab"]', 'Vibe Typer').click();
+    expect(location.hash).toBe('#vibe');
+    expect(app().querySelector('h2')!.textContent).toBe('Vibe Typer');
+
+    // External hashchange remains live immediately after tab switch from query hash.
+    location.hash = `#vibe?seed=blue-moon`;
+    window.dispatchEvent(new Event('hashchange'));
+    const vibeBox = app().querySelector('input[aria-label="seed or run code"]') as HTMLInputElement;
+    expect(vibeBox.value).toBe('blue-moon');
+
+    // Explicit Vibe run code prefills and launches the encoded run cleanly.
+    await bootShell(`#vibe?code=${encodeURIComponent(vibeCode)}`);
+    expect(
+      (app().querySelector('input[aria-label="seed or run code"]') as HTMLInputElement).value,
+    ).toBe(vibeCode);
+    expect(handles).toHaveLength(0);
+    byText('button.commit', 'Play').click();
+    expect(handles).toHaveLength(1);
+    expect(handles[0]!.cabinet).toBe('vibe');
+
+    // Ghost shift URL prefill enables Replay immediately and passes validation without auto-launching.
+    await bootShell(`#ghost?${new URLSearchParams({ code: ghostShiftCode }).toString()}`);
+    const ghostBox = app().querySelector('#shift-code') as HTMLInputElement;
+    const replayBtn = byText('button', 'Replay') as HTMLButtonElement;
+    expect(ghostBox.value).toBe(ghostShiftCode);
+    expect(replayBtn.disabled).toBe(false);
+    expect(app().querySelector('.call-card')).toBeNull();
+    replayBtn.click();
+    expect(app().querySelector('.call-card')).not.toBeNull();
+
+    // Unvetted invalid URL code prefills without auto-launch and shows accessible error on Play.
+    await bootShell('#compact?code=notaword-vector-latch');
+    const badBox = app().querySelector(
+      'input[aria-label="replay code or seed"]',
+    ) as HTMLInputElement;
+    expect(badBox.value).toBe('notaword-vector-latch');
+    expect(handles).toHaveLength(1);
+    byText('button.commit', 'Play').click();
+    expect(handles).toHaveLength(1);
+    expect(badBox.getAttribute('aria-invalid')).toBe('true');
+    expect(app().querySelector('#compact-code-status')!.textContent).toContain('typo');
+  });
+
+  it('supports shareable query/search prefill in single-cabinet VITE_CABINET builds', async () => {
+    const compactCode = encodeCompactCode(99, 1);
+    window.history.replaceState(null, '', `/?code=${encodeURIComponent(compactCode)}`);
+    vi.stubEnv('VITE_CABINET', 'compact');
+    await bootShell('');
+    expect(app().querySelector('[role="tablist"]')).toBeNull();
+    expect(app().querySelector('h1')!.textContent).toBe('COMPACT!');
+    expect(
+      (app().querySelector('input[aria-label="replay code or seed"]') as HTMLInputElement).value,
+    ).toBe(compactCode);
+
+    window.history.replaceState(null, '', '/');
+    vi.stubEnv('VITE_CABINET', 'vibe');
+    await bootShell('#vibe?seed=amber-signal');
+    expect(app().querySelector('h1')!.textContent).toBe('Vibe Typer');
+    expect(
+      (app().querySelector('input[aria-label="seed or run code"]') as HTMLInputElement).value,
+    ).toBe('amber-signal');
+
+    vi.stubEnv('VITE_CABINET', 'ghost');
+    await bootShell('#ghost?code=alpha+bravo+charlie+delta');
+    expect(app().querySelector('h1')!.textContent).toBe('Ghost on the Menu');
+    expect((app().querySelector('#shift-code') as HTMLInputElement).value).toBe(
+      'alpha bravo charlie delta',
+    );
+    expect((byText('button', 'Replay') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('provides Copy shift code and Share link parity with zero digits on Ghost shiftEnd', async () => {
+    const { parseShellRoute } = await import('../src/main');
+    await bootShell('#ghost');
+    byText('button.commit', 'Shift').click();
+    for (let i = 0; i < 4; i++) {
+      byText('button.commit', 'Take the call').click();
+      handles[i]!.onNext?.();
+    }
+
+    expect(app().querySelector('h2')!.textContent).toBe('the shift is over');
+    expect((document.activeElement as HTMLElement | null)?.textContent).toBe(
+      'Take this shift again',
+    );
+    expect(/\d/.test(app().textContent ?? '')).toBe(false);
+
+    const shiftCodeLine = app().querySelector('.shift-code')!.textContent ?? '';
+    const shiftCode = shiftCodeLine.replace(/^shift\s+/, '');
+    const status = app().querySelector('[aria-label="shift end status"]') as HTMLElement;
+    expect(status.getAttribute('role')).toBe('status');
+    expect(status.getAttribute('aria-live')).toBe('polite');
+
+    const copyBtn = byText('button', 'Copy shift code') as HTMLButtonElement;
+    const shareBtn = byText('button', 'Share link') as HTMLButtonElement;
+
+    const origClip = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    try {
+      const writeText = vi.fn(() => Promise.resolve());
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText },
+      });
+
+      copyBtn.click();
+      await Promise.resolve();
+      expect(writeText).toHaveBeenCalledWith(shiftCode);
+      expect(copyBtn.textContent).toBe('Copied shift code');
+      expect(status.textContent).toBe('copied shift code');
+      expect(/\d/.test(app().textContent ?? '')).toBe(false);
+
+      shareBtn.click();
+      await Promise.resolve();
+      const sharedUrl = (writeText.mock.calls.at(-1) as unknown[] | undefined)?.[0] as string;
+      expect(sharedUrl).toContain('#ghost?code=');
+      expect(parseShellRoute(new URL(sharedUrl).hash)).toEqual({
+        cabinet: 'ghost',
+        code: shiftCode,
+      });
+      expect(shareBtn.textContent).toBe('Link copied');
+      expect(status.textContent).toBe('copied shift link');
+      expect(/\d/.test(app().textContent ?? '')).toBe(false);
+
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: vi.fn(() => Promise.reject(new Error('denied'))) },
+      });
+
+      copyBtn.click();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(copyBtn.textContent).toBe('Copy unavailable');
+      expect(status.textContent).toBe('clipboard unavailable; copy the four words above');
+      expect(/\d/.test(app().textContent ?? '')).toBe(false);
+
+      shareBtn.click();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(shareBtn.textContent).toBe('Share unavailable');
+      expect(status.textContent).toBe('clipboard unavailable; copy the four words above');
+      expect(/\d/.test(app().textContent ?? '')).toBe(false);
+    } finally {
+      if (origClip) Object.defineProperty(navigator, 'clipboard', origClip);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
   });
 });

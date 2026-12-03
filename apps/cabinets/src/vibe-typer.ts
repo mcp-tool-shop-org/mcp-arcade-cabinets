@@ -52,6 +52,7 @@ import {
   PACE_MAX,
   PACE_MIN,
 } from '@mcp-arcade-cabinets/vibe-typer';
+import { bindCopyButton, buildShareUrl } from './clipboard';
 import { coarsePointer } from './pointer';
 import { LOCAL_SEATS, probeSeatModels } from './seats';
 import {
@@ -2840,6 +2841,11 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
       next.type = 'button';
       row.append(next);
     }
+    const copyBtn = el('button', undefined, 'Copy run code') as HTMLButtonElement;
+    copyBtn.type = 'button';
+    const shareBtn = el('button', undefined, 'Share link') as HTMLButtonElement;
+    shareBtn.type = 'button';
+    row.append(copyBtn, shareBtn);
     const back = el('button', undefined, 'Back to the cabinets');
     back.type = 'button';
     row.append(back);
@@ -2850,7 +2856,29 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
     retro.setAttribute('aria-controls', 'vibe-retro-panel');
     if (!offered) retro.title = 'a quieter look at the run, if you want one';
     row.append(retro);
-    scene.append(row);
+    const standupStatus = el('span', 'offscreen', '');
+    liveStatus(standupStatus, 'standup status');
+    scene.append(row, standupStatus);
+    bindCopyButton({
+      button: copyBtn,
+      getValue: () => runCode,
+      status: standupStatus,
+      copiedText: 'Copied run code',
+      copiedStatus: 'copied run code',
+      unavailableText: 'Copy unavailable',
+      unavailableStatus: 'clipboard unavailable; copy the code above',
+      isDead: () => left || !scene.isConnected,
+    });
+    bindCopyButton({
+      button: shareBtn,
+      getValue: () => buildShareUrl('vibe', runCode),
+      status: standupStatus,
+      copiedText: 'Link copied',
+      copiedStatus: 'copied run link',
+      unavailableText: 'Share unavailable',
+      unavailableStatus: 'clipboard unavailable; copy the code above',
+      isDead: () => left || !scene.isConnected,
+    });
     let panel: HTMLElement | null = null;
     retro.addEventListener('click', () => {
       if (panel) {
