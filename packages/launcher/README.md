@@ -67,9 +67,9 @@ Node 22 or newer. That is the whole requirement, and an older Node is told so in
 
 Two things are optional and neither is bundled — the cabinet is complete without them:
 
-|                                                   | What it adds                                    | How                                  |
-| ------------------------------------------------- | ----------------------------------------------- | ------------------------------------ |
-| [Ollama](https://ollama.com) on `127.0.0.1:11434` | A model flies the bosses and writes their lines | Tick **Ollama bosses**, pick a model |
+|                                                   | What it adds                                    | How                                                                           |
+| ------------------------------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------- |
+| [Ollama](https://ollama.com) on `127.0.0.1:11434` | A model flies the bosses and writes their lines | Tick **Ollama bosses**, pick a model                                          |
 | A voice worker                                    | Every boss speaks aloud                         | Run `pnpm voice` in the repo (`VOICE_URL`; set `VOICE_TOKEN` beyond loopback) |
 
 Without a daemon the bosses fly their scripted phases, which is the game as designed. A model that hangs or fails is the script too, never a stall.

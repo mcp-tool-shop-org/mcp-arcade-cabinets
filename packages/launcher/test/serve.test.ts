@@ -1700,7 +1700,9 @@ describe('CSRF, chunked 413, status probes, file guards, and endless ceiling', (
         pipe: (dest: unknown) => void;
       };
       ee.pipe = () => {
-        queueMicrotask(() => ee.emit('error', Object.assign(new Error('EACCES'), { code: 'EACCES' })));
+        queueMicrotask(() =>
+          ee.emit('error', Object.assign(new Error('EACCES'), { code: 'EACCES' })),
+        );
       };
       return ee as unknown as ReturnType<typeof import('node:fs').createReadStream>;
     };

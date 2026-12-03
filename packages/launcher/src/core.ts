@@ -66,11 +66,7 @@ export const DEFAULT_PKG = '@mcptoolshop/ghost-on-the-menu';
  * The halt for a Node older than the floor, or null when the one running is
  * new enough.
  */
-export function nodeFloorHalt(
-  said: string,
-  floor: number,
-  pkg = DEFAULT_PKG,
-): string[] | null {
+export function nodeFloorHalt(said: string, floor: number, pkg = DEFAULT_PKG): string[] | null {
   const major = nodeMajor(said);
   if (major === null || major >= floor) return null;
   return [
