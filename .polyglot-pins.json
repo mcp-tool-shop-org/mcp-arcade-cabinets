@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "pins": {
+    "15495f4b673e85ac:hi": {
+      "lang": "hi",
+      "source": "MIT. Built by [MCP Tool Shop](https://mcp-tool-shop.github.io/).",
+      "translation": "MIT। [MCP Tool Shop](https://mcp-tool-shop.github.io/) द्वारा निर्मित।",
+      "pinnedAt": "2026-12-03T22:10:24.116Z"
+    },
+    "15495f4b673e85ac:ja": {
+      "lang": "ja",
+      "source": "MIT. Built by [MCP Tool Shop](https://mcp-tool-shop.github.io/).",
+      "translation": "MIT ライセンス。[MCP Tool Shop](https://mcp-tool-shop.github.io/) によって作成されました。",
+      "pinnedAt": "2026-12-03T22:10:24.038Z"
+    },
+    "86ca00a7ee285897:ja": {
+      "lang": "ja",
+      "source": "A live phosphor context-window action-puzzler. Cap oversized noise slabs under cyan signal roofs, press Compact to collapse primed chambers into summary shockwaves, guard three floor anchors, and trade three-word replay codes. Zero digits on the field.",
+      "translation": "ライブホスホアコンテキストウィンドウアクションパズル。青色の信号の屋根の下に、大きすぎるノイズスラブを配置し、「コンパクト」を押して、準備されたチャンバーを要約された衝撃波に崩壊させ、三つの床アンカーを保護し、三語のリプレイコードを交換します。フィールド上に数字は一切表示されません。",
+      "pinnedAt": "2026-12-03T22:10:24.037Z"
+    }
+  }
+}

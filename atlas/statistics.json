@@ -1398,8 +1398,8 @@
         "path": "apps/cabinets/vite.config.ts"
       },
       {
-        "commits": 16,
-        "lines": 607,
+        "commits": 17,
+        "lines": 649,
         "path": "atlas/README.md"
       },
       {
@@ -1408,18 +1408,18 @@
         "path": "atlas/boundaries.yaml"
       },
       {
-        "commits": 16,
-        "lines": 2882,
+        "commits": 17,
+        "lines": 3191,
         "path": "atlas/page.json"
       },
       {
-        "commits": 16,
-        "lines": 14373,
+        "commits": 17,
+        "lines": 14592,
         "path": "atlas/statistics.json"
       },
       {
-        "commits": 16,
-        "lines": 35894,
+        "commits": 17,
+        "lines": 36448,
         "path": "atlas/structure.json"
       },
       {
@@ -4498,9 +4498,9 @@
     "level": "full",
     "reason": "at least 30 qualifying commits, and at least 20 source files reach 10 revisions"
   },
-  "generatedAt": "2026-12-03T21:43:32.019Z",
+  "generatedAt": "2026-12-03T22:11:51.410Z",
   "generatedFrom": {
-    "commit": "a4098764a8422d4d79123383980f93e04d279bad"
+    "commit": "b359f55b703e1642ec5f5eaf7fa32cd695fffd43"
   },
   "packageImports": {
     "filesWithLeftOutImports": 0,
@@ -4794,43 +4794,43 @@
     {
       "a": "atlas/README.md",
       "b": "atlas/page.json",
-      "either": 14,
-      "shared": 14,
+      "either": 15,
+      "shared": 15,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/statistics.json",
-      "either": 14,
-      "shared": 14,
+      "either": 15,
+      "shared": 15,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/structure.json",
-      "either": 14,
-      "shared": 14,
+      "either": 15,
+      "shared": 15,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/statistics.json",
-      "either": 14,
-      "shared": 14,
+      "either": 15,
+      "shared": 15,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/structure.json",
-      "either": 14,
-      "shared": 14,
+      "either": 15,
+      "shared": 15,
       "strength": 1
     },
     {
       "a": "atlas/statistics.json",
       "b": "atlas/structure.json",
-      "either": 14,
-      "shared": 14,
+      "either": 15,
+      "shared": 15,
       "strength": 1
     },
     {
@@ -4991,16 +4991,16 @@
     "floor": "strong",
     "floorHeld": false,
     "floorTrigger": null,
-    "headDate": "2026-12-03T16:43:17-05:00",
-    "inScopeFiles": 808,
+    "headDate": "2026-12-03T16:43:42-05:00",
+    "inScopeFiles": 809,
     "pinnedStart": null,
     "priorFloor": "strong",
-    "qualifyingCommits": 418,
+    "qualifyingCommits": 419,
     "qualifyingMinimum": 30,
     "revisions": 5,
     "shared": 10,
     "sharedFloorUsed": 10,
-    "since": "2026-06-06T21:43:17.000Z",
+    "since": "2026-06-06T21:43:42.000Z",
     "sourceExtensions": [
       ".js",
       ".mjs",

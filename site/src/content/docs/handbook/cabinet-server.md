@@ -66,13 +66,13 @@ A take plays the moment its receipt is back if its line is still on the field, w
 The repo's root `Dockerfile` builds the server into one file on `node:22-alpine` (digest-pinned FROM lines, `linux/amd64` and `linux/arm64`) with the tool contract and the twenty tapes baked in. It lists its six tools within a fraction of a second under the Docker MCP Toolkit's budget of one CPU and two gigabytes, and needs no network to list or to play. An optional read-only overlay (`CABINET_TAPES_USER`, Catalog volume `{{tapes}}:/tapes-user`) lists extra operator tapes beside those twenty; receipts stay off the menu. Host-only compose for a local image is `voice/compose.host.yaml` — not in the Catalog listing.
 
 ```bash
-docker run -i --rm --network none --cpus 1 --memory 2g ghcr.io/mcp-tool-shop-org/mcp-arcade-cabinets:0.13.3
+docker run -i --rm --network none --cpus 1 --memory 2g ghcr.io/mcp-tool-shop-org/mcp-arcade-cabinets:0.14.0
 ```
 
 Since 0.11.0 the same image carries the typing cabinet's server as well; `CABINET=vibe` selects it and everything else stays the shooter, so an existing `docker run` keeps meaning what it meant:
 
 ```bash
-docker run -i --rm --network none --cpus 1 --memory 2g -e CABINET=vibe ghcr.io/mcp-tool-shop-org/mcp-arcade-cabinets:0.13.3
+docker run -i --rm --network none --cpus 1 --memory 2g -e CABINET=vibe ghcr.io/mcp-tool-shop-org/mcp-arcade-cabinets:0.14.0
 ```
 
 Since 0.12.0 both servers answer `--version`, `--help` and `-h` on stdout and exit without starting a cabinet (the help carries that cabinet's levers and the image's variable table), register the stop signals so `docker stop` ends the container at once, and treat an unset `VOICE_URL` as no voice, so a start that says nothing plays silent and `speak` says so rather than probing a port nobody configured.
@@ -93,7 +93,7 @@ KOKORO_DIR=/path/to/kokoro VOICE_TOKEN=<token> VOICE_HOST=0.0.0.0 pnpm voice
 docker run -i --rm -e VOICE_URL=http://host.docker.internal:7788 -e VOICE_TOKEN=<token> mcp-arcade-cabinets
 ```
 
-Without a worker the cabinet is silent and says so. The Docker MCP Catalog entry lives under `catalog/` in the repo (silent card, `disableNetwork: true`, no voice in the image); the published image is `ghcr.io/mcp-tool-shop-org/mcp-arcade-cabinets:0.13.3`. The image carries both Ghost on the Menu (default / `CABINET=ghost`) and Vibe Typer (`CABINET=vibe`), while the Docker MCP Catalog listing describes Ghost on the Menu. `COMPACT!` has no MCP server and is not included in the container.
+Without a worker the cabinet is silent and says so. The Docker MCP Catalog entry lives under `catalog/` in the repo (silent card, `disableNetwork: true`, no voice in the image); the published image is `ghcr.io/mcp-tool-shop-org/mcp-arcade-cabinets:0.14.0`. The image carries both Ghost on the Menu (default / `CABINET=ghost`) and Vibe Typer (`CABINET=vibe`), while the Docker MCP Catalog listing describes Ghost on the Menu. `COMPACT!` has no MCP server and is not included in the container.
 
 ## Not in this layer
 

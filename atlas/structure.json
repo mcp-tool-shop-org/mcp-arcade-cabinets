@@ -43,7 +43,7 @@
       "externals": 0,
       "files": [
         {
-          "hash": "1ee9d0acefb3422dd364c528396f09baf1331659e0669e700d974f533140507d",
+          "hash": "bea4e353928029256e4b093f2c22a661bafdf942cc98c4588ce6c0bbe9a6ca57",
           "path": "packages/cabinet-server/package.json"
         },
         {
@@ -856,7 +856,7 @@
               "line": 94
             }
           ],
-          "hash": "d9da01ffbc18e8a6baa2aa0d3089ac0ee231d1ef9c910db82cf3a80589a8e991",
+          "hash": "e39e732e623f4f2fb2632469e4926256ad93c16da3ddf190f5964047dac9af8c",
           "importNames": [
             {
               "form": "import",
@@ -1026,7 +1026,7 @@
               "line": 590
             }
           ],
-          "hash": "2f27c38a687b2a28574128b3ee475fa6445ec76e286394272cb3d6b875b10f4c",
+          "hash": "b5955b86f13ebcf3da05160016b9d76d3bafd29e31751a0b3c62c96ff3c7338d",
           "importNames": [
             {
               "form": "import",
@@ -3064,7 +3064,7 @@
           "path": "apps/cabinets/index.html"
         },
         {
-          "hash": "063780764647cd756a9b4d29d55d66086c807142e1091e90e26adf760ef67d4c",
+          "hash": "ee061e526e9638fc11adda3a3596656f06e8a9bb16b175aa28676b42f94a70b6",
           "path": "apps/cabinets/package.json"
         },
         {
@@ -6498,7 +6498,7 @@
           "path": "packages/compact/README.md"
         },
         {
-          "hash": "fed02451dd39714930f38ac7c528af59b213ebc0fe36a41d503b4cac0d8d7430",
+          "hash": "25b7507b8696fb8ac1251d806cd17cc58642f748ebd332daf973c56067119f8b",
           "path": "packages/compact/package.json"
         },
         {
@@ -8261,7 +8261,7 @@
           "path": "packages/ghost-on-the-menu/README.md"
         },
         {
-          "hash": "d5217f510b2da04cb7881ddbb44844ad5c60cbd536bd3ac83acfb6e2819fd7d6",
+          "hash": "d03b06a5ba2be18b35e01b4999915ce2bc20c7d2f3b88178dfea62c1cd43d6bf",
           "path": "packages/ghost-on-the-menu/package.json"
         },
         {
@@ -10224,11 +10224,11 @@
           "path": "packages/launcher/LICENSE"
         },
         {
-          "hash": "3709459727ef92d318504728af222184a8824aadafeb68e917885c614e82e4cb",
+          "hash": "f19fdb3b3dec415992919c76665dc3965244bba27163119c02c637b411920ca8",
           "path": "packages/launcher/README.md"
         },
         {
-          "hash": "61d5f7e4e3e85d5958eef74285a20a3a548833ffbe882273fb67b41a61246d4b",
+          "hash": "1b331daaed45b4df56da2e6c128b120d1c532af4f77476ae844d204d36adda7c",
           "path": "packages/launcher/package.json"
         },
         {
@@ -11429,7 +11429,7 @@
           "path": "packages/launcher-vibe-typer/README.md"
         },
         {
-          "hash": "cddf0c7eb0ac41964e4ca0b7c0ba171a543851486c3c283f73cadde0692e5756",
+          "hash": "553d2f265ee0658b042e7e714269352fdb5d9bd965066de589f6f51bb4631437",
           "path": "packages/launcher-vibe-typer/package.json"
         },
         {
@@ -12049,6 +12049,10 @@
           "path": ".gitignore"
         },
         {
+          "hash": "e1f3ffd3e03a8c6a554d8ec14d88c4b2c1d5e6b70822bedc11a5444b201a2fe6",
+          "path": ".polyglot-pins.json"
+        },
+        {
           "hash": "a6feb17faee9fe55daf3a0ea8bfdaaedbfdf7f8c822fe776c5c564b5f1a6636f",
           "path": ".prettierignore"
         },
@@ -12057,11 +12061,11 @@
           "path": ".prettierrc"
         },
         {
-          "hash": "3e94beddda86021ace9861839c798d62ed97a0c418fc9a560c2a5fb6fd27e704",
+          "hash": "0bb84df625a67a918d452ed25f32abe10ae48e110d12f8d507769cfe285eb83e",
           "path": "CHANGELOG.md"
         },
         {
-          "hash": "b4ead6a395f61d8988a662fcd9e5999f40f4f53afb72f53ed567904d6b2370c1",
+          "hash": "af004507028fd03285016a5c3c779b7a941a32c6b8417a1f8550e84408e1424f",
           "path": "CLAUDE.md"
         },
         {
@@ -12069,7 +12073,7 @@
           "path": "Dockerfile"
         },
         {
-          "hash": "18cd4594e28076984e28ede27cfcc9825fc3552b8c4cb51fe7cbaf48b04a752e",
+          "hash": "aac70df47ad99a08aa26f5d50840b486cbb3e7de6e7d78cf560fd9a9864e7caf",
           "path": "HANDOFF.md"
         },
         {
@@ -12077,43 +12081,43 @@
           "path": "LICENSE"
         },
         {
-          "hash": "1cf4504d8d2c5e030c486d66b0f0e3bc4364d7cb00cbc55a29ae25bec0a23ff8",
+          "hash": "941538a06c302600e26aed3fd034e7652fa02d421aae37c657b09d32cffd2c93",
           "path": "README.es.md"
         },
         {
-          "hash": "fa48d43494879440fec425fe3b86f14ba43103634304c8cfe35b91a8d09e6bae",
+          "hash": "35a6031b3edb60c091b8cdac4d283dd2b8291cd71b570af0d184628f18829b3d",
           "path": "README.fr.md"
         },
         {
-          "hash": "337c449fd21b1cccd1dfe975f8a6206bbedf58fd7135566239a1025f3879b17a",
+          "hash": "7648566f212c59034f222ddf706e82d91adf8459588e5bb53a3e151eb03afa98",
           "path": "README.hi.md"
         },
         {
-          "hash": "17de0ee6f1a26728b3fa7651e6c783a6968b2a38d59e81d967b03d2fe24b1d4b",
+          "hash": "9f667b4d0a3a7d7b00b315beeba782d505a4b23f47bd881fd3474b6527f26423",
           "path": "README.it.md"
         },
         {
-          "hash": "a5d1e12f33fc7dfcb4c73388295df8a213425e82b0d95ec531de50810e4a78d3",
+          "hash": "48eaf03f03a0a72eac8e68730a26482a1afe68af755e987f5d96421a74b9decf",
           "path": "README.ja.md"
         },
         {
-          "hash": "9116d46d4ac91476d6e05521a30cfd8598a4e4533c81748c35601fd9ae73a390",
+          "hash": "d95c3fa5eaaf727b55183319788dbc7ea6fb0bb2a505a31a44a83179d8b39ea3",
           "path": "README.md"
         },
         {
-          "hash": "762bc59cdcd6c9a47c974642bf16ed0037047a6a030d0eaa9130ab28df632cb9",
+          "hash": "2eb38014b680cc856e6191f3280e6cc501c5fcc3a55295622fb977b84b66a1c2",
           "path": "README.pt-BR.md"
         },
         {
-          "hash": "dd38552337432a8bda32361954a74bf771960739d96f9e231676e093807380a8",
+          "hash": "cdd46c52ca4121f1c96cfb25d49106176462bbbf8ed1c8de98c544dfac1ae9ca",
           "path": "README.zh.md"
         },
         {
-          "hash": "f27bbd0be5671fd5f66c3b1c9e6f640f6b3c9225746bf83f94b86b0bdf8a1af6",
+          "hash": "74382ffc1eb1a46b9fd80c25308200b6fb047fa10e350c5a6e28cf1462d72bb5",
           "path": "SECURITY.md"
         },
         {
-          "hash": "fb6fbef1ae7bf1a061632200c196a175f0bc81b9ab4602d33a98c5801d64ce37",
+          "hash": "cfd1c939fa51fe524de4e75c9cf0aaba506f2f05deca1a442141306ef25ba84a",
           "path": "SHIP_GATE.md"
         },
         {
@@ -12177,7 +12181,7 @@
           "path": "eslint.config.js"
         },
         {
-          "hash": "70d98796555e7da9d3b6eecc8236999036c973f51fba3e611593c9734dacf509",
+          "hash": "5a21aea45d6d484072305ddcb1fe1cb7fedebf02f24e1402196c1812cef2149b",
           "path": "package.json"
         },
         {
@@ -13644,11 +13648,11 @@
           "path": "site/astro.config.mjs"
         },
         {
-          "hash": "61c0462aa4b06fe356fc792c69d741fb4e9016c3db4fa08fd21f25110493aba6",
+          "hash": "b2da0f62faf918db0ae35d45e5526405383f38f2fe9091dd6e569c9902639185",
           "path": "site/package-lock.json"
         },
         {
-          "hash": "7558510fcd259279cf78cafbc7c97b6aa696ee524333622470b4fccb849ee4c5",
+          "hash": "50832d7251d0f4f66134be5a1f5d1f5cc1df7e07e3dd276a99a893dbaf3053e7",
           "path": "site/package.json"
         },
         {
@@ -13707,7 +13711,7 @@
           "path": "site/src/content/docs/handbook/architecture.md"
         },
         {
-          "hash": "99171365fbbe849bc9614f0941cc76e1421c19c7909c187d7990b12a1cecdcfa",
+          "hash": "2a6740f458014f5a4ae096082785fbdc17b23175b9e279298acfb11695e79c55",
           "path": "site/src/content/docs/handbook/cabinet-server.md"
         },
         {
@@ -13735,7 +13739,7 @@
           "path": "site/src/content/docs/handbook/reference.md"
         },
         {
-          "hash": "f8fddf516325f1ea39f2be4639ffde4240e8298c04bcd27c51ca1f5f07588ea7",
+          "hash": "26ddf81fbc61ab836b696f9b090e9386637bbf53057da6ca52e182f3516cf518",
           "path": "site/src/content/docs/handbook/security.md"
         },
         {
@@ -13941,7 +13945,7 @@
       "externals": 0,
       "files": [
         {
-          "hash": "3f06afc95126dc168b0f0df8e66beef3f84ac92cb0064abc19be94d6c11c5de1",
+          "hash": "c5d1f39dd6fa9425cf0dde03e46ff664d9d7958e64b2b86477bf8239925e1d94",
           "path": "packages/tape-core/package.json"
         },
         {
@@ -14614,7 +14618,7 @@
           "path": "packages/vibe-typer/authoring/2026-09-17-041119373-snippet-reactions.json"
         },
         {
-          "hash": "d70d0b4666f58f97eccffaf252f23da5b2367825dd2b92f604136eab9a8225ac",
+          "hash": "f5cbff1624b9380607ff79318ef06846d95dfcb79ebe3b85247c6f06687143b0",
           "path": "packages/vibe-typer/package.json"
         },
         {
@@ -19467,8 +19471,8 @@
   ],
   "engine": "1.27.0",
   "generatedFrom": {
-    "commit": "a4098764a8422d4d79123383980f93e04d279bad",
-    "tracked": 803
+    "commit": "b359f55b703e1642ec5f5eaf7fa32cd695fffd43",
+    "tracked": 804
   },
   "landings": [
     {
@@ -22549,7 +22553,7 @@
       "private": true,
       "role": "member",
       "roleFrom": "packages in pnpm-workspace.yaml",
-      "version": "0.13.3"
+      "version": "0.14.0"
     },
     {
       "name": "mcp-arcade-cabinets",
@@ -22557,7 +22561,7 @@
       "private": true,
       "role": "root",
       "roleFrom": "the root manifest",
-      "version": "0.13.3"
+      "version": "0.14.0"
     },
     {
       "name": "@mcp-arcade-cabinets/cabinet-server",
@@ -22565,7 +22569,7 @@
       "private": true,
       "role": "member",
       "roleFrom": "packages in pnpm-workspace.yaml",
-      "version": "0.13.3"
+      "version": "0.14.0"
     },
     {
       "name": "@mcp-arcade-cabinets/compact",
@@ -22573,7 +22577,7 @@
       "private": true,
       "role": "member",
       "roleFrom": "packages in pnpm-workspace.yaml",
-      "version": "0.13.3"
+      "version": "0.14.0"
     },
     {
       "name": "@mcp-arcade-cabinets/ghost-on-the-menu",
@@ -22581,21 +22585,21 @@
       "private": true,
       "role": "member",
       "roleFrom": "packages in pnpm-workspace.yaml",
-      "version": "0.13.3"
+      "version": "0.14.0"
     },
     {
       "name": "@mcptoolshop/vibe-typer",
       "path": "packages/launcher-vibe-typer/package.json",
       "role": "member",
       "roleFrom": "packages in pnpm-workspace.yaml",
-      "version": "0.13.3"
+      "version": "0.14.0"
     },
     {
       "name": "@mcptoolshop/ghost-on-the-menu",
       "path": "packages/launcher/package.json",
       "role": "member",
       "roleFrom": "packages in pnpm-workspace.yaml",
-      "version": "0.13.3"
+      "version": "0.14.0"
     },
     {
       "name": "@mcp-arcade-cabinets/tape-core",
@@ -22603,7 +22607,7 @@
       "private": true,
       "role": "member",
       "roleFrom": "packages in pnpm-workspace.yaml",
-      "version": "0.13.3"
+      "version": "0.14.0"
     },
     {
       "name": "@mcp-arcade-cabinets/vibe-typer",
@@ -22611,7 +22615,7 @@
       "private": true,
       "role": "member",
       "roleFrom": "packages in pnpm-workspace.yaml",
-      "version": "0.13.3"
+      "version": "0.14.0"
     },
     {
       "name": "site",
@@ -22619,7 +22623,7 @@
       "private": true,
       "role": "installed",
       "roleFrom": "door Site, job build, step Install site dependencies: npm ci in site",
-      "version": "0.13.3"
+      "version": "0.14.0"
     }
   ],
   "overlaps": [],
@@ -22965,7 +22969,7 @@
       "name": "@mcptoolshop/vibe-typer",
       "purl": "pkg:npm/%40mcptoolshop/vibe-typer",
       "repository": "https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets",
-      "version": "0.13.3"
+      "version": "0.14.0"
     },
     {
       "doors": [
@@ -22976,7 +22980,7 @@
       "name": "@mcptoolshop/ghost-on-the-menu",
       "purl": "pkg:npm/%40mcptoolshop/ghost-on-the-menu",
       "repository": "https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets",
-      "version": "0.13.3"
+      "version": "0.14.0"
     }
   ],
   "submodules": [],

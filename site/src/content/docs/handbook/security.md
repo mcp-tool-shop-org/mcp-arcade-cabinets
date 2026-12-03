@@ -27,4 +27,4 @@ The sprite images were generated on a partner image API through Comfy Cloud and 
 
 ## Reporting
 
-See [SECURITY.md](https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets/blob/main/SECURITY.md) in the repo for the reporting address and response timeline. Supported versions: `0.13.x` (current release: `0.13.3`).
+See [SECURITY.md](https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets/blob/main/SECURITY.md) in the repo for the reporting address and response timeline. Supported versions: `0.14.x` (current release: `0.14.0`).

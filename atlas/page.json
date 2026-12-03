@@ -98,68 +98,26 @@
   ],
   "changes": {
     "fileCounts": {
-      "added": 3,
+      "added": 1,
       "assigned": 0,
-      "changed": 28,
+      "changed": 29,
       "moved": 0,
-      "parts": 8,
-      "removed": 1,
+      "parts": 10,
+      "removed": 0,
       "unassigned": 0
     },
     "items": [
       {
-        "kind": "door",
-        "sentence": "CI now also runs packages/launcher-vibe-typer/scripts/build.mjs, packages/launcher-vibe-typer/src/cli.ts, packages/launcher/scripts/build.mjs and 2 more.",
-        "subjects": [
-          ".github/workflows/ci.yml",
-          "packages/launcher-vibe-typer/scripts/build.mjs",
-          "packages/launcher-vibe-typer/src/cli.ts",
-          "packages/launcher/scripts/build.mjs",
-          "packages/launcher/src/cli.ts",
-          "packages/vibe-typer/test/runcode.test.ts"
-        ]
-      },
-      {
-        "kind": "door",
-        "sentence": "Site now also runs packages/vibe-typer/test/runcode.test.ts.",
-        "subjects": [
-          ".github/workflows/pages.yml",
-          "packages/vibe-typer/test/runcode.test.ts"
-        ]
-      },
-      {
-        "kind": "door",
-        "sentence": "Publish now also runs packages/vibe-typer/test/runcode.test.ts.",
-        "subjects": [
-          ".github/workflows/release.yml",
-          "packages/vibe-typer/test/runcode.test.ts"
-        ]
-      },
-      {
-        "kind": "sequence",
-        "sentence": "In packages/cabinet-server/src/server.ts, `startStdio` gained a step, `probeVoiceHealth`, before `hostForRound`.",
-        "subjects": [
-          "packages/cabinet-server/src/server.ts"
-        ]
-      },
-      {
-        "kind": "sequence",
-        "sentence": "In packages/cabinet-server/src/server.ts, `startStdio` lost a step, `voiceHealth`.",
-        "subjects": [
-          "packages/cabinet-server/src/server.ts"
-        ]
-      },
-      {
         "kind": "counts",
-        "sentence": "3 files added, 1 removed and 28 changed content, across 8 parts.",
+        "sentence": "Nothing structural changed since 2026-12-03; 1 file added and 29 changed content.",
         "subjects": []
       }
     ],
     "since": {
-      "commit": "ae35d0ccea7ac0e57694f3747298848ea09928c0",
-      "generatedAt": "2026-12-03T21:09:11.373Z"
+      "commit": "a4098764a8422d4d79123383980f93e04d279bad",
+      "generatedAt": "2026-12-03T21:43:32.019Z"
     },
-    "unchanged": false
+    "unchanged": true
   },
   "changesTogether": [
     {
@@ -228,7 +186,7 @@
     "Window: 180 days; a pair counts from 10 shared commits, since 52 source files reach 10 revisions; the floor falls to 3 when fewer than 20 do."
   ],
   "changesTogetherWithTests": 9,
-  "commit": "a4098764a8422d4d79123383980f93e04d279bad",
+  "commit": "b359f55b703e1642ec5f5eaf7fa32cd695fffd43",
   "defaultBranch": "main",
   "derived": "16 parts, mostly TypeScript (186 files), JavaScript (25), Python (6), Astro (2), CSS (2) and HTML (1). Work enters through 6 doors; the busiest is CI, which reaches 12 parts. It publishes @mcptoolshop/ghost-on-the-menu (packages/launcher) and @mcptoolshop/vibe-typer (packages/launcher-vibe-typer) to npm. It deploys a site to GitHub Pages. People run ghost-on-the-menu and vibe-typer.",
   "doors": [
@@ -984,7 +942,7 @@
       ]
     }
   ],
-  "generatedAt": "2026-12-03T21:43:32.019Z",
+  "generatedAt": "2026-12-03T22:11:51.410Z",
   "limits": [
     "8 imports could not be resolved: `packages/compact/scripts/sweep-band.mjs` imports a path built at run time; `packages/launcher/scripts/build.mjs` imports a path built at run time; `packages/launcher/src/serve.ts` imports a path built at run time, twice; and 4 more.",
     "8 writes and 11 reads use paths built at run time and are not named here.",
