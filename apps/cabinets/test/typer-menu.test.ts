@@ -260,14 +260,43 @@ describe('the seed box', () => {
     expect(opts.endless).toBe(true);
     expect(opts.code).toBe(code.toLowerCase());
     expect(box.value, 'kept whole, not cut to a seed').toBe(code.toLowerCase());
-    // One wrong letter is told so under the box, and nothing mounts.
+    // One wrong letter is told so under the box with ARIA error state and clears on edit.
     const before = calls.length;
     box.value = code.slice(0, -1) + (code.endsWith('7') ? '8' : '7');
     play.click();
     expect(vi.mocked(mountVibeTyper).mock.calls.length).toBe(before);
-    expect(wrap.querySelector('[aria-label="run code status"]')!.textContent).toBe(
-      'that run code has a typo in it',
-    );
+    const status = wrap.querySelector('#vibe-code-status')!;
+    expect(status.getAttribute('aria-live')).toBe('polite');
+    expect(status.textContent).toContain('that run code has a typo in it');
+    expect(status.textContent).toContain('clear the box');
+    expect(box.getAttribute('aria-invalid')).toBe('true');
+    expect(box.getAttribute('aria-describedby')).toBe('vibe-code-status');
+    expect(document.activeElement).toBe(box);
+
+    box.value = '';
+    box.dispatchEvent(new Event('input'));
+    expect(box.getAttribute('aria-invalid')).toBeNull();
+    expect(box.getAttribute('aria-describedby')).toBeNull();
+    expect(status.textContent).toBe('');
+  });
+
+  it('plays arbitrary 16-17 alphanumeric seed phrases without misreading them as broken run codes', async () => {
+    const played = await playWith('summergardenwalks');
+    expect(typeof played).toBe('number');
+    expect(readVibePrefs().seed).toBe('summergardenwalks'.slice(0, SEED_MAX));
+    expect(wrap.querySelector('#vibe-code-status')!.textContent).toBe('');
+  });
+
+  it('sets aria-pressed on selected Vibe Typer product and Endless rows', async () => {
+    await paint();
+    const btns = [...wrap.querySelectorAll('.vibe-levels button.tape-name')] as HTMLButtonElement[];
+    expect(btns.filter((b) => b.getAttribute('aria-pressed') === 'true')).toHaveLength(1);
+    const endlessBtn = btns.at(-1)!;
+    expect(endlessBtn.textContent).toBe('Endless');
+    expect(endlessBtn.getAttribute('aria-pressed')).toBe('false');
+    endlessBtn.click();
+    expect(endlessBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(btns[0]!.getAttribute('aria-pressed')).toBe('false');
   });
 
   it('plays, stores and shows one seed, however long it was typed', async () => {

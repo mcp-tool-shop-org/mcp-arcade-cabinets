@@ -288,6 +288,10 @@ describe('the gate halts', () => {
     const bare = loose();
     bare.user!.reviewsByProduct = { 'cat-website': [] };
     expect(() => loadPatterns(bare)).toThrow('patterns/user.json: reviewsByProduct.cat-website');
+
+    const proto = loose();
+    proto.user!.reactionsByTopic = JSON.parse('{"__proto__": ["it is tidy"]}');
+    expect(() => loadPatterns(proto)).toThrow('patterns/user.json: reactionsByTopic');
   });
 
   // Every other lever in the file halts on a bad key. A review keyed to a
@@ -352,6 +356,21 @@ describe('the gate halts', () => {
     const band = clone(RAW);
     band.levels.levels[0]!.bandMax = 0;
     expect(() => loadPatterns(band)).toThrow('patterns/levels.json: levels.0.bandMax');
+
+    // More than 32 listed levels overflows BITS_V2.levelIndex in runcode.ts.
+    const tooMany = loose();
+    const baseLevels = rowsOf(tooMany);
+    while (baseLevels.length < 33) {
+      const sample = clone(baseLevels[0]!);
+      sample.id = `extra-level-${baseLevels.length}`;
+      delete sample.snippets;
+      baseLevels.push(sample);
+    }
+    expect(() => loadPatterns(tooMany)).toThrow('patterns/levels.json: levels');
+
+    const lowCap = loose();
+    (lowCap.score!.hardcore as { hypeCap: number }).hypeCap = 0.5;
+    expect(() => loadPatterns(lowCap)).toThrow('patterns/score.json: hardcore.hypeCap');
   });
 
   it('halts on a missing beat word and on a beat word that cannot be said', () => {
@@ -449,7 +468,7 @@ describe('the user has one voice', () => {
 
 describe('the two forbidden lists', () => {
   it('is the same regular expression Ghost uses', () => {
-    const file = path.resolve('packages/ghost-on-the-menu/src/patterns.ts');
+    const file = path.resolve(__dirname, '../../ghost-on-the-menu/src/patterns.ts');
     const source = readFileSync(file, 'utf8');
     const match = /const VOICE_FORBIDDEN =\s*(\/[^\n]*\/i);/.exec(source);
     expect(match).not.toBeNull();
@@ -482,7 +501,10 @@ describe('the quick sync is not the user talking', () => {
    * "Their tics" is one.
    */
   function userTics(): string[] {
-    const sheet = readFileSync(path.resolve('packages/vibe-typer/patterns/voice/user.md'), 'utf8');
+    const sheet = readFileSync(
+      path.resolve(__dirname, '..', 'patterns', 'voice', 'user.md'),
+      'utf8',
+    );
     const section = /^## Their tics$([\s\S]*?)^## /m.exec(sheet);
     expect(section, 'the user sheet still lists the tics').not.toBeNull();
     const tics = [...section![1]!.matchAll(/`([^`]+)`/g)].map((m) => head(normalize(m[1] ?? '')));

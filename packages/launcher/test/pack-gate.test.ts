@@ -46,7 +46,7 @@ import {
 const BEDS = VIBE_TRACK_KEYS;
 
 /**
- * The shooter's eight, read off the gate the same way. The shooter's beds were
+ * The shooter's seven, read off the gate the same way. The shooter's beds were
  * a directory-only requirement until the music pass made each one a
  * two-minute piece; the requirement is per file now, and a gate nobody has
  * watched go red is a gate nobody knows the shape of.
@@ -83,10 +83,10 @@ const NEEDLES: Record<Cabinet, string[]> = {
   vibe: ['data-vibe-seat', '/cabinet/endless', '/ollama/api/tags', 'data-vibe-voice'],
 };
 
-/** The other cabinet's mark, which must NOT be in this cabinet's bundle. */
-const ABSENT: Record<Cabinet, string> = {
-  ghost: 'data-vibe-seat',
-  vibe: 'Ollama bosses',
+/** Needles that must NOT appear in each cabinet's bundle (other cabinets + COMPACT!). */
+const ABSENT_ALL: Record<Cabinet, string[]> = {
+  ghost: ['data-vibe-seat', '/cabinet/endless', 'data-vibe-voice', 'compact.prefs', 'COMPACT!'],
+  vibe: ['Ollama bosses', 'data-local-seats', '/ollama/api/generate', 'compact.prefs', 'COMPACT!'],
 };
 
 /** The name each cabinet's stdio server answers `initialize` with. */
@@ -109,6 +109,10 @@ interface Fake {
   stray?: string;
   /** What to write into `cabinet-stdio.js`; the cabinet's own mark by default. */
   stdio?: string;
+  /** What to write into `cabinet-server.js`; valid exports by default. */
+  server?: string;
+  /** Leave `dist/tapes` empty of `.tape.json` files. */
+  noTapes?: boolean;
   /** Leave `play/assets` out, the way a shell copied without it would. */
   noAssets?: boolean;
 }
@@ -127,7 +131,12 @@ async function buildFakeDist(pkg: string, fake: Fake): Promise<void> {
   await mkdir(path.join(play, ...TRACK_DIR[cabinet]), { recursive: true });
   if (fake.stray) await mkdir(path.join(play, fake.stray), { recursive: true });
   await mkdir(path.join(dist, 'tapes'), { recursive: true });
-  for (const f of ['cli.js', 'cabinet-server.js']) await writeFile(path.join(dist, f), '');
+  if (!fake.noTapes) await writeFile(path.join(dist, 'tapes', 'sample.tape.json'), '{}');
+  await writeFile(path.join(dist, 'cli.js'), '');
+  await writeFile(
+    path.join(dist, 'cabinet-server.js'),
+    fake.server ?? 'export function askSayFor() {}\nexport function askEndlessFor() {}\n',
+  );
   await writeFile(path.join(dist, 'cabinet-stdio.js'), fake.stdio ?? STDIO[cabinet]);
   await writeFile(path.join(play, 'index.html'), '');
   if (!fake.noAssets) {
@@ -273,12 +282,16 @@ describe('the play bundle the gate will accept', () => {
       expect(said).toContain(`VITE_CABINET=${cabinet}`);
     });
 
-    it(`halts when the ${cabinet} bundle still carries the other cabinet`, async () => {
-      const pkg = await fakePackage({ cabinet, plant: ABSENT[cabinet] });
-      const { halted, said } = await runGate(pkg, cabinet);
-      expect(halted).toBe(true);
-      expect(said).toContain('is carrying the other cabinet');
-      expect(said).toContain('still in the bundle');
+    it(`halts when the ${cabinet} bundle still carries another cabinet or COMPACT!`, async () => {
+      for (const planted of ABSENT_ALL[cabinet]) {
+        const pkg = await fakePackage({ cabinet, plant: planted });
+        const { halted, said } = await runGate(pkg, cabinet);
+        expect(halted, planted).toBe(true);
+        expect(said, planted).toContain('is carrying the other cabinet');
+        expect(said, planted).toContain('still in the bundle');
+        await rm(pkg, { recursive: true, force: true });
+        dir = null;
+      }
     });
   }
 });
@@ -492,5 +505,35 @@ describe('the arguments the pack script will act on', () => {
     }
     // The shape the wrapper hands over when it is given nothing.
     expect(parsePackArgs(['--cabinet', 'vibe'])).toEqual({ cabinet: 'vibe', check: false });
+  });
+});
+
+describe('cabinet-server.js exports and bundled tapes gate', () => {
+  it('halts when dist/tapes contains no .tape.json files', async () => {
+    const pkg = await fakePackage({ cabinet: 'ghost', noTapes: true });
+    const { halted, said } = await runGate(pkg, 'ghost');
+    expect(halted).toBe(true);
+    expect(said).toContain('no .tape.json files');
+  });
+
+  it('halts when cabinet-server.js is missing the cabinet export', async () => {
+    const ghostPkg = await fakePackage({
+      cabinet: 'ghost',
+      server: 'export function askEndlessFor() {}\n',
+    });
+    const ghostRes = await runGate(ghostPkg, 'ghost');
+    expect(ghostRes.halted).toBe(true);
+    expect(ghostRes.said).toContain('missing askSayFor');
+
+    await rm(ghostPkg, { recursive: true, force: true });
+    dir = null;
+
+    const vibePkg = await fakePackage({
+      cabinet: 'vibe',
+      server: 'export function askSayFor() {}\n',
+    });
+    const vibeRes = await runGate(vibePkg, 'vibe');
+    expect(vibeRes.halted).toBe(true);
+    expect(vibeRes.said).toContain('missing askEndlessFor');
   });
 });

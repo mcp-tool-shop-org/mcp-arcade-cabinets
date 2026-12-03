@@ -8,7 +8,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { describe, expect, it, vi } from 'vitest';
 
-import { cliError, isMain, parseArgv, readJsonFile, requirePort } from '../lib/cli.mjs';
+import {
+  cliError,
+  isMain,
+  parseArgv,
+  readJsonFile,
+  requireHttpUrl,
+  requirePort,
+} from '../lib/cli.mjs';
 
 const SCRIPTS = fileURLToPath(new URL('..', import.meta.url));
 const selfUrl = pathToFileURL(path.join(SCRIPTS, 'play.mjs')).href;
@@ -83,7 +90,32 @@ describe('parseArgv is the one parser (F-df9afb08)', () => {
     );
     expect(codes[0]).toBe(2);
     expect(stderr).toMatch(/unknown flag --por/);
+    expect(stderr).toMatch(/did you mean --port\?/);
     expect(stderr).toMatch(/usage: pnpm voice/);
+  });
+
+  it('diagnoses single-dash flags with suggestions and passes negative numbers as flag values (F-37b13470)', () => {
+    const single = holdExit(() =>
+      parseArgv(['-tier', '1'], new Set(['tier', 'bot']), { usage: 'usage: pnpm test:play' }),
+    );
+    expect(single.codes[0]).toBe(2);
+    expect(single.stderr).toMatch(/unknown single-dash flag -tier/);
+    expect(single.stderr).toMatch(/did you mean --tier\?/);
+
+    const typoSingle = holdExit(() =>
+      parseArgv(['-chek'], new Set(['check', 'port']), { booleans: new Set(['check']) }),
+    );
+    expect(typoSingle.codes[0]).toBe(2);
+    expect(typoSingle.stderr).toMatch(/did you mean --check\?/);
+
+    const neg = parseArgv(['--tier', '-1'], new Set(['tier', 'bot']));
+    expect(neg.flags).toEqual({ tier: '-1' });
+
+    const missing = holdExit(() =>
+      parseArgv(['--tier', '--bot', 'idle'], new Set(['tier', 'bot'])),
+    );
+    expect(missing.codes[0]).toBe(2);
+    expect(missing.stderr).toMatch(/missing value for --tier/);
   });
 
   it('a value given to a boolean flag is refused rather than swallowed', () => {
@@ -126,5 +158,21 @@ describe('readJsonFile names the file, never a stack (F-df9afb08)', () => {
   it('cliError carries its exit code', () => {
     expect(cliError('nope').exitCode).toBe(2);
     expect(cliError('nope', 1).exitCode).toBe(1);
+  });
+
+  it('requireHttpUrl blocks IPv6 link-local and mapped metadata hosts while allowing ::1 (F-e2947051)', () => {
+    expect(requireHttpUrl('http://[::1]:11434/', '--ollama')).toBe('http://[::1]:11434');
+    for (const bad of [
+      'http://[fe80::1]:11434',
+      'http://[febf::1]/',
+      'http://[::ffff:169.254.169.254]/',
+      'http://[::ffff:a9fe:a9fe]/',
+      'http://169.254.169.254/',
+      'http://metadata.google.internal/',
+    ]) {
+      const { codes, stderr } = holdExit(() => requireHttpUrl(bad, '--ollama'));
+      expect(codes[0], bad).toBe(2);
+      expect(stderr, bad).toMatch(/not allowed/);
+    }
   });
 });

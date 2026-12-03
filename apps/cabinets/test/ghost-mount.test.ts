@@ -7,6 +7,10 @@
 // is checked here is the wiring, not the game. The play-through belongs to
 // `pnpm test:play ghost`.
 
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TRACK_KEYS } from '@mcp-arcade-cabinets/ghost-on-the-menu';
@@ -1101,5 +1105,392 @@ describe('the zones a finger plays the field with', () => {
     pad('right').dispatchEvent(pointer('pointerup', 2));
     expect(game.debug().input.toX).toBeUndefined();
     game.unmount();
+  });
+});
+
+describe('input resets, closed AudioContext, and unmount/prefetch safety in ghost.ts', () => {
+  it('handles A/D case release with Shift, ignores modified shortcuts, and releases keys and zones on blur, hidden visibility, and lostpointercapture', () => {
+    const game = mount();
+    const pointer = (type: string, id: number): Event => {
+      const e = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(e, 'pointerId', { value: id });
+      return e;
+    };
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+    expect(game.debug().input.left).toBe(true);
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'A', bubbles: true }));
+    expect(game.debug().input.left).toBe(false);
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'd', bubbles: true }));
+    expect(game.debug().input.right).toBe(true);
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'D', bubbles: true }));
+    expect(game.debug().input.right).toBe(false);
+
+    const modEv = new KeyboardEvent('keydown', {
+      key: 'a',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(modEv);
+    expect(game.debug().input.left).toBe(false);
+    expect(modEv.defaultPrevented).toBe(false);
+
+    // blur clears held keys and touch zones
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    const padLeft = root.querySelector('.pad-left') as HTMLElement;
+    padLeft.dispatchEvent(pointer('pointerdown', 10));
+    expect(game.debug().input.fire).toBe(true);
+    expect(game.debug().input.left).toBe(true);
+    window.dispatchEvent(new Event('blur'));
+    expect(game.debug().input.fire).toBe(false);
+    expect(game.debug().input.left).toBe(false);
+
+    // visibilitychange hidden clears held inputs and zones
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    expect(game.debug().input.right).toBe(true);
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(game.debug().input.right).toBe(false);
+    Reflect.deleteProperty(document, 'visibilityState');
+
+    // lostpointercapture releases held zone
+    padLeft.dispatchEvent(pointer('pointerdown', 11));
+    expect(game.debug().input.left).toBe(true);
+    padLeft.dispatchEvent(pointer('lostpointercapture', 11));
+    expect(game.debug().input.left).toBe(false);
+
+    game.unmount();
+  });
+
+  it('removes take src attribute on unmount, tolerates matchMedia without addEventListener, guards closed AudioContext, clamps frame dt, and catches askNextIntents failures', async () => {
+    const madeAudios: HTMLAudioElement[] = [];
+    const RealAudio = globalThis.Audio;
+    class TrackedAudio extends RealAudio {
+      constructor() {
+        super();
+        madeAudios.push(this);
+      }
+    }
+    vi.stubGlobal('Audio', TrackedAudio);
+
+    const origMatchMedia = window.matchMedia;
+    window.matchMedia = (() =>
+      ({ matches: false }) as unknown as MediaQueryList) as typeof window.matchMedia;
+
+    const frames: FrameRequestCallback[] = [];
+    globalThis.requestAnimationFrame = vi.fn((cb: FrameRequestCallback) => {
+      frames.push(cb);
+      return frames.length;
+    }) as unknown as typeof requestAnimationFrame;
+
+    // Closed AudioContext must never call resume() or show sound: asleep
+    class ClosedAudioContext {
+      state = 'closed';
+      currentTime = 0;
+      destination = {};
+      resumes = 0;
+      createGain() {
+        return { gain: paramStub(), connect: () => undefined, disconnect: () => undefined };
+      }
+      createOscillator() {
+        return {
+          type: 'sine',
+          frequency: paramStub(),
+          connect: () => undefined,
+          disconnect: () => undefined,
+          start: () => undefined,
+          stop: () => undefined,
+        };
+      }
+      resume() {
+        this.resumes += 1;
+        return Promise.resolve();
+      }
+      close() {
+        return Promise.resolve();
+      }
+      addEventListener() {
+        /* noop */
+      }
+      removeEventListener() {
+        /* noop */
+      }
+    }
+
+    let rejectGenerate: ((e: Error) => void) | null = null;
+    const generateSignals: (AbortSignal | undefined)[] = [];
+    globalThis.fetch = vi.fn((url: string, init?: RequestInit) => {
+      signals.push({ url: String(url), signal: init?.signal ?? undefined });
+      if (String(url).includes('/ollama/api/tags')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ models: [{ name: 'qwen2.5:7b-instruct' }] }),
+        } as Response);
+      }
+      if (String(url).includes('/ollama/api/generate')) {
+        generateSignals.push(init?.signal ?? undefined);
+        return new Promise((_res, rej) => {
+          rejectGenerate = rej;
+        });
+      }
+      return Promise.reject(new Error('nope'));
+    }) as never;
+
+    try {
+      await withAudioContext(ClosedAudioContext, async () => {
+        const ghost = await freshGhost();
+        const entry = TAPES[0]!;
+        const game = ghost.mountGhost(
+          root,
+          entry.name,
+          entry.tape,
+          () => undefined,
+          undefined,
+          true,
+          {
+            difficulty: 'seat',
+          },
+        );
+
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(root.querySelector('span[aria-label="cabinet"]')?.textContent ?? '').not.toContain(
+          'asleep',
+        );
+
+        const takeEl = madeAudios[0]!;
+        takeEl.setAttribute('src', '/voice/audio/deadbeef.wav');
+
+        // Enable Ollama bosses checkbox and step until askNextIntents dispatches /ollama/api/generate
+        const ollamaBox = root.querySelector('input[type="checkbox"]') as HTMLInputElement;
+        if (!ollamaBox.checked && !ollamaBox.disabled) {
+          ollamaBox.checked = true;
+          ollamaBox.dispatchEvent(new Event('change'));
+        }
+        let t = 1000;
+        // Negative jump on frame(now) must clamp cleanly
+        frames.shift()!(500);
+        for (
+          let step = 0;
+          step < 300 && generateSignals.length === 0 && frames.length > 0;
+          step++
+        ) {
+          frames.shift()!((t += 50));
+        }
+
+        if (generateSignals.length > 0) {
+          expect(game.debug().queue.busy).toBe(true);
+          rejectGenerate?.(new Error('daemon dropped'));
+          await new Promise((r) => setTimeout(r, 0));
+          expect(game.debug().queue.busy).toBe(false);
+        }
+
+        const voiceSignals = signals.filter((s) => s.url.includes('/voice/health'));
+        expect(voiceSignals.every((s) => s.signal !== undefined)).toBe(true);
+
+        game.unmount();
+        expect(takeEl.getAttribute('src')).toBeNull();
+        for (const s of voiceSignals) expect(s.signal?.aborted).toBe(true);
+        // Post-unmount rAF callback is ignored cleanly
+        const beforeCount = frames.length;
+        frames.forEach((cb) => cb(99999));
+        expect(frames.length).toBe(beforeCount);
+      });
+    } finally {
+      window.matchMedia = origMatchMedia;
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('degrades cleanly on null 2D context and missing Audio, un-ducks on takeEl error, and recovers closed session music.ctx', async () => {
+    const madeAudios: HTMLAudioElement[] = [];
+    const RealAudio = globalThis.Audio;
+    class TrackedAudio extends RealAudio {
+      constructor() {
+        super();
+        madeAudios.push(this);
+      }
+    }
+
+    // 1. Null 2D canvas + undefined Audio -> no synchronous throw, surfaces display notice
+    HTMLCanvasElement.prototype.getContext = vi.fn(() => null) as never;
+    vi.stubGlobal('Audio', undefined);
+    try {
+      const ghost = await freshGhost();
+      const entry = TAPES[0]!;
+      const game = ghost.mountGhost(
+        root,
+        entry.name,
+        entry.tape,
+        () => undefined,
+        undefined,
+        false,
+      );
+      expect(root.querySelector('span[aria-label="cabinet"]')?.textContent).toContain(
+        'display: unavailable',
+      );
+      game.unmount();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    // 2. takeEl 'error' clears src and un-ducks beds, and closed music.ctx rebuilds on next gesture/mount
+    HTMLCanvasElement.prototype.getContext = vi.fn(() => canvasStub()) as never;
+    vi.stubGlobal('Audio', TrackedAudio);
+    const createdCtxs: { state: string; resumes: number }[] = [];
+    class SessionCtx {
+      state = 'running';
+      currentTime = 0;
+      destination = {};
+      resumes = 0;
+      readonly listeners = new Map<string, Set<() => void>>();
+      constructor() {
+        createdCtxs.push(this);
+      }
+      createGain() {
+        return { gain: paramStub(), connect: () => undefined, disconnect: () => undefined };
+      }
+      createOscillator() {
+        return {
+          type: 'sine',
+          frequency: paramStub(),
+          connect: () => undefined,
+          disconnect: () => undefined,
+          start: () => undefined,
+          stop: () => undefined,
+        };
+      }
+      resume() {
+        this.resumes += 1;
+        this.state = 'running';
+        return Promise.resolve();
+      }
+      close() {
+        this.state = 'closed';
+        return Promise.resolve();
+      }
+      addEventListener(type: string, fn: () => void) {
+        let s = this.listeners.get(type);
+        if (!s) {
+          s = new Set();
+          this.listeners.set(type, s);
+        }
+        s.add(fn);
+      }
+      removeEventListener(type: string, fn: () => void) {
+        this.listeners.get(type)?.delete(fn);
+      }
+    }
+
+    try {
+      await withAudioContext(SessionCtx, async () => {
+        const ghost = await freshGhost();
+        const entry = TAPES[0]!;
+        const game1 = ghost.mountGhost(
+          root,
+          entry.name,
+          entry.tape,
+          () => undefined,
+          undefined,
+          true,
+        );
+        expect(createdCtxs).toHaveLength(1);
+        const takeEl = madeAudios[0]!;
+        takeEl.setAttribute('src', '/voice/audio/abcd1234.wav');
+        takeEl.dispatchEvent(new Event('error'));
+        expect(takeEl.getAttribute('src')).toBeNull();
+
+        // Simulate browser closing session AudioContext -> next mount/gesture rebuilds a fresh context
+        createdCtxs[0]!.state = 'closed';
+        game1.unmount();
+
+        const game2 = ghost.mountGhost(
+          root,
+          entry.name,
+          entry.tape,
+          () => undefined,
+          undefined,
+          true,
+        );
+        expect(createdCtxs).toHaveLength(2);
+        game2.unmount();
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('allows Escape to hold the closing scene from control focus, names Escape hold in FLOW_ON/hint, un-clamps landscape layoutField, and keeps fullscreen live regions accessible', () => {
+    // 1. Short/landscape viewport produces s = 0 and clears inline canvas dimensions
+    const origH = Object.getOwnPropertyDescriptor(window, 'innerHeight');
+    const origW = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+    try {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 844 });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: 390 });
+      const shortGame = mount();
+      const field = root.querySelector('canvas.field') as HTMLCanvasElement;
+      expect(field.style.width).toBe('');
+      expect(field.style.height).toBe('');
+      shortGame.unmount();
+    } finally {
+      if (origH) Object.defineProperty(window, 'innerHeight', origH);
+      else Reflect.deleteProperty(window, 'innerHeight');
+      if (origW) Object.defineProperty(window, 'innerWidth', origW);
+      else Reflect.deleteProperty(window, 'innerWidth');
+    }
+
+    // 2. When onNext is present, hint and FLOW_ON advertise Escape hold, and Escape holds even when a control button is focused
+    const frames: FrameRequestCallback[] = [];
+    globalThis.requestAnimationFrame = vi.fn((cb: FrameRequestCallback) => {
+      frames.push(cb);
+      return frames.length;
+    }) as unknown as typeof requestAnimationFrame;
+    const onNext = vi.fn();
+    const entry = TAPES[0]!;
+    const game = mountGhost(root, entry.name, entry.tape, () => undefined, onNext, false, {
+      difficulty: 'recorded',
+    });
+
+    expect(root.querySelector('#ghost-hint')!.textContent).toContain(
+      'Escape holds the closing scene.',
+    );
+    const nextBtn = [...root.querySelectorAll('button')].find(
+      (b) => b.textContent === 'Next tape',
+    )!;
+    const backBtn = [...root.querySelectorAll('button')].find(
+      (b) => b.textContent === 'Back to the cabinets',
+    ) as HTMLButtonElement;
+
+    let now = 0;
+    let guard = 0;
+    while (nextBtn.disabled && guard++ < 6000) frames.shift()!((now += 50));
+
+    const chrome = root.querySelector('[aria-label="cabinet"]')!;
+    expect(chrome.textContent).toContain('the next tape follows on its own; press Escape to hold');
+
+    // Focus sits on a chrome control button -> Escape STILL invokes holdScene()!
+    backBtn.focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(chrome.textContent).toContain('it waits for you now');
+
+    const sceneAt = now;
+    while (now - sceneAt < NEXT_TAPE_S * 1000 * 2 && frames.length > 0) {
+      frames.shift()!((now += 50));
+    }
+    expect(onNext).not.toHaveBeenCalled();
+    game.unmount();
+
+    // 3. Fullscreen CSS overrides visibility: hidden on offscreen / status live regions
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    const html = readFileSync(path.resolve(here, '..', 'index.html'), 'utf8');
+    expect(html).toMatch(/main\.playing:fullscreen\s+\.offscreen[\s\S]*?visibility:\s*visible/);
+    expect(html).toMatch(
+      /main\.playing:fullscreen\s+\[aria-live='polite'\][\s\S]*?visibility:\s*visible/,
+    );
+    expect(html).toMatch(
+      /main\.playing:fullscreen\s+\[role='status'\][\s\S]*?visibility:\s*visible/,
+    );
   });
 });

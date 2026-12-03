@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-03
+
+### Added
+
+- **COMPACT!** (`packages/compact` and `/play/#compact`, `PR #21`): zero-float 60 Hz context-window action-puzzler with cyan signal roofs, chamber compaction shockwaves, three floor anchors, three-word replay codes, four calibration bots, and a Starlight handbook page (`handbook/compact/`). Stays `"private": true` on Pages and is excluded from both npm launcher tarballs.
+- **Shareable replay links & one-click copy** (`apps/cabinets`): `parseShellRoute` supports `#ghost?code=…`, `#vibe?code=…` / `?seed=…`, and `#compact?code=…` URL prefill while preserving `VITE_CABINET` dead-code elimination, and all three cabinet end cards share `src/clipboard.ts` (`Copy` + `Share link` with polite `aria-live` announcements and zero digits on Ghost and COMPACT! surfaces).
+- **Ghost voice pool expansion** (`packages/ghost-on-the-menu/patterns/voice.json`): expanded 29 authored pools (`+243` lines to `987` lines across `34` pools) with zero digits and zero screen-forbidden words.
+- **Structured Vibe Typer run-code diagnostics** (`packages/vibe-typer/src/runcode.ts`): `explainRunCode` distinguishes alphabet, checksum, tier, mode, and corpus-digest mismatches across the browser shell and CLI play runner.
+- **Voice worker auth diagnostics & launcher HTTP caching**: `probeVoiceHealth` (`packages/cabinet-server/src/voice.ts`) distinguishes HTTP `401` (`refused`) from unreachable workers with deduplicated digit-free stderr transitions, and `serveFile` (`packages/launcher/src/serve.ts`) emits `Content-Length` and weak `ETag` headers with `304 Not Modified` short-circuiting.
+- **Site comparison matrix & custom 404 route** (`site/`): added a three-cabinet `At a glance` `DataTable` on the landing page and handbook index, and replaced the Starlight `/404` route collision with `site/src/pages/404.astro` (`disable404Route: true`).
+- **Root `.env.example`**: documents optional container, tape, local/hosted seat, and host voice worker environment variables with safe loopback or empty defaults and zero secrets.
+- **Trust and threat model summary** in `README.md` (`## Trust and threat model`, translated across all 7 localized `README.*.md` files), plus all three cabinets' `patterns/` paths listed in `SECURITY.md`.
+- **Dual-cabinet CI, launcher & Pages gates**: `ci.yml` gates `pnpm build:launcher` + both `--check` MCP smokes, runs all three `pnpm test:play` gates (`ghost`, `vibe-typer`, `compact`), runs `voice/tests/test_worker.py` under stock Python 3 with stubbed `numpy`/`soundfile`, verifies full schema parity for both `catalog/tools.json` and `catalog/tools.vibe.json`, and executes read-only `tools/call` (`view`, `tapes` on `ghost`; `view` on `CABINET=vibe`) over `--network=none` stdio; `release.yml` runs `--check` alongside `--mcp`; `pages.yml` verifies Vibe Typer `keys/` + `vibe/` assets, PWA assets, and `COMPACT!` bundle presence.
+
+### Changed
+
+- **COMPACT! Anchor-Loss vs Overflow balance** (`packages/compact/patterns/epochs.json`, `packages/compact/src/bots.ts`): tuned Epochs 3–9 Hazard quotas/points and added a `tactical` crisis `Compact` override + scaled `>= 1G` Hazard miss rate while keeping `anchorShieldAirRows: 2` and zero-float `src/sim/` untouched (`2,000`-seed Tier 0 sweep: `tactical` `median=449.0`, `ovf=85.8%`, `anc=11.6%`, `drf=2.6%`, `0` overruns).
+- **Zero-float lint & TypeScript baseline**: extended `eslint.config.js` to ban `**`, `**=`, `parseFloat`, `Float32Array`, `Float64Array`, non-integer numeric literals, and remaining floating-point `Math` properties in `packages/compact/src/sim/**/*.ts`; enabled `isolatedModules` and `forceConsistentCasingInFileNames` in `tsconfig.base.json`; configured V8 coverage paths in `vitest.config.ts`.
+- **Container build & diagnostics**: narrowed `Dockerfile` build context to the four packages required by `cabinet-server` (`tape-core`, `ghost-on-the-menu`, `vibe-typer`, `cabinet-server`) and updated the `ENTRYPOINT` fallback to sanitize and echo unrecognized `CABINET` values while preserving the `mcp-arcade-cabinets: CABINET was not understood` prefix.
+- **Root operator documentation**: refreshed `CLAUDE.md`, `HANDOFF.md`, `SHIP_GATE.md`, `README.md`, `SECURITY.md`, and `package.json` description for the three-cabinet `/play/` arcade and two-launcher npm split.
+
+### Fixed
+
+- **Stages A–D dogfood swarm health pass** (`swarm-1796324008-d980`, `292` findings fixed across all eight domains): hardened sim/audio/DOM lifecycle cleanup, keyboard and `aria-live` accessibility, reduced-motion compliance, loopback proxy and stdio input guards, voice worker path/auth handling, and release/workflow diagnostics (`VIBE_SERVER_VERSION` check, `compact` bleed checks, `--mcp` exit-code check, fork-PR OIDC exclusion, and remediation hints).
+
+### Security
+
+- **Dependency overrides**: updated `minimatch` (`^11.0.8`), `cross-spawn` (`^7.1.2`), `ws` (`^8.23.1`), and site `postcss-selector-parser` (`^7.1.6`).
+- **Workflow & container hardening**: moved all `${{ ... }}` expressions out of shell `run:` blocks into `env:` bindings across `ci.yml`, `pages.yml`, and `release.yml`, passed `--ignore-scripts` to `pnpm install --frozen-lockfile` in CI and release workflows, pinned `npm@11.20.0` in `release.yml`, removed `chown -R node:node /app` in `Dockerfile`, and updated `catalog/server.yaml` and `catalog/server.vibe.yaml` `source.commit` pins to `3909320e`.
+
 ## [0.13.3] - 2026-10-15
 
 ### Security
@@ -335,7 +365,9 @@ The first release. Ghost on the Menu is playable in a browser and from a termina
 
 - House Call, the turn-based calibration cabinet, is parked (last state 152f548) until a design that plays exists.
 
-[Unreleased]: https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets/compare/v0.13.3...v0.14.0
+[0.13.3]: https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets/compare/v0.13.2...v0.13.3
 [0.7.0]: https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets/compare/v0.6.0...v0.7.0
 [0.3.0]: https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets/releases/tag/v0.3.0
 [0.2.0]: https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets/releases/tag/v0.2.0

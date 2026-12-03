@@ -3,22 +3,23 @@
 // that was never on the menu. The headless round underneath is the real sim.
 
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { build } from 'esbuild';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { CONTRACT } from '../src/contract';
+import { BUILD_FAULT, CONTRACT, parseCatalogListing } from '../src/contract';
 import { BOT_NOTE, SEED_NOTE, STOP_NOTE, tierNote, VARIABLE_ROWS } from '../src/env';
 import { FORBIDDEN } from '../src/gate';
 import {
   DEFAULT_VOICE_URL,
   ghostEnv,
   headlessRound,
+  listTapes,
   SERVER_NAME,
   SERVER_VERSION,
   stopOn,
@@ -26,13 +27,28 @@ import {
   tagged,
   voiceNoteFor,
   voiceNotes,
+  voiceUrlOf,
   VOICE_NOTES,
+  VOICE_PROBE_NOTES,
+  VOICE_TOKEN_NOTE,
+  VOICE_URL_NOTES,
   type HeadlessOpts,
 } from '../src/server';
 import { vibeEnv, VIBE_SERVER_NAME, vibeTagged } from '../src/server-vibe';
 
 const PKG = path.resolve(__dirname, '..');
-const OUT = path.join(PKG, 'dist', 'server.test-build.js');
+const tempDirs: string[] = [];
+function makeTempDir(prefix: string): string {
+  const dir = mkdtempSync(path.join(os.tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterAll(() => {
+  for (const dir of tempDirs) {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 describe('the headless round', () => {
   it('runs the real sim under the tools and restarts at the scene', () => {
@@ -65,7 +81,7 @@ function copyBaked(dest: string) {
 
 describe('user-tape volume overlay (F-b088d4c9)', () => {
   it('baked copy plus one legal user tape is twenty-one, receipt.json is not on the menu', () => {
-    const tmp = mkdtempSync(path.join(os.tmpdir(), 'tapes-overlay-'));
+    const tmp = makeTempDir('tapes-overlay-');
     copyBaked(tmp);
     cpSync(
       path.join(BAKED_TAPES, 'naive-ndjson.tape.json'),
@@ -97,7 +113,7 @@ describe('user-tape volume overlay (F-b088d4c9)', () => {
   });
 
   it('empty overlay still lists the baked twenty', () => {
-    const empty = mkdtempSync(path.join(os.tmpdir(), 'tapes-empty-'));
+    const empty = makeTempDir('tapes-empty-');
     const h = headlessRound({
       fixture: 'naive-ndjson',
       seed: 0,
@@ -112,7 +128,7 @@ describe('user-tape volume overlay (F-b088d4c9)', () => {
   });
 
   it('tapesUserDir overlays one legal tape on the baked twenty', () => {
-    const user = mkdtempSync(path.join(os.tmpdir(), 'tapes-user-only-'));
+    const user = makeTempDir('tapes-user-only-');
     cpSync(
       path.join(BAKED_TAPES, 'naive-ndjson.tape.json'),
       path.join(user, 'operator-export.tape.json'),
@@ -139,20 +155,28 @@ describe('user-tape volume overlay (F-b088d4c9)', () => {
 describe('the stdio server', () => {
   let client: Client;
   let transport: StdioClientTransport;
+  let suiteDir: string;
+  let outFile: string;
 
   beforeAll(async () => {
+    suiteDir = mkdtempSync(path.join(os.tmpdir(), 'cabinet-server-stdio-'));
+    outFile = path.join(suiteDir, 'server.test-build.js');
     await build({
       entryPoints: [path.join(PKG, 'src', 'server.ts')],
       bundle: true,
       platform: 'node',
       format: 'esm',
-      outfile: OUT,
+      outfile: outFile,
       logLevel: 'warning',
     });
     transport = new StdioClientTransport({
       command: process.execPath,
-      args: [OUT],
-      env: { ...process.env, CABINET_FIXTURE: 'naive-ndjson' } as Record<string, string>,
+      args: [outFile],
+      env: {
+        ...process.env,
+        CABINET_FIXTURE: 'naive-ndjson',
+        CABINET_TAPES: BAKED_TAPES,
+      } as Record<string, string>,
       stderr: 'pipe',
     });
     client = new Client({ name: 'test', version: '0' });
@@ -161,6 +185,7 @@ describe('the stdio server', () => {
 
   afterAll(async () => {
     await client.close();
+    rmSync(suiteDir, { recursive: true, force: true });
   });
 
   it("lists the six tools, with the contract's words, within two seconds", async () => {
@@ -207,6 +232,11 @@ describe('the stdio server', () => {
     expect(text(say)).toMatch(/will say it|no boss/);
     const bad = await client.callTool({ name: 'fire', arguments: { verb: 'nuke' } });
     expect((bad as { isError?: boolean }).isError).toBe(true);
+    const extra = await client.callTool({
+      name: 'fire',
+      arguments: { verb: 'hold', extra: 'unexpected' },
+    });
+    expect((extra as { isError?: boolean }).isError).toBe(true);
     const speak = await client.callTool({ name: 'speak', arguments: {} });
     expect(text(speak)).toMatch(/silent|no line|speak its line/);
     const again = await client.listTools();
@@ -328,6 +358,54 @@ describe("the shooter's environment overrides", () => {
     expect(ghostEnv({})).toEqual({ opts: { voiceUrl: null }, notes: [] });
     // And the loopback route is still exactly one variable away.
     expect(ghostEnv({ VOICE_URL: DEFAULT_VOICE_URL }).opts.voiceUrl).toBe(DEFAULT_VOICE_URL);
+
+    // Distinct rejection diagnostics per cause (F-a7699745), path-free and digit-free.
+    const cred = ghostEnv({ VOICE_URL: 'http://user:pass@127.0.0.1:7788' });
+    expect(cred.opts.voiceUrl).toBeNull();
+    expect(cred.notes).toEqual([VOICE_URL_NOTES.credentials]);
+
+    const query = ghostEnv({ VOICE_URL: 'http://127.0.0.1:7788?token=abc' });
+    expect(query.opts.voiceUrl).toBeNull();
+    expect(query.notes).toEqual([VOICE_URL_NOTES.query]);
+
+    const blocked = ghostEnv({ VOICE_URL: 'http://169.254.169.254/latest' });
+    expect(blocked.opts.voiceUrl).toBeNull();
+    expect(blocked.notes).toEqual([VOICE_URL_NOTES['blocked-host']]);
+
+    const remoteHttp = ghostEnv({
+      VOICE_URL: 'http://voice.example.com:7788',
+      VOICE_TOKEN: 'secret',
+    });
+    expect(remoteHttp.opts.voiceUrl).toBeNull();
+    expect(remoteHttp.notes).toEqual([VOICE_URL_NOTES['https-required']]);
+
+    for (const note of Object.values(VOICE_URL_NOTES)) {
+      expect(note).not.toMatch(/[/\\]/);
+      expect(note).not.toMatch(/\d/);
+      expect(note.endsWith('\n')).toBe(true);
+    }
+
+    // Trimming env values and rejecting control/newline chars in VOICE_TOKEN (F-ee625842).
+    const trimmed = ghostEnv({
+      CABINET_FIXTURE: '  naive-ndjson \n',
+      CABINET_TAPES: '  /tapes \r\n',
+      CABINET_TAPES_USER: '  /tapes-user\n',
+      VOICE_TOKEN: '  secret-token \n',
+    });
+    expect(trimmed.notes).toEqual([]);
+    expect(trimmed.opts).toEqual({
+      fixture: 'naive-ndjson',
+      tapesDir: '/tapes',
+      tapesUserDir: '/tapes-user',
+      voiceUrl: null,
+      voiceToken: 'secret-token',
+    });
+
+    const badToken = ghostEnv({ VOICE_TOKEN: 'bad\ntoken' });
+    expect(badToken.opts.voiceToken).toBeUndefined();
+    expect(badToken.notes).toEqual([VOICE_TOKEN_NOTE]);
+    expect(VOICE_TOKEN_NOTE).not.toMatch(/[/\\]/);
+    expect(VOICE_TOKEN_NOTE).not.toMatch(/\d/);
   });
 
   it('says every line path-free, with nowhere for an operator mount to be echoed back', () => {
@@ -348,13 +426,13 @@ describe("the shooter's environment overrides", () => {
     // The old halt blamed CABINET_FIXTURE for a CABINET_TAPES fault: with
     // nothing loaded it read 'fixture naive-ndjson is not on the menu
     // (loaded: none)', and no value of CABINET_FIXTURE would have helped.
-    const empty = mkdtempSync(path.join(os.tmpdir(), 'tapes-none-'));
+    const empty = makeTempDir('tapes-none-');
     expect(() => headlessRound({ tapesDir: empty, voiceUrl: null })).toThrow(
       'no tapes were found where the cabinet looked; set CABINET_TAPES to a directory of .tape.json files',
     );
     // A menu that has tapes but not this one keeps the old sentence and
     // gains the next step.
-    const full = mkdtempSync(path.join(os.tmpdir(), 'tapes-some-'));
+    const full = makeTempDir('tapes-some-');
     copyBaked(full);
     expect(() => headlessRound({ fixture: 'nope', tapesDir: full, voiceUrl: null })).toThrow(
       /^fixture nope is not on the menu \(loaded: .+\); set CABINET_FIXTURE to one of them$/,
@@ -368,22 +446,29 @@ describe('the two answers that start no cabinet', () => {
   // operator appends after the image name, and this entry read `process.argv`
   // for nothing but its own module check, so `--help`, `-h` and `--version`
   // all started a cabinet and blocked on stdin, answering nothing.
-  const OUT_ARGS = path.join(PKG, 'dist', 'server.args-build.js');
+  let argsDir: string;
+  let outArgs: string;
 
   beforeAll(async () => {
+    argsDir = mkdtempSync(path.join(os.tmpdir(), 'cabinet-server-args-'));
+    outArgs = path.join(argsDir, 'server.args-build.js');
     await build({
       entryPoints: [path.join(PKG, 'src', 'server.ts')],
       bundle: true,
       platform: 'node',
       format: 'esm',
-      outfile: OUT_ARGS,
+      outfile: outArgs,
       logLevel: 'warning',
     });
   }, 20_000);
 
+  afterAll(() => {
+    rmSync(argsDir, { recursive: true, force: true });
+  });
+
   it('answers the version and the help and leaves, rather than waiting on stdin', () => {
     const run = (arg: string) =>
-      execFileSync(process.execPath, [OUT_ARGS, arg], { encoding: 'utf8', timeout: 10_000 });
+      execFileSync(process.execPath, [outArgs, arg], { encoding: 'utf8', timeout: 10_000 });
 
     expect(run('--version').trim()).toBe(`${SERVER_NAME} ${SERVER_VERSION}`);
     for (const arg of ['--help', '-h']) {
@@ -442,6 +527,12 @@ describe('the voice hook on the surface with no screen', () => {
       'payload',
     );
     expect(voiceNoteFor({ status: 'speak failed', receipt: null, ms: 1 })).toBe('speak');
+    expect(
+      voiceNoteFor({ status: 'receipt failed', receipt: null, ms: 1, error: 'bad payload' }),
+    ).toBe('unreadable');
+    expect(voiceNoteFor({ status: 'no worker', receipt: null, ms: 1, why: 'timeout' })).toBe(
+      'timeout',
+    );
     // A working worker and a take that is wrong about itself earns none, and
     // 'no worker' is the one case the shipping sentences already said well.
     expect(voiceNoteFor({ status: 'receipt failed', receipt: null, ms: 1 })).toBeNull();
@@ -459,6 +550,154 @@ describe('the voice hook on the surface with no screen', () => {
     note({ status: 'speak failed', receipt: null, ms: 1 });
     expect(lines).toEqual([VOICE_NOTES.auth, VOICE_NOTES.speak]);
     for (const line of Object.values(VOICE_NOTES)) {
+      expect(line).not.toMatch(/[/\\]/);
+      expect(line).not.toMatch(FORBIDDEN);
+      expect(line.endsWith('\n')).toBe(true);
+    }
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('normalizes voiceUrlOf, rejects credentials/queries/metadata/cleartext-token, and guards listTapes', () => {
+    expect(voiceUrlOf('http://127.0.0.1:7788///')).toBe('http://127.0.0.1:7788');
+    expect(voiceUrlOf('http://127.0.0.1:7788/voice/')).toBe('http://127.0.0.1:7788/voice');
+    expect(voiceUrlOf('http://user:pass@127.0.0.1:7788')).toBeNull();
+    expect(voiceUrlOf('http://127.0.0.1:7788?a=1')).toBeNull();
+    expect(voiceUrlOf('http://127.0.0.1:7788#frag')).toBeNull();
+    expect(voiceUrlOf('http://169.254.169.254/latest')).toBeNull();
+    expect(voiceUrlOf('http://metadata.google.internal/')).toBeNull();
+    expect(voiceUrlOf('http://remote.example:7788', true)).toBeNull();
+    expect(voiceUrlOf('https://remote.example:7788', true)).toBe('https://remote.example:7788');
+    expect(voiceUrlOf('http://127.0.0.1:7788', true)).toBe('http://127.0.0.1:7788');
+
+    const dir = makeTempDir('tapes-hardening-');
+    cpSync(
+      path.join(BAKED_TAPES, 'naive-ndjson.tape.json'),
+      path.join(dir, 'naive-ndjson.tape.json'),
+    );
+    mkdirSync(path.join(dir, 'subdir.tape.json'));
+    writeFileSync(path.join(dir, 'huge.tape.json'), 'x'.repeat(2 * 1024 * 1024 + 10));
+    const warns: string[] = [];
+    const loaded = listTapes(dir, path.join(dir, 'does-not-exist'), (line) => warns.push(line));
+    expect(loaded.map((t) => t.name)).toEqual(['naive-ndjson']);
+    expect(warns).toContain('operator tapes dir did not load (unreadable)\n');
+
+    const shadowOverlay = makeTempDir('tapes-shadow-');
+    cpSync(
+      path.join(BAKED_TAPES, 'naive-ndjson.tape.json'),
+      path.join(shadowOverlay, 'naive-ndjson.tape.json'),
+    );
+    const shadowWarns: string[] = [];
+    listTapes(dir, shadowOverlay, (line) => shadowWarns.push(line));
+    expect(shadowWarns).toContain('operator tape naive-ndjson: shadowed by baked tape\n');
+
+    expect(() => parseCatalogListing('{not json', 'catalog/tools.json')).toThrow(
+      new RegExp(`catalog/tools\\.json: invalid json; ${BUILD_FAULT}`),
+    );
+  });
+
+  it('probe recovery bumps takeGen so a stale 401 take does not drop the live worker', async () => {
+    let resolveSpeak!: (res: unknown) => void;
+    let statsOk = true;
+    vi.stubGlobal('fetch', (url: string) => {
+      if (url.endsWith('/stats')) {
+        return Promise.resolve({
+          ok: statsOk,
+          status: statsOk ? 200 : 401,
+          json: async () => ({ ok: statsOk, engine: 'kokoro' }),
+        });
+      }
+      return new Promise((resolve) => {
+        resolveSpeak = resolve;
+      });
+    });
+    const h = headlessRound({
+      fixture: 'naive-ndjson',
+      seed: 0,
+      voiceUrl: 'http://127.0.0.1:7788',
+      warn: () => {},
+    });
+    await new Promise((r) => setTimeout(r, 10));
+    while (!(h.live.state.boss && h.live.state.boss.alive)) h.step(1 / 30);
+    h.cabinet.call('say', { text: 'Name and protocol.', lead: 'beat' });
+    expect(h.cabinet.call('speak', {}).content[0]!.text).toBe('the boss will speak its line');
+
+    // Simulate worker recovery probe running while the old /speak is still in flight.
+    statsOk = true;
+    // Trigger another probe after forcing a stale window via direct probe() after statsOk=false.
+    statsOk = false;
+    h.probe();
+    await new Promise((r) => setTimeout(r, 10));
+    statsOk = true;
+    h.probe();
+    await new Promise((r) => setTimeout(r, 10));
+
+    // Resolve the pre-recovery /speak with 401: must NOT set refusedAuth or drop the worker.
+    resolveSpeak({ ok: false, status: 401, json: async () => ({ error: 'stale' }) });
+    await new Promise((r) => setTimeout(r, 10));
+    // And because the failed take cleared spokenKey, retrying speak succeeds instead of returning refused.
+    expect(h.cabinet.call('speak', {}).content[0]!.text).toBe('the boss will speak its line');
+  });
+
+  it('latches refusedAuth on 401 /stats probe and emits deduplicated transition diagnostics', async () => {
+    let mode: 'ready' | 'refused' | 'down' = 'refused';
+    vi.stubGlobal('fetch', (url: string) => {
+      if (!url.endsWith('/stats')) return Promise.reject(new Error('unexpected speak'));
+      if (mode === 'down') return Promise.reject(new Error('ECONNREFUSED'));
+      if (mode === 'refused') {
+        return Promise.resolve({
+          ok: false,
+          status: 401,
+          json: async () => ({ error: 'bad token' }),
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: async () => ({ ok: true, engine: 'kokoro' }),
+      });
+    });
+
+    const warns: string[] = [];
+    const h = headlessRound({
+      fixture: 'naive-ndjson',
+      seed: 0,
+      voiceUrl: 'http://127.0.0.1:7788',
+      warn: (line) => warns.push(line),
+    });
+    await new Promise((r) => setTimeout(r, 10));
+    while (!(h.live.state.boss && h.live.state.boss.alive)) h.step(1 / 30);
+    h.cabinet.call('say', { text: 'Name and protocol.', lead: 'beat' });
+    // Even before any POST /speak runs, speak() reports refused from the /stats 401 probe.
+    expect(h.cabinet.call('speak', {}).content[0]!.text).toBe(
+      'the voice worker refused this cabinet; the boss stays quiet',
+    );
+    expect(warns).toEqual([VOICE_PROBE_NOTES.refused]);
+
+    // Repeated same-state probes are deduplicated.
+    h.probe();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(warns).toEqual([VOICE_PROBE_NOTES.refused]);
+
+    // Recovery -> ready, then unreachable -> no-worker, then ready again.
+    mode = 'ready';
+    h.probe();
+    await new Promise((r) => setTimeout(r, 10));
+    mode = 'down';
+    h.probe();
+    await new Promise((r) => setTimeout(r, 10));
+    mode = 'ready';
+    h.probe();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(warns).toEqual([
+      VOICE_PROBE_NOTES.refused,
+      VOICE_PROBE_NOTES.ready,
+      VOICE_PROBE_NOTES['no-worker'],
+      VOICE_PROBE_NOTES.ready,
+    ]);
+    for (const line of Object.values(VOICE_PROBE_NOTES)) {
       expect(line).not.toMatch(/[/\\]/);
       expect(line).not.toMatch(FORBIDDEN);
       expect(line.endsWith('\n')).toBe(true);

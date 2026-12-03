@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -30,6 +31,13 @@ import {
   versionExit,
   versionIn,
 } from '../src/cli';
+import {
+  browserCommand,
+  installShutdown,
+  isDirectRun,
+  runMcpCheck,
+  safeBrowserUrl,
+} from '../src/core';
 import { CABINET_VARS } from '../src/levers';
 import { ceilingLine, CLAUDE_CALL_CEILING, DARK } from '../src/serve';
 
@@ -465,13 +473,40 @@ describe('passing signals to the cabinet server', () => {
     expect(fake.off).toEqual(['SIGINT', 'SIGTERM']);
   });
 
-  it('does not kill a child that is already dead', () => {
+  it('allows SIGTERM escalation after SIGINT and ignores ESRCH/exited children', () => {
     const fake = fakeHost();
     const killed: string[] = [];
-    const child = { killed: true, kill: (s: NodeJS.Signals) => killed.push(s) };
+    const child = {
+      killed: false,
+      exitCode: null as number | null,
+      signalCode: null as NodeJS.Signals | null,
+      kill: (s: NodeJS.Signals) => {
+        child.killed = true;
+        killed.push(s);
+      },
+    };
     forwardSignals(child, fake.host);
+    fake.handlers.get('SIGINT')?.();
     fake.handlers.get('SIGTERM')?.();
-    expect(killed).toEqual([]);
+    expect(killed).toEqual(['SIGINT', 'SIGTERM']);
+
+    child.exitCode = 0;
+    fake.handlers.get('SIGTERM')?.();
+    expect(killed).toEqual(['SIGINT', 'SIGTERM']);
+
+    const esrchFake = fakeHost();
+    forwardSignals(
+      {
+        killed: false,
+        exitCode: null,
+        signalCode: null,
+        kill: () => {
+          throw Object.assign(new Error('ESRCH'), { code: 'ESRCH' });
+        },
+      },
+      esrchFake.host,
+    );
+    expect(() => esrchFake.handlers.get('SIGINT')?.()).not.toThrow();
   });
 
   it('leaves with the signal, not with zero and not with a flat one', () => {
@@ -692,6 +727,14 @@ describe('the help both cabinets print', () => {
       expect(line.slice(0, 21), line).toBe(' '.repeat(21));
       expect(line[21], line).not.toBe(' ');
     }
+    // Synopsis `npx` lines align their descriptions at the exact same column too.
+    const syn = lines.filter((l) => l.startsWith('  npx '));
+    expect(syn).toHaveLength(3);
+    const descCols = syn.map((l) => {
+      const m = /^ {2}npx \S+(?: --\S+)?\s+/.exec(l);
+      return m ? m[0].length : -1;
+    });
+    expect(new Set(descCols).size).toBe(1);
   });
 
   // The README prints the same rows, and printed different ones: `the usage`
@@ -804,5 +847,156 @@ describe('what --version leaves with', () => {
     }
     expect(stdout).toBe(`${DECLARED}\n`);
     expect(process.exitCode).toBe(before);
+  });
+});
+
+describe('the --check mode and safe browser opening', () => {
+  it('parses --check and halts cleanly when cabinet-stdio.js is missing', async () => {
+    expect(parseArgs(['--check']).mode).toBe('check');
+    const before = process.exitCode;
+    let said = '';
+    let stdout = '';
+    const err = process.stderr.write.bind(process.stderr);
+    const out = process.stdout.write.bind(process.stdout);
+    process.stderr.write = ((chunk: string) => {
+      said += String(chunk);
+      return true;
+    }) as typeof process.stderr.write;
+    process.stdout.write = ((chunk: string) => {
+      stdout += String(chunk);
+      return true;
+    }) as typeof process.stdout.write;
+    try {
+      await main(['--check']);
+    } finally {
+      process.stderr.write = err;
+      process.stdout.write = out;
+    }
+    expect(process.exitCode).toBe(1);
+    process.exitCode = before;
+    expect(said).toContain('cabinet server missing from this package');
+    expect(said).toContain('- expected: dist/cabinet-stdio.js');
+    expect(stdout).toBe('');
+  });
+
+  it('validates browser URLs and avoids cmd.exe shell parsing on Windows', () => {
+    expect(safeBrowserUrl('http://127.0.0.1:7777/')).toBe('http://127.0.0.1:7777/');
+    expect(safeBrowserUrl('https://example.com/play')).toBe('https://example.com/play');
+    for (const bad of [
+      'file:///etc/passwd',
+      'javascript:alert(1)',
+      '-a',
+      'http://127.0.0.1:7777/?a=1&calc.exe',
+      'http://127.0.0.1:7777/"&whoami',
+      'http://127.0.0.1:7777/%PATH%',
+      'http://127.0.0.1:7777/|whoami',
+      'http://127.0.0.1:7777/^whoami',
+      'http://127.0.0.1:7777/\nwhoami',
+      'http://user:pass@127.0.0.1:7777/',
+    ]) {
+      expect(safeBrowserUrl(bad), bad).toBeNull();
+      expect(browserCommand(bad, 'win32'), bad).toBeNull();
+    }
+    expect(browserCommand('http://127.0.0.1:7777/', 'win32')).toEqual([
+      'rundll32.exe',
+      ['url.dll,FileProtocolHandler', 'http://127.0.0.1:7777/'],
+    ]);
+    expect(browserCommand('http://127.0.0.1:7777/', 'darwin')).toEqual([
+      'open',
+      ['http://127.0.0.1:7777/'],
+    ]);
+    expect(browserCommand('http://127.0.0.1:7777/', 'linux')).toEqual([
+      'xdg-open',
+      ['http://127.0.0.1:7777/'],
+    ]);
+  });
+
+  it('rejects conflicting --mcp and --check flags, detects direct runs, and shuts down once', () => {
+    const conflict = parseArgs(['--mcp', '--check']);
+    expect(conflict.mode).toBe('help');
+    expect(conflict.bad).toContain('--mcp and --check');
+
+    const cliFile = path.resolve(PKG, 'src', 'cli.ts');
+    expect(isDirectRun(pathToFileURL(cliFile).href, cliFile)).toBe(true);
+    expect(isDirectRun(pathToFileURL(cliFile).href, undefined)).toBe(false);
+    expect(isDirectRun(pathToFileURL(cliFile).href, path.resolve(PKG, 'src', 'other.ts'))).toBe(
+      false,
+    );
+
+    const handlers = new Map<string, () => void>();
+    const host = {
+      on(sig: NodeJS.Signals, h: () => void) {
+        handlers.set(sig, h);
+      },
+      off(sig: NodeJS.Signals, h: () => void) {
+        if (handlers.get(sig) === h) handlers.delete(sig);
+      },
+    };
+    let closedIdle = 0;
+    let closeCalls = 0;
+    const exits: number[] = [];
+    const fakeServer = {
+      closeIdleConnections() {
+        closedIdle += 1;
+      },
+      close(cb?: () => void) {
+        closeCalls += 1;
+        cb?.();
+      },
+    } as unknown as Parameters<typeof installShutdown>[0];
+    installShutdown(fakeServer, (code) => exits.push(code), host);
+    handlers.get('SIGINT')?.();
+    handlers.get('SIGTERM')?.();
+    expect(closedIdle).toBe(1);
+    expect(closeCalls).toBe(1);
+    expect(exits).toEqual([0]);
+  });
+
+  it('supports --port=<n>, --check ignored flags + next hint, and parameterized nodeFloorHalt', async () => {
+    expect(parseArgs(['--port=8080'])).toEqual({ mode: 'play', port: 8080, open: true });
+    expect(parseArgs(['--port='])).toEqual({
+      mode: 'help',
+      port: 7777,
+      open: true,
+      bad: '--port wants 1-65535, got (nothing)',
+    });
+    expect(parseArgs(['--port=bad']).bad).toBe('--port wants 1-65535, got bad');
+    expect(mcpIgnored(['--check', '--port=9000', '--no-open'], 'check')).toEqual([
+      '--port has no meaning with --check; nothing is listening',
+      '--no-open has no meaning with --check; no browser is opened',
+    ]);
+    expect(nodeFloorHalt('20.0.0', 22, '@mcptoolshop/custom')?.join('\n')).toContain(
+      'npx @mcptoolshop/custom again',
+    );
+
+    const { mkdtemp, rm, writeFile } = await import('node:fs/promises');
+    const os = await import('node:os');
+    const tmp = await mkdtemp(path.join(os.tmpdir(), 'run-check-fail-'));
+    const srv = path.join(tmp, 'bad-mcp.mjs');
+    await writeFile(srv, 'process.exit(1);\n', 'utf8');
+    const before = process.exitCode;
+    let said = '';
+    const err = process.stderr.write.bind(process.stderr);
+    process.stderr.write = ((chunk: string) => {
+      said += String(chunk);
+      return true;
+    }) as typeof process.stderr.write;
+    try {
+      await runMcpCheck({
+        mcpServer: srv,
+        tools: ['fire'],
+        missing: ['missing'],
+        argv: ['--check', '--port=9000'],
+        nextHint: 'npx --yes @mcptoolshop/ghost-on-the-menu@latest',
+      });
+    } finally {
+      process.stderr.write = err;
+      await rm(tmp, { recursive: true, force: true });
+    }
+    expect(process.exitCode).toBe(1);
+    process.exitCode = before;
+    expect(said).toContain('--port has no meaning with --check');
+    expect(said).toContain('check failed:');
+    expect(said).toContain('next: npx --yes @mcptoolshop/ghost-on-the-menu@latest');
   });
 });

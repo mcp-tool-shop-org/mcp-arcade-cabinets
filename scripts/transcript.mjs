@@ -15,21 +15,36 @@
 // It bundles the workspace sources the way `film` does, so it reads the
 // sources on disk and needs no `pnpm build`. A development tool: nothing here
 // is a test, and nothing here writes to the repo but the throwaway bundle.
+import os from 'node:os';
 import path from 'node:path';
 
-import { cliError, die, isMain, parseArgv, readJsonFile, runMain } from './lib/cli.mjs';
+import {
+  cliError,
+  die,
+  isMain,
+  parseArgv,
+  readJsonFile,
+  resolveOverlayDir,
+  runMain,
+} from './lib/cli.mjs';
 import { bundleModule } from './lib/bundle.mjs';
-import { overlayDir, resolveTapeFile, tapeRoster } from './play.mjs';
+import { resolveTapeFile, tapeRoster } from './play.mjs';
 
-const USAGE = `usage: pnpm transcript vibe-typer [--tier 0|1|2|3] [--seed n] [--level n] [--endless yes|no]
-                                  [--bot idle|perfect|typist:wpm[:rate]] [--stack name] [--all-levels] [--tapes dir]
-       pnpm transcript ghost --fixture name [--bot idle|sweeper|reader] [--tier 0|1|2|3] [--climb 0|1] [--tapes dir]
-       pnpm transcript ghost --endless yes [--calls n] [--tier 0|1|2|3] [--seed n] [--bot idle|sweeper|reader]
+const USAGE = `usage: pnpm transcript vibe-typer [--tier 0|1|2|3] [--seed n] [--level n]
+         [--endless yes|no] [--bot idle|perfect|typist:wpm[:rate]]
+         [--stack name] [--all-levels] [--tapes dir]
+       pnpm transcript ghost --fixture name [--bot idle|sweeper|reader]
+         [--tier 0|1|2|3] [--climb 0|1] [--tapes dir]
+       pnpm transcript ghost --endless yes [--calls n] [--tier 0|1|2|3]
+         [--seed n] [--bot idle|sweeper|reader] [--tapes dir]
+       pnpm transcript compact [--tier 0|1|2|3] [--seed n]
+         [--bot idle|naive|greedy|tactical|oracle]
        pnpm transcript --self-check
-exit: 0 ok · 1 nothing to read, or a leak · 2 usage`;
+exit:  0 ok · 1 nothing to read, or a leak · 2 usage`;
 
-const CABINETS = ['ghost', 'vibe-typer'];
+const CABINETS = ['ghost', 'vibe-typer', 'compact'];
 const GHOST_BOTS = ['idle', 'sweeper', 'reader'];
+const COMPACT_BOTS = ['idle', 'naive', 'greedy', 'tactical', 'oracle'];
 const STACKS = ['bash', 'csharp', 'java', 'javascript', 'python', 'sql', 'integration'];
 const FLAGS = new Set([
   'fixture',
@@ -59,7 +74,9 @@ const VIBE_MAX_TICKS = 60 * 60 * 40;
 const GHOST_DT = 1 / 30;
 /** Ten minutes of round time at the ghost frame. No tape is near that long. */
 const GHOST_MAX_TICKS = 30 * 60 * 10;
-const OUT_DIR = 'film';
+const COMPACT_DT = 1 / 60;
+/** Twenty-five minutes at 60 Hz; matches packages/compact/src/play.ts. */
+const COMPACT_MAX_TICKS = 60 * 60 * 25;
 
 function requireInt(raw, name, min, max) {
   if (raw === undefined) return undefined;
@@ -128,16 +145,34 @@ async function vibeModule() {
       "export { DEFAULT_PATTERNS } from './packages/vibe-typer/src/patterns.ts';",
       "export { botFor, integrationFrom, parseBot } from './packages/vibe-typer/src/play.ts';",
     ].join('\n'),
-    outDir: path.resolve(OUT_DIR),
-    outFile: '.transcript.vibe.mjs',
+    outDir: os.tmpdir(),
+    outFile: `.transcript.${process.pid}.vibe.mjs`,
     what: 'the typing cabinet',
   });
 }
 
+async function compactModule() {
+  return bundleModule({
+    contents: [
+      "export { createSim, stepSim } from './packages/compact/src/sim/sim.ts';",
+      "export { createBot } from './packages/compact/src/bots.ts';",
+      "export { DEFAULT_PATTERNS, tierMetaOf } from './packages/compact/src/patterns.ts';",
+      "export { renderDiegeticScreen } from './packages/compact/src/play.ts';",
+    ].join('\n'),
+    outDir: os.tmpdir(),
+    outFile: `.transcript.${process.pid}.compact.mjs`,
+    what: 'COMPACT!',
+  });
+}
+
+export function formatLevelBanner(state) {
+  return `--- lvl ${state.levelIndex + 1} · ${state.plan.id} · ${state.plan.stack} · product ${state.plan.product} ---`;
+}
+
 /** One level, printed line by line. Returns its rows, toasts and leaks. */
-function runVibeLevel(m, opts) {
+export function runVibeLevel(m, opts) {
   const spec = m.parseBot(opts.bot);
-  if (!spec) throw cliError(`unknown bot ${opts.bot}; use idle, perfect or typist:wpm`);
+  if (!spec) throw cliError(`unknown bot ${opts.bot}; use idle, perfect or typist:wpm[:rate]`);
   const create = {
     seed: opts.seed,
     tier: opts.tier,
@@ -152,6 +187,8 @@ function runVibeLevel(m, opts) {
   } catch (err) {
     throw cliError(err instanceof Error ? err.message : String(err), 1);
   }
+  const openingPlan = state.plan;
+  let lastLevel = state.levelIndex;
   const bot = m.botFor(spec, opts.seed);
   const rows = [];
   const toasts = [];
@@ -186,10 +223,15 @@ function runVibeLevel(m, opts) {
     ticks += 1;
     const before = state.chat.length;
     m.stepRun(state, bot(state), VIBE_DT);
+    if (state.levelIndex !== lastLevel) {
+      lastLevel = state.levelIndex;
+      // Furniture banner omitted from `lines` so leaksIn scans chat lines only.
+      rows.push(formatLevelBanner(state));
+    }
     take(before);
     toasts.push(...toastsFrom(state.events, state.clock));
   }
-  return { state, rows, toasts, leaks: leaksIn(lines), spec };
+  return { state, openingPlan, rows, toasts, leaks: leaksIn(lines), spec };
 }
 
 async function vibe(flags, selfCheck) {
@@ -205,7 +247,8 @@ async function vibe(flags, selfCheck) {
   const levels = flags['all-levels']
     ? listed.map((_, i) => i)
     : [requireInt(flags.level, 'level', 0, Math.max(0, listed.length - 1)) ?? 0];
-  const tapes = flags.tapes ? String(flags.tapes) : path.resolve('fixtures/tapes');
+  const tapes =
+    flags.tapes !== undefined ? resolveOverlayDir(flags, {}) : path.resolve('fixtures/tapes');
   const integration = m.integrationFrom(tapes);
   const bot = selfCheck ? 'typist:90' : (flags.bot ?? 'typist:40');
 
@@ -213,7 +256,7 @@ async function vibe(flags, selfCheck) {
   let leaked = 0;
   for (const level of levels) {
     const run = runVibeLevel(m, { tier, seed, endless, stack, level, bot, integration });
-    const plan = run.state.plan;
+    const plan = run.openingPlan;
     console.log(
       `level ${plan.id} · ${plan.stack} · tier ${tier} · bot ${run.spec.name} · seed ${seed} · endless ${endless ? 'yes' : 'no'}`,
     );
@@ -295,7 +338,7 @@ async function ghostEndless(flags, g, loadTape, overlay) {
 }
 
 async function ghost(flags) {
-  const overlay = overlayDir(flags);
+  const overlay = resolveOverlayDir(flags);
   const fixture = flags.fixture ?? 'naive-ndjson';
   const endless = requireYesNo(flags.endless, 'endless');
   const tapeFile = resolveTapeFile(fixture, overlay);
@@ -307,20 +350,20 @@ async function ghost(flags) {
   if (!GHOST_BOTS.includes(botName)) die(`unknown bot ${botName}; use ${GHOST_BOTS.join(', ')}`);
   const tier = requireInt(flags.tier, 'tier', 0, 3);
   const climb = requireInt(flags.climb, 'climb', 0, 1) ?? 0;
-  const out = path.resolve(OUT_DIR);
+  const out = os.tmpdir();
   const g = await bundleModule({
     contents: [
       "export * from './packages/ghost-on-the-menu/src/index.ts';",
       "export { botFor } from './packages/ghost-on-the-menu/src/play.ts';",
     ].join('\n'),
     outDir: out,
-    outFile: '.transcript.ghost.mjs',
+    outFile: `.transcript.${process.pid}.ghost.mjs`,
     what: 'the cabinet',
   });
   const { loadTape } = await bundleModule({
     entry: path.resolve('packages/tape-core/src/index.ts'),
     outDir: out,
-    outFile: '.transcript.tape.mjs',
+    outFile: `.transcript.${process.pid}.tape.mjs`,
     what: 'tape-core',
   });
   if (requireYesNo(flags.endless, 'endless')) {
@@ -383,12 +426,103 @@ async function ghost(flags) {
     said.push(state.scene.line);
     rows.push(`${clock(state.t)}  scene       ${state.scene.line}`);
   }
+  if (state.scene && state.scene.ending) {
+    said.push(state.scene.ending);
+    rows.push(`${clock(state.t)}  ending      ${state.scene.ending}`);
+  }
   for (const row of rows) console.log(row);
   console.log(
     `end: ${overrun ? 'time (overrun)' : (state.ended ?? 'clear')} · lamps ${state.lives} of ${state.maxLives}`,
   );
   if (rows.length === 0) {
     console.error('nothing was said: the round printed no caption, aside, boss or scene line');
+    return 1;
+  }
+  const leaks = leaksIn(said);
+  for (const leak of leaks) console.error(`leak: ${leak}`);
+  if (overrun) {
+    console.error(
+      `overrun: the round did not end after ${ticks} frames (clock ${state.t.toFixed(1)})`,
+    );
+  }
+  return leaks.length > 0 || overrun ? 1 : 0;
+}
+
+/** One COMPACT! run, printed as zero-digit diegetic events plus the closing board. */
+async function compact(flags) {
+  const botName = flags.bot ?? 'tactical';
+  if (!COMPACT_BOTS.includes(botName)) {
+    die(`unknown bot ${botName}; use ${COMPACT_BOTS.join(', ')}`);
+  }
+  const tier = requireInt(flags.tier, 'tier', 0, 3) ?? 0;
+  const seed = requireInt(flags.seed, 'seed', 0, Number.MAX_SAFE_INTEGER) ?? 1;
+  const m = await compactModule();
+  const state = m.createSim({ tier, seed });
+  const bot = m.createBot(botName, m.DEFAULT_PATTERNS);
+  const tierWord = m.tierMetaOf(state.tier, m.DEFAULT_PATTERNS).name;
+  const words = m.DEFAULT_PATTERNS.cabinet.words;
+  console.log(
+    `${m.DEFAULT_PATTERNS.cabinet.name} · tier ${tierWord} · bot ${botName} · seed ${state.seed} · code ${state.code}`,
+  );
+  const rows = [];
+  const said = [];
+  const record = (at, kind, text) => {
+    said.push(text);
+    rows.push(`${clock(at)}  ${kind.padEnd(10)}  ${text}`);
+  };
+  let ticks = 0;
+  while (state.phase !== 'over') {
+    if (ticks >= COMPACT_MAX_TICKS) {
+      throw cliError(
+        `the run did not end after ${ticks} frames (clock ${(state.tick * COMPACT_DT).toFixed(1)})`,
+        1,
+      );
+    }
+    ticks += 1;
+    m.stepSim(state, bot(state), m.DEFAULT_PATTERNS);
+    const at = state.tick * COMPACT_DT;
+    for (const ev of state.events) {
+      if (ev.kind === 'epoch_advance') {
+        record(at, 'epoch', `${words.epoch}: ${ev.name}`);
+      } else if (ev.kind === 'compact') {
+        record(at, 'compact', 'compacted window');
+      } else if (ev.kind === 'line_clear') {
+        record(at, 'collapse', 'conductive collapse');
+      } else if (ev.kind === 'quarantine_start') {
+        record(at, 'quarantine', `${words.quarantine} active`);
+      } else if (ev.kind === 'quarantine_clear') {
+        record(at, 'quarantine', `${words.quarantine} lifted`);
+      } else if (ev.kind === 'anchor_damaged') {
+        record(at, 'anchor', 'anchor cracked');
+      } else if (ev.kind === 'anchor_shattered') {
+        record(at, 'anchor', 'anchor shattered');
+      } else if (ev.kind === 'anchor_repaired') {
+        record(at, 'anchor', 'anchor repaired');
+      } else if (ev.kind === 'surge_queued') {
+        record(at, 'surge', `${words.surge} queued`);
+      } else if (ev.kind === 'top_out') {
+        const endWord =
+          ev.cause === 'anchor_loss'
+            ? words.endedAnchorLoss
+            : ev.cause === 'drift'
+              ? words.endedDrift
+              : words.endedOverflow;
+        record(at, 'end', endWord);
+      }
+    }
+  }
+  for (const row of rows) console.log(row);
+  const screen = m.renderDiegeticScreen(state);
+  for (const line of screen) {
+    said.push(line);
+    console.log(line);
+  }
+  const epochName = m.DEFAULT_PATTERNS.epochs.epochs[state.epochIndex]?.name ?? '';
+  console.log(
+    `window: closed · pieces ${state.piecesLocked} · compactions ${state.compactions} · rows ${state.linesCleared} · epoch ${epochName}`,
+  );
+  if (said.length === 0) {
+    console.error('nothing was said: the run printed no events or screen');
     return 1;
   }
   const leaks = leaksIn(said);
@@ -416,17 +550,50 @@ async function main() {
     if (flags['all-levels'] || flags.level !== undefined) {
       die(`ghost takes no --all-levels or --level\n${USAGE}`);
     }
-    if (flags.seed !== undefined && flags.endless === undefined) {
-      die(`ghost takes --seed only with --endless yes\n${USAGE}`);
+    if (flags.stack !== undefined) {
+      die(`ghost takes no --stack\n${USAGE}`);
     }
-    if (flags.calls !== undefined && flags.endless === undefined) {
-      die(`ghost takes --calls only with --endless yes\n${USAGE}`);
+    const endless = requireYesNo(flags.endless, 'endless');
+    if (endless) {
+      if (flags.fixture !== undefined || flags.climb !== undefined) {
+        die(`ghost --endless takes no --fixture or --climb\n${USAGE}`);
+      }
+    } else if (flags.seed !== undefined || flags.calls !== undefined) {
+      die(`ghost takes --seed and --calls only with --endless yes\n${USAGE}`);
     }
     if (selfCheck) die(`--self-check runs the typing cabinet; drop the cabinet name\n${USAGE}`);
     process.exit(await ghost(flags));
   }
+  if (cabinet === 'compact') {
+    if (selfCheck) die(`--self-check runs the typing cabinet; drop the cabinet name\n${USAGE}`);
+    if (
+      flags.fixture !== undefined ||
+      flags.climb !== undefined ||
+      flags.calls !== undefined ||
+      flags.stack !== undefined ||
+      flags.level !== undefined ||
+      flags.endless !== undefined ||
+      flags.tapes !== undefined ||
+      flags['all-levels']
+    ) {
+      die(`compact takes only --tier, --bot and --seed\n${USAGE}`);
+    }
+    process.exit(await compact(flags));
+  }
   if (flags.fixture !== undefined || flags.climb !== undefined || flags.calls !== undefined) {
     die(`vibe-typer takes no --fixture, --climb or --calls\n${USAGE}`);
+  }
+  if (
+    selfCheck &&
+    (flags.tier !== undefined ||
+      flags.level !== undefined ||
+      flags.seed !== undefined ||
+      flags.endless !== undefined ||
+      flags['all-levels'])
+  ) {
+    die(
+      `--self-check uses fixed defaults (tier 0, level 0, seed 1); drop --tier, --level, --seed, --endless and --all-levels\n${USAGE}`,
+    );
   }
   // The self-check is one short level at the gentlest tier with the fast
   // typist: it asserts the runner still prints something and that what it

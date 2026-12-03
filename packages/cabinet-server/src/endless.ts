@@ -197,15 +197,29 @@ function str(value: unknown, cap: number): string | null {
 export function parseRequest(raw: unknown): EndlessRequest | null {
   let value: unknown = raw;
   if (typeof value === 'string') {
-    const text = value.replace(/```[a-z]*\n?/gi, '').trim();
-    const open = text.indexOf('{');
-    const close = text.lastIndexOf('}');
-    if (open === -1 || close <= open) return null;
+    const trimmed = value.trim();
+    let parsed: unknown;
+    let ok = false;
     try {
-      value = JSON.parse(text.slice(open, close + 1));
+      parsed = JSON.parse(trimmed);
+      ok = true;
     } catch {
-      return null;
+      const stripped = trimmed
+        .replace(/^```[a-z]*\s*\r?\n/i, '')
+        .replace(/\r?\n```\s*$/, '')
+        .trim();
+      const open = stripped.indexOf('{');
+      const close = stripped.lastIndexOf('}');
+      if (open === -1 || close <= open) return null;
+      try {
+        parsed = JSON.parse(stripped.slice(open, close + 1));
+        ok = true;
+      } catch {
+        return null;
+      }
     }
+    if (!ok) return null;
+    value = parsed;
   }
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
   const o = value as Record<string, unknown>;
@@ -213,17 +227,14 @@ export function parseRequest(raw: unknown): EndlessRequest | null {
   const code = str(o.code, CODE_MAX);
   const title = str(o.title, TITLE_MAX);
   if (ask === null || code === null || title === null) return null;
-  const kept = Array.isArray(o.notes)
-    ? o.notes.filter((n): n is string => typeof n === 'string').slice(0, NOTES_MAX)
-    : [];
-  // One note over its cap refuses the whole request, the way an over-long
-  // ask does: a note is teaching text the player reads, and half a sentence
-  // is not what the seat wrote either.
   const notes: string[] = [];
-  for (const n of kept) {
-    const note = str(n, NOTE_MAX);
-    if (note === null) return null;
-    notes.push(note);
+  if (o.notes !== undefined) {
+    if (!Array.isArray(o.notes)) return null;
+    for (const n of o.notes) {
+      const note = str(n, NOTE_MAX);
+      if (note === null) return null;
+      if (notes.length < NOTES_MAX) notes.push(note);
+    }
   }
   const out: EndlessRequest = { ask, code, title, notes };
   // `product` is required by the schema and may be the empty string, which
@@ -236,9 +247,22 @@ export function parseRequest(raw: unknown): EndlessRequest | null {
   return out;
 }
 
+const endlessClients = new Map<string, Anthropic>();
+
+function claudeEndlessClient(key: string): Anthropic {
+  const trimmed = key.trim();
+  let client = endlessClients.get(trimmed);
+  if (!client) {
+    if (endlessClients.size >= 8) endlessClients.clear();
+    client = new Anthropic({ apiKey: trimmed, timeout: 20_000, maxRetries: 0 });
+    endlessClients.set(trimmed, client);
+  }
+  return client;
+}
+
 async function askClaudeEndless(prompt: EndlessPrompt, key: string): Promise<EndlessAnswer> {
   const t0 = Date.now();
-  const client = new Anthropic({ apiKey: key, timeout: 20_000, maxRetries: 0 });
+  const client = claudeEndlessClient(key);
   try {
     const response = await client.beta.messages.create({
       model: CLAUDE_MODEL,
@@ -265,7 +289,7 @@ async function askClaudeEndless(prompt: EndlessPrompt, key: string): Promise<End
     let prose = false;
     for (const block of response.content) {
       if (block.type === 'tool_use' && block.name === TOOL_NAME) {
-        request = parseRequest(block.input);
+        if (request === null) request = parseRequest(block.input);
       } else if (block.type === 'text' && block.text.trim() !== '') {
         prose = true;
       }
@@ -317,7 +341,7 @@ export async function askEndlessFor(view: EndlessView, opts: SayOpts): Promise<E
   // no statement of what configuring one would mean. The say seat's twin
   // says the same thing in the same words.
   if (!pick) throw new Error(NO_SEAT('endless'));
-  if (pick.tier === 'claude') return askClaudeEndless(prompt, opts.anthropicKey!);
+  if (pick.tier === 'claude') return askClaudeEndless(prompt, opts.anthropicKey!.trim());
   const chat: ChatOpts = { url: opts.ollamaUrl, model: pick.model };
   if (opts.fetchImpl) chat.fetchImpl = opts.fetchImpl;
   return askOllamaEndless(prompt, chat, pick.tier);

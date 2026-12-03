@@ -7,6 +7,7 @@ import {
   createBot,
   createSim,
   decodeReplayPacket,
+  diagnoseCompactCode,
   encodeCompactCode,
   encodeReplayPacket,
   parseCompactCode,
@@ -28,24 +29,40 @@ describe('3-word replay codes & bit-exact determinism', () => {
 
         const parsedUpper = parseCompactCode(code.toUpperCase().replace(/-/g, '  '));
         expect(parsedUpper).toEqual({ seed, tier });
+
+        expect(parseCompactCode(code.replace(/-/g, '_'))).toEqual({ seed, tier });
+        expect(parseCompactCode(code.replace(/-/g, '\u2013'))).toEqual({ seed, tier });
+        expect(parseCompactCode(code.replace(/-/g, '\u2014'))).toEqual({ seed, tier });
       }
     }
 
-    // Rejects unknown words, wrong word counts, and corrupted checksums
+    // Rejects unknown words, wrong word counts, and corrupted checksums with specific diagnostics
     expect(parseCompactCode('')).toBeNull();
     expect(parseCompactCode('phosphor-vector')).toBeNull();
     expect(parseCompactCode('notaword-vector-latch')).toBeNull();
+    expect(diagnoseCompactCode('phosphor-vector')).toContain('expected 3 words');
+    expect(diagnoseCompactCode('notaword-vector-latch')).toContain('"notaword"');
 
     const valid = encodeCompactCode(12345, 2);
     const parts = valid.split('-');
     let rejectedCount = 0;
+    let sawChecksumReason = false;
     for (const candidate of ['phosphor', 'vector', 'latch', 'amber']) {
       if (candidate === parts[2]) continue;
-      if (parseCompactCode(`${parts[0]}-${parts[1]}-${candidate}`) === null) {
+      const mutated = `${parts[0]}-${parts[1]}-${candidate}`;
+      if (parseCompactCode(mutated) === null) {
         rejectedCount += 1;
+        if (diagnoseCompactCode(mutated)?.includes('checksum mismatch')) {
+          sawChecksumReason = true;
+        }
       }
     }
     expect(rejectedCount).toBeGreaterThan(0);
+    expect(sawChecksumReason).toBe(true);
+
+    // Rejects non-1024-word dictionaries cleanly
+    expect(() => encodeCompactCode(1, 0, ['alpha', 'beta'])).toThrow(RangeError);
+    expect(parseCompactCode('alpha-beta-gamma', ['alpha', 'beta', 'gamma'])).toBeNull();
   });
 
   it('produces bit-identical grid, rngState, and 60-tick stateHash across repeated runs and code-initialized runs', () => {

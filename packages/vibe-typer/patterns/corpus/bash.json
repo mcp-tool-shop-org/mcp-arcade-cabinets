@@ -181,6 +181,7 @@
     "code": "input_file=\"data.csv\"\nline_num=0\nwhile IFS=',' read -r name email role; do\n  line_num=$((line_num + 1))\n  if [ -z \"$name\" ] || [ -z \"$email\" ]; then\n    echo \"[${line_num}] SKIP: incomplete\" >&2\n    continue\n  fi\n  echo \"[${line_num}] ${name} <${email}> (${role})\"\ndone < \"$input_file\"\necho \"processed ${line_num} lines\"",
     "notes": ["Reads CSV records line by line and validates required fields before printing."],
     "topics": ["while-loop", "read", "IFS", "field-parsing"],
+    "for": "self-newsletter",
     "ask": "read the list of who gets the news",
     "reaction": "the list of who gets the news is ready."
   },
@@ -218,6 +219,7 @@
       "Creates an application directory structure with proper permissions if subdirectories are missing."
     ],
     "topics": ["for-loop", "mkdir", "chmod", "test", "conditionals"],
+    "for": "self-newsletter",
     "ask": "build a home for every issue part",
     "reaction": "every piece now has its own home."
   },

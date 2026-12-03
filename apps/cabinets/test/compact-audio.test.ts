@@ -50,7 +50,8 @@ class MockAudioContext implements AudioContextLike {
   outputLatency = 0.02;
   destination = {};
   timestamp: { contextTime?: number; performanceTime?: number } | null = null;
-  gains: { gain: MockParam; connect: () => void; disconnect: () => void }[] = [];
+  gains: { gain: MockParam; disconnected: boolean; connect: () => void; disconnect: () => void }[] =
+    [];
   oscillators: {
     type: OscillatorType;
     frequency: MockParam;
@@ -62,16 +63,24 @@ class MockAudioContext implements AudioContextLike {
   }[] = [];
   resumeCalls = 0;
   suspendCalls = 0;
+  closeCalls = 0;
+  createGainError: Error | null = null;
+  resumeImpl: (() => Promise<void>) | null = null;
+  readonly listeners = new Map<string, Set<() => void>>();
 
   getOutputTimestamp(): { contextTime?: number; performanceTime?: number } {
     return this.timestamp ?? {};
   }
 
   createGain() {
+    if (this.createGainError) throw this.createGainError;
     const g = {
       gain: new MockParam(),
+      disconnected: false,
       connect: () => undefined,
-      disconnect: () => undefined,
+      disconnect: () => {
+        g.disconnected = true;
+      },
     };
     this.gains.push(g);
     return g;
@@ -104,6 +113,7 @@ class MockAudioContext implements AudioContextLike {
 
   async resume(): Promise<void> {
     this.resumeCalls += 1;
+    if (this.resumeImpl) return this.resumeImpl();
     this.state = 'running';
   }
 
@@ -113,7 +123,26 @@ class MockAudioContext implements AudioContextLike {
   }
 
   async close(): Promise<void> {
+    this.closeCalls += 1;
     this.state = 'closed';
+  }
+
+  addEventListener(type: string, fn: () => void): void {
+    let set = this.listeners.get(type);
+    if (!set) {
+      set = new Set();
+      this.listeners.set(type, set);
+    }
+    set.add(fn);
+  }
+
+  removeEventListener(type: string, fn: () => void): void {
+    this.listeners.get(type)?.delete(fn);
+  }
+
+  emitStateChange(nextState: string): void {
+    this.state = nextState;
+    for (const fn of [...(this.listeners.get('statechange') ?? [])]) fn();
   }
 }
 
@@ -224,6 +253,148 @@ describe('COMPACT! procedural Web Audio engine', () => {
     await audio.resumeFromUser();
     expect(mockCtx.resumeCalls).toBeGreaterThanOrEqual(1);
     expect(audio.debug().contextState).toBe('running');
+
+    audio.dispose();
+  });
+
+  it('closes and caches failure when AudioContext wiring throws, handles resume() rejection, and never leaks timers or voices across pause/dispose', async () => {
+    // 1. Wiring failure closes leaked context and prevents rebuild
+    const broken = new MockAudioContext();
+    broken.createGainError = new Error('wiring failed');
+    let built = 0;
+    const failedAudio = createCompactAudio({
+      contextFactory: () => {
+        built += 1;
+        return broken;
+      },
+    });
+    await failedAudio.unlock();
+    expect(built).toBe(1);
+    expect(broken.closeCalls).toBe(1);
+    await failedAudio.unlock();
+    expect(built).toBe(1);
+    failedAudio.dispose();
+
+    // 2. Rejected resume() is caught and unlock() while paused keeps scheduler stopped
+    const pausedCtx = new MockAudioContext();
+    pausedCtx.state = 'suspended';
+    pausedCtx.resumeImpl = () => Promise.reject(new Error('gesture required'));
+    const pausedAudio = createCompactAudio({
+      music: 'on',
+      contextFactory: () => pausedCtx,
+    });
+    pausedAudio.pause();
+    await pausedAudio.unlock();
+    vi.advanceTimersByTime(100);
+    expect(pausedAudio.debug().stepIndex).toBe(0);
+    pausedAudio.dispose();
+
+    // 3. pause() / dispose() during pending await resume() prevents interval leak
+    let resolveResume!: () => void;
+    const raceCtx = new MockAudioContext();
+    raceCtx.state = 'suspended';
+    raceCtx.resumeImpl = () =>
+      new Promise<void>((resolve) => {
+        resolveResume = () => {
+          raceCtx.state = 'running';
+          resolve();
+        };
+      });
+    const raceAudio = createCompactAudio({
+      music: 'on',
+      contextFactory: () => raceCtx,
+    });
+    const pendingUnlock = raceAudio.unlock();
+    raceAudio.pause();
+    resolveResume();
+    await pendingUnlock;
+    vi.advanceTimersByTime(100);
+    expect(raceAudio.debug().stepIndex).toBe(0);
+
+    const pendingUser = raceAudio.resumeFromUser();
+    raceAudio.dispose();
+    resolveResume();
+    await pendingUser;
+    vi.advanceTimersByTime(100);
+    expect(raceAudio.debug().stepIndex).toBe(0);
+    expect(raceCtx.listeners.get('statechange')?.size ?? 0).toBe(0);
+
+    // 4. statechange recovery from interrupted + pruneExpiredVoices uses ctx.currentTime + disconnect on steal/dispose
+    const liveCtx = new MockAudioContext();
+    liveCtx.state = 'running';
+    const liveAudio = createCompactAudio({
+      music: 'on',
+      contextFactory: () => liveCtx,
+    });
+    await liveAudio.unlock();
+    liveCtx.emitStateChange('interrupted');
+    await Promise.resolve();
+    expect(liveCtx.resumeCalls).toBeGreaterThanOrEqual(1);
+
+    // Schedule 24 move notes; lookahead notes stay alive, stealing disconnects victim gainNode
+    for (let i = 0; i < 24; i++) {
+      liveAudio.emitEvents([{ kind: 'move', dir: 1 }]);
+    }
+    expect(liveAudio.debug().activeVoices).toBe(24);
+    liveAudio.emitEvents([
+      { kind: 'line_clear', rows: 2, summaryWeight: 2, vaporizedCells: 6, chain: 2 },
+    ]);
+    expect(liveAudio.debug().stolenVoices).toBeGreaterThan(0);
+    expect(liveCtx.gains.some((g) => g.disconnected)).toBe(true);
+
+    liveAudio.dispose();
+    expect(liveCtx.gains.every((g) => g.disconnected)).toBe(true);
+    expect(liveCtx.listeners.get('statechange')?.size ?? 0).toBe(0);
+  });
+
+  it('guards non-finite or throwing timestamps, cleans up on external closed transitions, reports status transitions, and catches suspend/close rejections', async () => {
+    const statuses: string[] = [];
+    const extCtx = new MockAudioContext();
+    extCtx.state = 'suspended';
+    extCtx.resumeImpl = () => Promise.reject(new Error('blocked'));
+
+    const audio = createCompactAudio({
+      music: 'on',
+      contextFactory: () => extCtx,
+      onStatusChange: (s) => statuses.push(s),
+    });
+
+    await audio.unlock();
+    expect(statuses).toContain('asleep');
+
+    // Recover to running -> status updates to 'running'
+    extCtx.resumeImpl = null;
+    await audio.unlock();
+    expect(statuses.at(-1)).toBe('running');
+
+    // Non-finite inputs, outputLatency, and throwing getOutputTimestamp never return NaN
+    extCtx.outputLatency = Number.NaN;
+    extCtx.timestamp = { contextTime: Number.POSITIVE_INFINITY, performanceTime: Number.NaN };
+    const pNan = audio.getScanlineRowPhase(Number.NaN);
+    expect(Number.isFinite(pNan)).toBe(true);
+    expect(pNan).toBeGreaterThanOrEqual(0);
+    expect(pNan).toBeLessThan(16);
+
+    extCtx.getOutputTimestamp = () => {
+      throw new Error('timestamp unsupported');
+    };
+    const pThrow = audio.getScanlineRowPhase(1000);
+    expect(Number.isFinite(pThrow)).toBe(true);
+
+    // Rejecting suspend() / close() never produce unhandled rejections
+    extCtx.suspend = () => Promise.reject(new Error('suspend refused'));
+    extCtx.close = () => Promise.reject(new Error('close refused'));
+    audio.pause();
+    await Promise.resolve();
+    await audio.resumeFromUser();
+
+    // External 'closed' statechange stops scheduler and reports unavailable
+    extCtx.emitStateChange('closed');
+    expect(statuses.at(-1)).toBe('unavailable');
+    expect(extCtx.listeners.get('statechange')?.size ?? 0).toBe(0);
+    const stepsAtClose = audio.debug().stepIndex;
+    vi.advanceTimersByTime(100);
+    expect(audio.debug().stepIndex).toBe(stepsAtClose);
 
     audio.dispose();
   });

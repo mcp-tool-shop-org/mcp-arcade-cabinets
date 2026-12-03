@@ -212,6 +212,7 @@
       "Classifies a temperature value into a category and returns a dictionary with a warning flag."
     ],
     "topics": ["conditionals", "functions", "dictionaries"],
+    "for": "thermostat-debate",
     "ask": "sort every degree into a mood",
     "reaction": "every degree now has a mood."
   },
@@ -274,6 +275,7 @@
       "Implements shape inheritance with a base class that enforces an area method contract."
     ],
     "topics": ["inheritance", "polymorphism", "abstract methods", "super"],
+    "for": "app-that-rates-apps",
     "ask": "{product} puts every app in a shape family",
     "reaction": "every app now has a shape family."
   },
@@ -287,6 +289,7 @@
       "Uses a generator function to lazily produce prime numbers up to a given limit using trial division."
     ],
     "topics": ["generators", "yield", "prime numbers", "algorithms"],
+    "for": "thermostat-debate",
     "ask": "make {product} only fight on prime minutes",
     "reaction": "the fights wait for the right minute."
   },
@@ -300,6 +303,7 @@
       "Implements a context manager class that measures and reports execution time of a code block."
     ],
     "topics": ["context managers", "dunder methods", "timing", "with statement"],
+    "for": "thermostat-debate",
     "ask": "time how long each argument lasts",
     "reaction": "each argument now knows how long it lasted."
   },
@@ -327,6 +331,7 @@
       "Practice *args, **kwargs, and dunder attributes."
     ],
     "topics": ["decorators", "functions", "closures"],
+    "for": "thermostat-debate",
     "ask": "log every fight so we can review",
     "reaction": "every fight now leaves a trail."
   },
@@ -354,6 +359,7 @@
       "Implements a parameterized retry decorator with exponential backoff and configurable exception filtering."
     ],
     "topics": ["decorators", "closures", "retry pattern", "exponential backoff"],
+    "for": "app-that-rates-apps",
     "ask": "{product} gives each app three chances to work",
     "reaction": "every app gets its chances and most take the first."
   },
@@ -367,6 +373,7 @@
       "Implements a binary search tree with recursive insertion and inorder traversal methods."
     ],
     "topics": ["binary search tree", "recursion", "data structures", "tree traversal"],
+    "for": "app-that-rates-apps",
     "ask": "sort every app by its star rating",
     "reaction": "the best apps float to the top."
   },
@@ -380,6 +387,7 @@
       "Fetches multiple URLs concurrently using asyncio with a semaphore to limit simultaneous connections."
     ],
     "topics": ["asyncio", "semaphore", "concurrency", "aiohttp", "error handling"],
+    "for": "app-that-rates-apps",
     "ask": "grab every app page at once",
     "reaction": "every page now arrives before i finish my thought."
   },
@@ -406,6 +414,7 @@
       "Implements an LRU cache using a hash map and doubly linked list for O(1) get and put operations."
     ],
     "topics": ["linked list", "cache", "hash map", "data structures", "algorithms"],
+    "for": "app-that-rates-apps",
     "ask": "keep the last ten apps i judged",
     "reaction": "the last ten now wait their turn in perfect order."
   },

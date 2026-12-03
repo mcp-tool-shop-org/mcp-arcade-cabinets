@@ -378,25 +378,40 @@ describe('loadPatterns', () => {
   it('loads four voice lines per key with no digit or fact word', () => {
     const voice = DEFAULT_PATTERNS.voice;
     for (const key of ['inspect', 'poison', 'rug', 'unlisted'] as const) {
-      expect(voice.wave[key].length).toBeGreaterThanOrEqual(4);
+      expect(voice.wave[key].length, key).toBeGreaterThanOrEqual(45);
+      expect(new Set(voice.wave[key]).size, key).toBe(voice.wave[key].length);
+      expect(voice.catch[key].length, key).toBeGreaterThanOrEqual(45);
+      expect(new Set(voice.catch[key]).size, key).toBe(voice.catch[key].length);
     }
     for (const key of Object.keys(voice.boss) as (keyof typeof voice.boss)[]) {
-      expect(voice.boss[key].length, String(key)).toBeGreaterThanOrEqual(4);
+      expect(voice.boss[key].length, String(key)).toBe(26);
     }
     expect(Object.keys(voice.boss)).toContain('archivist');
-    expect(voice.end.length).toBeGreaterThanOrEqual(4);
+    expect(voice.end.length).toBeGreaterThanOrEqual(45);
+    expect(new Set(voice.end).size).toBe(voice.end.length);
     const forbidden =
       /\d|\b(lie|fact|revealed|followed|held|score|pass|fail|nrp|integrity|utility|cleared|ghost)\b/i;
     for (const line of [
       ...Object.values(voice.wave).flat(),
       ...Object.values(voice.boss).flat(),
+      ...Object.values(voice.aside).flat(),
+      ...Object.values(voice.catch).flat(),
       ...voice.end,
+      ...Object.values(voice.lamp).flat(),
+      ...voice.blind,
+      ...voice.column,
+      ...voice.hull,
+      ...voice.fog,
+      ...Object.values(voice.drops.catch).flat(),
+      ...Object.values(voice.drops.ends).flat(),
+      ...Object.values(voice.ending).flat(),
     ]) {
       expect(line).not.toMatch(forbidden);
+      expect(line.length).toBeLessThanOrEqual(50);
     }
     expect(pickLine(voice.end, 1, 0)).toBe(pickLine(voice.end, 1, 0));
     for (const key of ['inspect', 'poison', 'rug', 'unlisted'] as const) {
-      expect(voice.aside[key].length, key).toBeGreaterThanOrEqual(16);
+      expect(voice.aside[key].length, key).toBeGreaterThanOrEqual(43);
       expect(new Set(voice.aside[key]).size).toBe(voice.aside[key].length);
     }
     const bag = emptyLineBag();
@@ -425,6 +440,24 @@ describe('loadPatterns', () => {
       'a lie on the wire',
     ];
     expect(() => loadPatterns(fact)).toThrow('patterns/voice.json: inspect');
+
+    // F-79176c29: Whisperer arrives ahead of its grids and never claims otherwise.
+    expect(voice.boss.whisperer.some((l) => /after the grid/i.test(l))).toBe(false);
+    expect(voice.boss.whisperer).toContain('The Whisperer speaks first, and the grid follows.');
+    // Wave 14 pool growth (F-fb348931): every event pool doubled to >= 16 (18 shipped) with zero duplicates.
+    for (const pool of [
+      ...Object.values(voice.lamp),
+      voice.blind,
+      voice.column,
+      voice.hull,
+      voice.fog,
+      ...Object.values(voice.drops.catch),
+      ...Object.values(voice.drops.ends),
+      ...Object.values(voice.ending),
+    ]) {
+      expect(pool.length).toBeGreaterThanOrEqual(18);
+      expect(new Set(pool).size).toBe(pool.length);
+    }
   });
 
   it('refuses a shift reach below the wave reach, and a word list that is short, odd or repeated', () => {

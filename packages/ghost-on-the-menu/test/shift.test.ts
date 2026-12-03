@@ -153,6 +153,7 @@ describe('freshness', () => {
     const code = encodeShift(ROSTER, draw);
     const other = [...ROSTER, 'a-tape-that-is-not-here'];
     expect(decodeShift(other, code)).toEqual({ ok: false, why: 'another menu' });
+    expect(decodeShift([], code)).toEqual({ ok: false, why: 'another menu' });
   });
 
   it('spells nothing with a digit or a forbidden word', () => {

@@ -1,6 +1,6 @@
 // Whether the player is pointing with a finger.
 //
-// Both cabinets are dressed for a phone — the stylesheet re-pads the shell
+// All three cabinets are dressed for a phone — the stylesheet re-pads the shell
 // under 640px and collapses the typing board under 1032px — and neither could
 // be played on one: Ghost read a window keydown and nothing else, and the
 // typing cabinet had no text field anywhere, so a tab stop on a plain section

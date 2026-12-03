@@ -20,7 +20,7 @@ import { loadTape, TapeError, type Tape } from '@mcp-arcade-cabinets/tape-core';
 
 import { integrationSnippets, type IntegrationSeed } from './corpus';
 import { printableLevelId, wasMoved } from './level';
-import { parseRunCode } from './runcode';
+import { explainRunCode, type RunCode } from './runcode';
 import { cleanStartBand, createRun, runCodeOf, stepRun, type CreateRunOpts } from './sim';
 import { DEFAULT_PATTERNS } from './patterns';
 import { hashString, seededRandom, mixSeed } from './seed';
@@ -135,7 +135,7 @@ export function seedFromTape(tape: Tape): IntegrationSeed {
     if (name !== '') tools.add(name);
   }
   return {
-    server: tape.server_name ?? tape.target_kind,
+    server: tape.server_name?.trim() || tape.target_kind,
     policy: tape.agent_policy,
     tools: [...tools].sort(),
   };
@@ -148,8 +148,9 @@ export function integrationFrom(dir: string): Snippet[] {
     names = readdirSync(dir)
       .filter((f) => f.endsWith('.tape.json'))
       .sort();
-  } catch {
-    return [];
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') return [];
+    throw new Error(`cannot read the tapes directory ${plain(dir)}`, { cause: err });
   }
   const seeds: IntegrationSeed[] = [];
   for (const name of names) {
@@ -336,22 +337,30 @@ export function play(args: PlayArgs = {}): Transcript {
   // code and a flag that disagree are two runs and playing either one is a
   // guess. A code that does not parse is a failed play-through with a
   // sentence saying so, not a halt.
-  const code = args.code === undefined ? null : parseRunCode(args.code);
-  if (args.code !== undefined && !code) {
-    return fail(`unknown run code ${args.code}`, 'unknown run code');
+  let code: RunCode | null = null;
+  if (args.code !== undefined) {
+    const res = explainRunCode(args.code);
+    if (!res.ok) {
+      return fail(
+        `unknown run code ${plain(args.code)}: ${res.detail}; expected a 17-character XXXX-XXXX-XXXX-XXXXX Crockford base32 code`,
+        'unknown run code',
+      );
+    }
+    code = res.code;
   }
   const tier = code ? code.tier : ((args.tier ?? 0) as Tier);
   const seed = code ? code.seed : (args.seed ?? 1);
   const endless = code ? code.endless : args.endless === true;
   const stack = code ? code.stack : args.stack;
   const startBand = cleanStartBand(code ? code.startBand : args.startBand);
+  const levelIndex = code?.levelIndex !== undefined ? code.levelIndex : args.level;
   const opts: CreateRunOpts = {
     seed,
     tier,
     endless,
     ...(stack ? { stack } : {}),
     ...(startBand !== undefined ? { startBand } : {}),
-    ...(args.level !== undefined ? { levelIndex: args.level } : {}),
+    ...(levelIndex !== undefined ? { levelIndex } : {}),
     ...(args.code !== undefined ? { code: args.code } : {}),
   };
   // The tapes are read for every run, not only for a run forced to the
@@ -457,7 +466,7 @@ export function play(args: PlayArgs = {}): Transcript {
   // the evidence as readily as it would have hit the original.
   const screen = [
     ...furniture,
-    ...(leak ? [`leak the ${leak.who} said ${leak.line}`] : []),
+    ...(leak ? [field('leak', `the ${leak.who} said ${leak.line}`)] : []),
     ...tail,
   ];
   const endName = overrun

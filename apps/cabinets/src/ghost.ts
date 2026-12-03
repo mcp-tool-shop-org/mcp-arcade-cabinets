@@ -75,7 +75,7 @@ import type { Tape } from '@mcp-arcade-cabinets/tape-core';
 
 import { coarsePointer } from './pointer';
 import { LOCAL_SEATS } from './seats';
-import { TAPES } from './tapes';
+import { getTapes } from './tapes';
 /**
  * Director (2026-09-17): a round flows into the next tape. The scene is a
  * breath, long enough to read the closing line, not a hold; a seven-second
@@ -551,6 +551,12 @@ const BED_SETTLE_MS = 8000;
 const loadBeds = () => {
   if (bedsRequested) return;
   bedsRequested = true;
+  if (typeof Audio === 'undefined') {
+    for (const key of TRACK_KEYS) bedMissing.add(key);
+    bedsSettled = true;
+    for (const fn of bedWatchers) fn();
+    return;
+  }
   const pending = new Set<string>(TRACK_KEYS);
   const notify = () => {
     for (const fn of bedWatchers) fn();
@@ -807,28 +813,36 @@ export function mountGhost(
     if (left || node.textContent === text) return;
     node.textContent = text;
   };
-  const takeEl = new Audio();
-  takeEl.volume = 0.9;
+  const takeEl = typeof Audio === 'undefined' ? null : new Audio();
   const duckBeds = (on: boolean) => {
     music.audio?.setBedDuck(on);
   };
   const stopTake = () => {
-    takeEl.pause();
-    takeEl.src = '';
+    if (takeEl) {
+      if (!takeEl.paused) takeEl.pause();
+      if (takeEl.getAttribute('src')) takeEl.removeAttribute('src');
+    }
     duckBeds(false);
   };
-  takeEl.addEventListener('play', () => {
-    if (!left && !music.muted) duckBeds(true);
-  });
-  takeEl.addEventListener('playing', () => {
-    if (!left && !music.muted) duckBeds(true);
-  });
-  takeEl.addEventListener('pause', () => {
-    if (!left) duckBeds(false);
-  });
-  takeEl.addEventListener('ended', () => {
-    if (!left) duckBeds(false);
-  });
+  if (takeEl) {
+    takeEl.volume = 0.9;
+    takeEl.addEventListener('play', () => {
+      if (!left && !music.muted) duckBeds(true);
+    });
+    takeEl.addEventListener('playing', () => {
+      if (!left && !music.muted) duckBeds(true);
+    });
+    takeEl.addEventListener('pause', () => {
+      if (!left) duckBeds(false);
+    });
+    takeEl.addEventListener('ended', () => {
+      if (!left) duckBeds(false);
+    });
+    takeEl.addEventListener('error', () => {
+      if (takeEl.getAttribute('src')) takeEl.removeAttribute('src');
+      if (!left) duckBeds(false);
+    });
+  }
   const markVoiceDown = () => {
     const wasOn = voice.checked;
     if (workerUp) voiceSawDown = true;
@@ -844,7 +858,11 @@ export function mountGhost(
     sayVoiceNote(NO_VOICE_WORD);
   };
   const probeVoice = () => {
-    void voiceHealth({ url: '/voice', timeoutMs: 2000 })
+    void voiceHealth({
+      url: '/voice',
+      timeoutMs: 2000,
+      fetchImpl: (input, init) => fetch(input, withSignal(init, tagsCtl.signal)),
+    })
       .then((h) => {
         if (left) return;
         if (h) {
@@ -955,7 +973,7 @@ export function mountGhost(
   statusRow.append(seat, sayStat, voiceStat, chrome);
 
   const hint = document.createElement('p');
-  hint.className = 'muted';
+  hint.className = 'muted prose';
   hint.id = 'ghost-hint';
   /*
     The hint is built from the clauses that apply rather than written out
@@ -976,6 +994,7 @@ export function mountGhost(
       : []),
     'Left, right, space.',
     ...(canFull ? ['F toggles full screen.'] : []),
+    ...(onNext ? ['Escape holds the closing scene.'] : []),
     extra.hintTail ?? 'Click the field to restart the same tape.',
   ].join(' ');
   // The field's own short name, and the hint tied to it rather than copied
@@ -1046,6 +1065,7 @@ export function mountGhost(
   let fullWord = '';
   /** What the sound is doing when it is not simply playing. Words only. */
   let soundWord = '';
+  let canvasWord = '';
   /** The one seat word a player can act on; the transient ones stay quiet. */
   let seatNote = '';
   let voiceNote = '';
@@ -1057,6 +1077,7 @@ export function mountGhost(
     if (artMissing) parts.push('art: using blocks');
     if (artSlow) parts.push('art: still arriving');
     if (musicMissing) parts.push('music: chiptune');
+    if (canvasWord) parts.push(canvasWord);
     if (soundWord) parts.push(soundWord);
     if (fullWord) parts.push(fullWord);
     if (seatNote) parts.push(seatNote);
@@ -1187,9 +1208,7 @@ export function mountGhost(
     // integer step below applies there too, so a full screen is crisp.
     const onFull = fullEl() === root;
     const maxW = onFull ? window.innerWidth : wrap.clientWidth || FIELD.width;
-    const maxH = onFull
-      ? window.innerHeight
-      : Math.max(FIELD.height, window.innerHeight - chromeAllowance());
+    const maxH = onFull ? window.innerHeight : Math.max(0, window.innerHeight - chromeAllowance());
     const s = Math.min(Math.floor(maxW / FIELD.width), Math.floor(maxH / FIELD.height));
     /*
       Pixel-locked from one times up, not from two.
@@ -1218,8 +1237,13 @@ export function mountGhost(
   onFullChange(layoutField, true);
   window.addEventListener('resize', layoutField);
   layoutField();
-  const ctx = canvas.getContext('2d')!;
-  ctx.imageSmoothingEnabled = false;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.imageSmoothingEnabled = false;
+  } else {
+    canvasWord = 'display: unavailable';
+    writeChrome();
+  }
 
   // Sprites are files under /sprites/<key>.png, one per SPRITE_KEY. A key
   // whose file is missing or not yet loaded draws as its rectangle, so the
@@ -1247,7 +1271,7 @@ export function mountGhost(
    * its own words, the way the typing cabinet's `KEYS_SLOW` does.
    */
   const ART_SETTLE_MS = 8000;
-  window.setTimeout(() => {
+  const artTimer = window.setTimeout(() => {
     if (left || pendingArt.size === 0) return;
     artSlow = true;
     writeChrome();
@@ -1255,36 +1279,49 @@ export function mountGhost(
   for (const key of SPRITE_KEYS) {
     const img = new Image();
     img.decoding = 'async';
-    img.addEventListener('load', () => {
-      atlas.set(key, img);
-      artOne(key, true);
-    });
-    img.addEventListener('error', () => artOne(key, false));
+    img.addEventListener(
+      'load',
+      () => {
+        if (left) return;
+        atlas.set(key, img);
+        artOne(key, true);
+      },
+      { once: true },
+    );
+    img.addEventListener(
+      'error',
+      () => {
+        if (left) return;
+        artOne(key, false);
+      },
+      { once: true },
+    );
     img.src = `${import.meta.env.BASE_URL}sprites/${key}.png`;
   }
   // The renderer draws through a narrow DrawContext; the canvas fill type is
   // wider (gradients, patterns), so adapt rather than widen the contract.
   const draw: DrawContext = {
     drawSprite(key, x, y, w, h) {
+      if (!ctx) return false;
       const img = atlas.get(key);
       if (!img) return false;
       ctx.drawImage(img, x, y, w, h);
       return true;
     },
     get fillStyle() {
-      return String(ctx.fillStyle);
+      return ctx ? String(ctx.fillStyle) : '';
     },
     set fillStyle(v: string) {
-      ctx.fillStyle = v;
+      if (ctx) ctx.fillStyle = v;
     },
     get font() {
-      return ctx.font;
+      return ctx ? ctx.font : '';
     },
     set font(v: string) {
-      ctx.font = v;
+      if (ctx) ctx.font = v;
     },
-    fillRect: (x, y, w, h) => ctx.fillRect(x, y, w, h),
-    fillText: (t, x, y) => ctx.fillText(t, x, y, FIELD.width - 32),
+    fillRect: (x, y, w, h) => ctx?.fillRect(x, y, w, h),
+    fillText: (t, x, y) => ctx?.fillText(t, x, y, FIELD.width - 32),
   };
 
   const furniture = [
@@ -1302,10 +1339,15 @@ export function mountGhost(
   };
   bedWatchers.add(watchBeds);
   if (bedsSettled) watchBeds();
+  if (music.ctx && music.ctx.state === 'closed') {
+    music.audio = null;
+    music.ctx = null;
+  }
   let audio: AudioOut | null = music.audio;
   let muted = music.muted;
   mute.textContent = soundWords(muted);
-  const takeIsPlaying = () => !takeEl.paused && !takeEl.ended && Boolean(takeEl.src);
+  const takeIsPlaying = () =>
+    Boolean(takeEl && !takeEl.paused && !takeEl.ended && takeEl.getAttribute('src'));
   /** A construction that threw is tried once, not once a gesture. */
   let audioFailed = false;
   const SOUND_ASLEEP = 'sound: asleep, click the field';
@@ -1324,9 +1366,9 @@ export function mountGhost(
    */
   const wakeAudio = () => {
     const ctxNow = music.ctx;
-    if (left || !ctxNow || ctxNow.state === 'running') return;
+    if (left || !ctxNow || ctxNow.state === 'running' || ctxNow.state === 'closed') return;
     const settled = (ok: boolean) => {
-      if (left) return;
+      if (left || ctxNow.state === 'closed') return;
       sayAudioWord(ok && ctxNow.state === 'running' ? '' : SOUND_ASLEEP);
     };
     try {
@@ -1338,8 +1380,22 @@ export function mountGhost(
       settled(false);
     }
   };
-  const onCtxState = () => wakeAudio();
+  const onCtxState = () => {
+    if (music.ctx?.state === 'closed') {
+      resetClosedMusic();
+      return;
+    }
+    wakeAudio();
+  };
+  const resetClosedMusic = () => {
+    if (!music.ctx || music.ctx.state !== 'closed') return;
+    music.ctx.removeEventListener?.('statechange', onCtxState);
+    music.ctx = null;
+    music.audio = null;
+    audio = null;
+  };
   const ensureAudio = () => {
+    resetClosedMusic();
     if (audio) {
       // A gesture is also the moment to wake a context that went to sleep.
       wakeAudio();
@@ -1386,7 +1442,12 @@ export function mountGhost(
   // a phone suspends the context while the tab is away and says nothing when
   // it returns, and the round would play out silent.
   const onVisibility = () => {
-    if (!left && document.visibilityState !== 'hidden') wakeAudio();
+    if (left) return;
+    if (document.visibilityState === 'hidden') {
+      releaseAllInputs();
+      return;
+    }
+    wakeAudio();
   };
   document.addEventListener('visibilitychange', onVisibility);
   mute.addEventListener('click', () => {
@@ -1395,7 +1456,7 @@ export function mountGhost(
     mute.textContent = soundWords(muted);
     ensureAudio();
     audio?.setMuted(muted);
-    takeEl.muted = muted;
+    if (takeEl) takeEl.muted = muted;
     if (muted || !takeIsPlaying()) duckBeds(false);
     else duckBeds(true);
   });
@@ -1413,17 +1474,28 @@ export function mountGhost(
     if (left || shakeTouched) return;
     shake.checked = !motionMq!.matches;
   };
-  motionMq?.addEventListener('change', onMotion);
+  if (motionMq && typeof motionMq.addEventListener === 'function') {
+    motionMq.addEventListener('change', onMotion);
+  }
 
   const input: RoundInput = { left: false, right: false, fire: false };
   const keys: Record<string, RoundButton> = {
     ArrowLeft: 'left',
     ArrowRight: 'right',
     a: 'left',
+    A: 'left',
     d: 'right',
+    D: 'right',
     ' ': 'fire',
   };
   const onKey = (down: boolean) => (e: KeyboardEvent) => {
+    if (down && (e.ctrlKey || e.metaKey || e.altKey)) return;
+    // Escape on the end scene holds the auto-advance timer even when focus sits
+    // on a control button rather than on the canvas.
+    if (down && e.key === 'Escape' && state.scene) {
+      holdScene();
+      return;
+    }
     if (chromeTarget(e.target)) return;
     // Escape on the field holds the end scene where it is: a player reading
     // the trophies is not fighting a clock nobody showed them. The arrows and
@@ -1521,6 +1593,18 @@ export function mountGhost(
     input.autoFire = false;
     delete input.toX;
   };
+  const releaseAllInputs = () => {
+    input.left = false;
+    input.right = false;
+    input.fire = false;
+    input.autoFire = false;
+    delete input.toX;
+    dropZones();
+  };
+  const onWindowBlur = () => {
+    releaseAllInputs();
+  };
+  window.addEventListener('blur', onWindowBlur);
   for (const [zone, el] of [
     ['left', padLeft],
     ['right', padRight],
@@ -1531,6 +1615,7 @@ export function mountGhost(
     el.addEventListener('pointerup', zoneUp);
     el.addEventListener('pointercancel', zoneUp);
     el.addEventListener('pointerleave', zoneUp);
+    el.addEventListener('lostpointercapture', zoneUp);
   }
 
   const tierFor = (): 0 | 1 | 2 | 3 | undefined =>
@@ -1571,7 +1656,7 @@ export function mountGhost(
   /** True once the player asked to keep the scene up; what follows then waits. */
   let sceneHeld = false;
   /** What the chrome row says while the scene runs down, and once it is held. */
-  const FLOW_ON = extra.flowWord ?? 'the next tape follows on its own';
+  const FLOW_ON = `${extra.flowWord ?? 'the next tape follows on its own'}; press Escape to hold`;
   const FLOW_HELD = 'it waits for you now';
   /**
    * Stop the end scene's clock. Escape on the field does this, and so does
@@ -1611,16 +1696,20 @@ export function mountGhost(
   const voicer = createVoicer({
     speak: (job) => speakLine(job, { url: '/voice' }),
     play: (url) => {
-      if (left) return;
+      if (left || !takeEl) return;
       if (!voice.checked) return;
-      takeEl.pause();
+      if (!takeEl.paused) takeEl.pause();
       takeEl.muted = muted;
       if (muted) return;
       // The worker's url is relative to the worker; the dev proxy mounts it at /voice.
       takeEl.src = `/voice${url}`;
-      void takeEl.play().catch(() => {
+      try {
+        void Promise.resolve(takeEl.play()).catch(() => {
+          duckBeds(false);
+        });
+      } catch {
         duckBeds(false);
-      });
+      }
     },
     captionSeconds: 2.4,
     // Through the dedupe helper like every other writer of this span: writing
@@ -1632,7 +1721,7 @@ export function mountGhost(
   // are the levers, and the seat machine drives `fire` one beat ahead.
   const live: Live = { round, state, input };
   const host = hostForRound(() => live, {
-    tapes: () => tapeCards(TAPES),
+    tapes: () => tapeCards(getTapes()),
     voiceReady: () => voice.checked && workerUp,
     voice: (job) => {
       if (!left && voice.checked) voicer.job(job);
@@ -1937,8 +2026,10 @@ export function mountGhost(
   if (LOCAL_SEATS) probeTags();
 
   function frame(now: number) {
-    const dt = Math.min(0.05, (now - last) / 1000);
-    last = now;
+    if (left) return;
+    const rawDt = Number.isFinite(now) ? (now - last) / 1000 : 0;
+    const dt = Math.max(0, Math.min(0.05, rawDt));
+    if (Number.isFinite(now)) last = now;
     state = stepRound(state, input, dt);
     const next = snapshot(state);
     // Named boss bed while a boss is up; otherwise the wave kind,
@@ -1989,17 +2080,24 @@ export function mountGhost(
             clock.busy = true;
             clock.lastAsk = state.t;
             void askNextIntents(
-              { url: '/ollama/api/generate', model: fireOpts().model },
+              { url: '/ollama/api/generate', model: fireOpts().model, fetchImpl: fireFetch },
               v,
               need,
-              seatFailed,
-            ).then((verbs) => {
-              clock.busy = false;
-              // Verbs drawn for a view that is no longer on the field are
-              // dropped, not queued — the same admit the fire seat makes.
-              if (!admitIntents({ left, gen, fireGen, asked, live: state })) return;
-              pushBossVerbs(state, verbs);
-            });
+              (why) => {
+                if (!admitIntents({ left, gen, fireGen, asked, live: state })) return;
+                seatFailed(why);
+              },
+            )
+              .then((verbs) => {
+                clock.busy = false;
+                // Verbs drawn for a view that is no longer on the field are
+                // dropped, not queued — the same admit the fire seat makes.
+                if (!admitIntents({ left, gen, fireGen, asked, live: state })) return;
+                pushBossVerbs(state, verbs);
+              })
+              .catch(() => {
+                clock.busy = false;
+              });
           }
         }
       }
@@ -2069,8 +2167,10 @@ export function mountGhost(
     }
     if (state.scene) {
       // A frame, so the end reads as a scene and not a pause.
-      ctx.fillStyle = '#8a6a3a';
-      ctx.fillRect(0, 0, FIELD.width, 4);
+      if (ctx) {
+        ctx.fillStyle = '#8a6a3a';
+        ctx.fillRect(0, 0, FIELD.width, 4);
+      }
       nextBtn.disabled = false;
       // The zones come off the scene: a tap on the field restarts the tape,
       // and a zone sitting over it would eat that tap.
@@ -2105,7 +2205,7 @@ export function mountGhost(
         writeChrome();
       }
     }
-    raf = requestAnimationFrame(frame);
+    if (!left) raf = requestAnimationFrame(frame);
   }
   raf = requestAnimationFrame(frame);
 
@@ -2115,13 +2215,16 @@ export function mountGhost(
     if (state.scene) restart();
   });
   const leave = () => {
+    if (left) return;
     left = true;
     writeStoredBags(bags);
     cancelAnimationFrame(raf);
+    window.clearTimeout(artTimer);
     window.clearTimeout(voiceProbe);
     window.clearTimeout(tagsProbe);
     window.removeEventListener('keydown', keyDown);
     window.removeEventListener('keyup', keyUp);
+    window.removeEventListener('blur', onWindowBlur);
     window.removeEventListener('resize', layoutField);
     window.removeEventListener('pagehide', onPageHide);
     onFullChange(syncFullLabel, false);
@@ -2136,7 +2239,9 @@ export function mountGhost(
     bedWatchers.delete(watchBeds);
     music.ctx?.removeEventListener?.('statechange', onCtxState);
     document.removeEventListener('visibilitychange', onVisibility);
-    motionMq?.removeEventListener('change', onMotion);
+    if (motionMq && typeof motionMq.removeEventListener === 'function') {
+      motionMq.removeEventListener('change', onMotion);
+    }
     root.classList.remove('playing');
   };
   back.addEventListener('click', () => {

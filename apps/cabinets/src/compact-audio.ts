@@ -66,6 +66,8 @@ export interface AudioContextLike {
   resume: () => Promise<void>;
   suspend?: () => Promise<void>;
   close: () => Promise<void>;
+  addEventListener?: (type: string, listener: () => void) => void;
+  removeEventListener?: (type: string, listener: () => void) => void;
 }
 
 interface AudioParamLike {
@@ -135,10 +137,13 @@ export interface CompactAudioEngine {
   dispose: () => void;
 }
 
+export type AudioContextStatus = 'running' | 'asleep' | 'unavailable';
+
 export interface CreateCompactAudioOptions {
   muted?: boolean;
   music?: CompactMusicMode;
   contextFactory?: () => AudioContextLike | null;
+  onStatusChange?: (status: AudioContextStatus) => void;
 }
 
 function defaultContextFactory(): AudioContextLike | null {
@@ -190,6 +195,16 @@ export function createCompactAudio(opts: CreateCompactAudioOptions = {}): Compac
   let schedulerTimer: ReturnType<typeof setInterval> | null = null;
   let paused = false;
   let disposed = false;
+  let contextFailed = false;
+  let wakingFromState = false;
+  let unlockGen = 0;
+  let lastStatus: AudioContextStatus | null = null;
+
+  function notifyStatus(status: AudioContextStatus): void {
+    if (disposed || lastStatus === status) return;
+    lastStatus = status;
+    opts.onStatusChange?.(status);
+  }
 
   let bpm = 112;
   let primedChambers = 0;
@@ -221,7 +236,7 @@ export function createCompactAudio(opts: CreateCompactAudioOptions = {}): Compac
 
   function allocateVoice(priority: number, now: number, endsAt: number): GainNodeLike | null {
     if (!ctx || !masterGain) return null;
-    pruneExpiredVoices(now);
+    pruneExpiredVoices(ctx.currentTime);
 
     if (voices.length >= MAX_VOICES) {
       // Find oldest voice with lowest priority <= incoming priority!
@@ -249,6 +264,11 @@ export function createCompactAudio(opts: CreateCompactAudioOptions = {}): Compac
         }
       } catch {
         /* ignore stop race */
+      }
+      try {
+        victim.gainNode.disconnect();
+      } catch {
+        /* already disconnected */
       }
       voices.splice(victimIdx, 1);
       stolenVoices += 1;
@@ -424,8 +444,25 @@ export function createCompactAudio(opts: CreateCompactAudioOptions = {}): Compac
     }
   }
 
+  function cleanupClosedContext(): void {
+    stopScheduler();
+    voices.length = 0;
+    if (ctx) {
+      ctx.removeEventListener?.('statechange', onContextStateChange);
+    }
+    ctx = null;
+    masterGain = null;
+    subHumOsc = null;
+    subHumGain = null;
+  }
+
   function schedulerTick(): void {
     if (!ctx || paused || disposed) return;
+    if (ctx.state === 'closed') {
+      cleanupClosedContext();
+      notifyStatus('unavailable');
+      return;
+    }
     if (ctx.state !== 'running') return;
 
     // Stall clamp: never burst-play queued notes after a tab backgrounding or main-thread hitch!
@@ -445,7 +482,7 @@ export function createCompactAudio(opts: CreateCompactAudioOptions = {}): Compac
   }
 
   function startScheduler(): void {
-    if (schedulerTimer !== null || !ctx || disposed) return;
+    if (schedulerTimer !== null || !ctx || ctx.state === 'closed' || disposed || paused) return;
     nextNoteTime = ctx.currentTime + 0.02;
     barOriginAudioTime = nextNoteTime;
     schedulerTimer = setInterval(schedulerTick, LOOKAHEAD_POLL_MS);
@@ -458,28 +495,122 @@ export function createCompactAudio(opts: CreateCompactAudioOptions = {}): Compac
     }
   }
 
+  const onContextStateChange = (): void => {
+    if (disposed || !ctx) return;
+    if (ctx.state === 'closed') {
+      cleanupClosedContext();
+      notifyStatus('unavailable');
+      return;
+    }
+    if (ctx.state === 'running') {
+      notifyStatus('running');
+      if (!paused) {
+        startScheduler();
+        updateSubHum();
+      }
+      return;
+    }
+    if (!paused && !wakingFromState && (ctx.state === 'suspended' || ctx.state === 'interrupted')) {
+      wakingFromState = true;
+      const target = ctx;
+      try {
+        void Promise.resolve(target.resume())
+          .then(() => {
+            if (disposed || target !== ctx) return;
+            if ((target.state as string) === 'closed') {
+              cleanupClosedContext();
+              notifyStatus('unavailable');
+              return;
+            }
+            if (target.state === 'running') {
+              notifyStatus('running');
+              if (!paused) {
+                startScheduler();
+                updateSubHum();
+              }
+            } else if (!paused) {
+              notifyStatus('asleep');
+            }
+          })
+          .catch(() => {
+            if (!disposed && target === ctx && !paused) {
+              notifyStatus((target.state as string) === 'closed' ? 'unavailable' : 'asleep');
+            }
+          })
+          .finally(() => {
+            wakingFromState = false;
+          });
+      } catch {
+        wakingFromState = false;
+        if (!paused) notifyStatus('asleep');
+      }
+    }
+  };
+
   function ensureContext(): AudioContextLike | null {
-    if (disposed) return null;
-    if (ctx) return ctx;
-    ctx = makeContext();
-    if (!ctx) return null;
+    if (disposed || contextFailed) {
+      if (contextFailed) notifyStatus('unavailable');
+      return null;
+    }
+    if (ctx) {
+      if (ctx.state === 'closed') {
+        cleanupClosedContext();
+      } else {
+        return ctx;
+      }
+    }
+    let built: AudioContextLike | null = null;
+    try {
+      built = makeContext();
+    } catch {
+      contextFailed = true;
+      notifyStatus('unavailable');
+      return null;
+    }
+    if (!built) {
+      notifyStatus('unavailable');
+      return null;
+    }
 
-    masterGain = ctx.createGain();
-    masterGain.gain.setValueAtTime(muted ? 0 : 0.85, ctx.currentTime);
-    masterGain.connect(ctx.destination);
+    try {
+      const master = built.createGain();
+      master.gain.setValueAtTime(muted ? 0 : 0.85, built.currentTime);
+      master.connect(built.destination);
 
-    // Continuous low sub-hum modulated by primed chamber presence
-    subHumOsc = ctx.createOscillator();
-    subHumGain = ctx.createGain();
-    subHumOsc.type = 'sine';
-    subHumOsc.frequency.setValueAtTime(55.0, ctx.currentTime);
-    subHumGain.gain.setValueAtTime(0, ctx.currentTime);
-    subHumOsc.connect(subHumGain);
-    subHumGain.connect(masterGain);
-    subHumOsc.start(ctx.currentTime);
+      // Continuous low sub-hum modulated by primed chamber presence
+      const humOsc = built.createOscillator();
+      const humGain = built.createGain();
+      humOsc.type = 'sine';
+      humOsc.frequency.setValueAtTime(55.0, built.currentTime);
+      humGain.gain.setValueAtTime(0, built.currentTime);
+      humOsc.connect(humGain);
+      humGain.connect(master);
+      humOsc.start(built.currentTime);
 
-    startScheduler();
-    return ctx;
+      ctx = built;
+      masterGain = master;
+      subHumOsc = humOsc;
+      subHumGain = humGain;
+      built.addEventListener?.('statechange', onContextStateChange);
+      if (built.state === 'running') {
+        notifyStatus('running');
+        if (!paused) startScheduler();
+      }
+      return built;
+    } catch {
+      contextFailed = true;
+      ctx = null;
+      masterGain = null;
+      subHumOsc = null;
+      subHumGain = null;
+      try {
+        void Promise.resolve(built.close()).catch(() => undefined);
+      } catch {
+        /* ignore close failure */
+      }
+      notifyStatus('unavailable');
+      return null;
+    }
   }
 
   function updateSubHum(): void {
@@ -501,16 +632,35 @@ export function createCompactAudio(opts: CreateCompactAudioOptions = {}): Compac
   }
 
   async function unlock(): Promise<void> {
+    if (disposed || paused) return;
+    const gen = ++unlockGen;
     const c = ensureContext();
     if (!c) return;
+    if (c.state === 'closed') {
+      cleanupClosedContext();
+      notifyStatus('unavailable');
+      return;
+    }
+    let resumedOk = true;
     if (c.state === 'suspended' || c.state === 'interrupted') {
       try {
         await c.resume();
       } catch {
-        /* browser refused without user gesture */
+        resumedOk = false;
       }
     }
-    paused = false;
+    if (disposed || c !== ctx || gen !== unlockGen) return;
+    if ((c.state as string) === 'closed') {
+      cleanupClosedContext();
+      notifyStatus('unavailable');
+      return;
+    }
+    if (paused) return;
+    if (!resumedOk || c.state !== 'running') {
+      notifyStatus('asleep');
+      return;
+    }
+    notifyStatus('running');
     startScheduler();
     updateSubHum();
   }
@@ -520,21 +670,45 @@ export function createCompactAudio(opts: CreateCompactAudioOptions = {}): Compac
     stopScheduler();
     updateSubHum();
     if (ctx && typeof ctx.suspend === 'function' && ctx.state === 'running') {
-      void ctx.suspend().catch(() => undefined);
+      try {
+        void Promise.resolve(ctx.suspend()).catch(() => undefined);
+      } catch {
+        /* ignore synchronous suspend throw */
+      }
     }
   }
 
   async function resumeFromUser(): Promise<void> {
+    if (disposed) return;
+    const gen = ++unlockGen;
     paused = false;
     const c = ensureContext();
     if (!c) return;
+    if (c.state === 'closed') {
+      cleanupClosedContext();
+      notifyStatus('unavailable');
+      return;
+    }
+    let resumedOk = true;
     if (c.state === 'suspended' || c.state === 'interrupted') {
       try {
         await c.resume();
       } catch {
-        /* ignore */
+        resumedOk = false;
       }
     }
+    if (disposed || c !== ctx || gen !== unlockGen) return;
+    if ((c.state as string) === 'closed') {
+      cleanupClosedContext();
+      notifyStatus('unavailable');
+      return;
+    }
+    if (paused) return;
+    if (!resumedOk || c.state !== 'running') {
+      notifyStatus('asleep');
+      return;
+    }
+    notifyStatus('running');
     nextNoteTime = c.currentTime + 0.02;
     startScheduler();
     updateSubHum();
@@ -794,28 +968,48 @@ export function createCompactAudio(opts: CreateCompactAudioOptions = {}): Compac
   }
 
   function getScanlineRowPhase(perfNowMs: number): number {
+    const safePerf = Number.isFinite(perfNowMs) ? perfNowMs : 0;
+    const safeBpm = Number.isFinite(bpm) && bpm > 0 ? bpm : 112;
     if (!ctx || ctx.state !== 'running' || paused) {
-      const barMs = (60_000 / bpm) * 4;
-      return (((perfNowMs % barMs) + barMs) % barMs) / (barMs / 16);
+      const barMs = (60_000 / safeBpm) * 4;
+      const out = (((safePerf % barMs) + barMs) % barMs) / (barMs / 16);
+      return Number.isFinite(out) ? out : 0;
     }
 
-    let tAudible = ctx.currentTime - (ctx.outputLatency ?? ctx.baseLatency ?? 0);
+    const current = Number.isFinite(ctx.currentTime) ? ctx.currentTime : 0;
+    const latency =
+      typeof ctx.outputLatency === 'number' && Number.isFinite(ctx.outputLatency)
+        ? ctx.outputLatency
+        : typeof ctx.baseLatency === 'number' && Number.isFinite(ctx.baseLatency)
+          ? ctx.baseLatency
+          : 0;
+    let tAudible = current - latency;
     if (typeof ctx.getOutputTimestamp === 'function') {
-      const ts = ctx.getOutputTimestamp();
-      if (
-        ts &&
-        typeof ts.contextTime === 'number' &&
-        ts.contextTime > 0 &&
-        typeof ts.performanceTime === 'number'
-      ) {
-        const elapsedSinceStampSec = Math.max(0, (perfNowMs - ts.performanceTime) / 1000);
-        tAudible = ts.contextTime + elapsedSinceStampSec;
+      try {
+        const ts = ctx.getOutputTimestamp();
+        if (
+          ts &&
+          typeof ts.contextTime === 'number' &&
+          Number.isFinite(ts.contextTime) &&
+          ts.contextTime > 0 &&
+          typeof ts.performanceTime === 'number' &&
+          Number.isFinite(ts.performanceTime)
+        ) {
+          const elapsedSinceStampSec = Math.max(0, (safePerf - ts.performanceTime) / 1000);
+          tAudible = ts.contextTime + elapsedSinceStampSec;
+        }
+      } catch {
+        /* fall back to currentTime - latency */
       }
     }
 
-    const barSec = sixteenthDurationSec() * 16;
-    const rel = (((tAudible - barOriginAudioTime) % barSec) + barSec) % barSec;
-    return (rel / barSec) * 16;
+    const stepSec = 60 / safeBpm / 4;
+    const barSec = stepSec * 16;
+    if (!Number.isFinite(tAudible) || !Number.isFinite(barSec) || barSec <= 0) return 0;
+    const origin = Number.isFinite(barOriginAudioTime) ? barOriginAudioTime : 0;
+    const rel = (((tAudible - origin) % barSec) + barSec) % barSec;
+    const phase = (rel / barSec) * 16;
+    return Number.isFinite(phase) ? phase : 0;
   }
 
   function setMuted(nextMuted: boolean): void {
@@ -843,17 +1037,48 @@ export function createCompactAudio(opts: CreateCompactAudioOptions = {}): Compac
     if (disposed) return;
     disposed = true;
     stopScheduler();
+    for (const v of voices) {
+      try {
+        if (ctx) {
+          for (const osc of v.stopNodes) osc.stop(ctx.currentTime + 0.005);
+        }
+      } catch {
+        /* ignore */
+      }
+      try {
+        v.gainNode.disconnect();
+      } catch {
+        /* already disconnected */
+      }
+    }
+    voices.length = 0;
     if (ctx) {
+      ctx.removeEventListener?.('statechange', onContextStateChange);
       try {
         subHumOsc?.stop(ctx.currentTime + 0.01);
       } catch {
         /* ignore */
       }
-      void ctx.close().catch(() => undefined);
+      try {
+        subHumGain?.disconnect();
+      } catch {
+        /* ignore */
+      }
+      try {
+        masterGain?.disconnect();
+      } catch {
+        /* ignore */
+      }
+      try {
+        void Promise.resolve(ctx.close()).catch(() => undefined);
+      } catch {
+        /* ignore close failure */
+      }
     }
-    voices.length = 0;
     ctx = null;
     masterGain = null;
+    subHumOsc = null;
+    subHumGain = null;
   }
 
   return {

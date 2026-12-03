@@ -1467,11 +1467,13 @@ describe('the keys the field does not own', () => {
       expect(keyOn(window, key).defaultPrevented, key).toBe(false);
     }
     const buttons = [...root.querySelectorAll('.vibe-standup button')];
-    // The row grew two ways forward (the same product again, the next one)
-    // beside the way out and the retro; none of the four may swallow a key.
+    // The row offers replay, next product, copy run code, share link, exit, and retro;
+    // none of them may swallow Enter or Space.
     expect(buttons.map((b) => b.textContent)).toEqual([
       'Build this again',
       'The next product',
+      'Copy run code',
+      'Share link',
       'Back to the cabinets',
       'Retro',
     ]);
@@ -2094,6 +2096,8 @@ describe('the end card’s way forward', () => {
     expect(standupButtons()).toEqual([
       'Build this again',
       'The next product',
+      'Copy run code',
+      'Share link',
       'Back to the cabinets',
       'Retro',
     ]);
@@ -2132,8 +2136,326 @@ describe('the end card’s way forward', () => {
       startAudio: false,
     });
     expect(toStandup(mount)).toBe(true);
-    expect(standupButtons()).toEqual(['Take this ladder again', 'Back to the cabinets', 'Retro']);
+    expect(standupButtons()).toEqual([
+      'Take this ladder again',
+      'Copy run code',
+      'Share link',
+      'Back to the cabinets',
+      'Retro',
+    ]);
     // A ladder nobody shipped marks nothing and moves no stored level.
     expect(readVibePrefs().shipped).toBeUndefined();
+  });
+
+  it('copies run codes and share links from standup with polite live status while preserving primary focus', async () => {
+    mount = mountLevel(0, 1);
+    expect(playToStandup(mount)).toBe(true);
+    expect((document.activeElement as HTMLElement | null)?.textContent).toBe('The next product');
+
+    const runCodeText = (root.querySelector('.vibe-seed')!.textContent ?? '').replace(
+      /^code\s+/,
+      '',
+    );
+    expect(runCodeText.length).toBeGreaterThan(0);
+
+    const status = root.querySelector('[aria-label="standup status"]') as HTMLElement;
+    expect(status.getAttribute('role')).toBe('status');
+    expect(status.getAttribute('aria-live')).toBe('polite');
+
+    const copyBtn = [...root.querySelectorAll('.vibe-standup button')].find(
+      (b) => b.textContent === 'Copy run code',
+    ) as HTMLButtonElement;
+    const shareBtn = [...root.querySelectorAll('.vibe-standup button')].find(
+      (b) => b.textContent === 'Share link',
+    ) as HTMLButtonElement;
+
+    const origClip = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    try {
+      const writeText = vi.fn(() => Promise.resolve());
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText },
+      });
+
+      copyBtn.click();
+      await Promise.resolve();
+      expect(writeText).toHaveBeenCalledWith(runCodeText);
+      expect(copyBtn.textContent).toBe('Copied run code');
+      expect(status.textContent).toBe('copied run code');
+
+      shareBtn.click();
+      await Promise.resolve();
+      const sharedUrl = (writeText.mock.calls.at(-1) as unknown[] | undefined)?.[0] as string;
+      expect(sharedUrl).toContain(`#vibe?code=${encodeURIComponent(runCodeText)}`);
+      expect(shareBtn.textContent).toBe('Link copied');
+      expect(status.textContent).toBe('copied run link');
+
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: vi.fn(() => Promise.reject(new Error('denied'))) },
+      });
+
+      copyBtn.click();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(copyBtn.textContent).toBe('Copy unavailable');
+      expect(status.textContent).toBe('clipboard unavailable; copy the code above');
+
+      shareBtn.click();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(shareBtn.textContent).toBe('Share unavailable');
+      expect(status.textContent).toBe('clipboard unavailable; copy the code above');
+    } finally {
+      if (origClip) Object.defineProperty(navigator, 'clipboard', origClip);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+});
+
+describe('Escape focus bypass, blur reset, closed audio, and standup/seat cleanup in vibe-typer.ts', () => {
+  it('accepts Escape while typeBox holds focus, resets escSince on blur so focus loss never exits, and ignores closed AudioContext', async () => {
+    const onExit = vi.fn();
+    class ClosedCtx extends FakeAudioContext {
+      override state = 'closed';
+      resumes = 0;
+      override resume() {
+        this.resumes += 1;
+        return Promise.resolve();
+      }
+    }
+    const created: ClosedCtx[] = [];
+    (globalThis as unknown as { AudioContext: unknown }).AudioContext = class extends ClosedCtx {
+      constructor() {
+        super();
+        created.push(this);
+      }
+    };
+
+    mount = mountVibeTyper(root, {
+      tier: 0,
+      endless: false,
+      levelIndex: 0,
+      seed: 1,
+      agentName: 'Sprocket',
+      theme: 'mechanical',
+      integration: [],
+      onExit,
+      startAudio: true,
+    });
+    expect(created[0]!.resumes).toBe(0);
+    await Promise.resolve();
+    expect(chromeWords()).not.toContain('asleep');
+
+    settle(mount);
+    const box = typeBox();
+    box.focus();
+    const target = liveTarget();
+    edit('insertText', target[0]! === 'x' ? 'q' : 'x');
+    mount.tick(STEP);
+    expect(typedCount()).toBe(1);
+
+    // Tap Escape while typeBox holds focus clears the typed line
+    keyOn(box, 'Escape');
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape', bubbles: true }));
+    mount.tick(STEP);
+    expect(typedCount()).toBe(0);
+
+    // Hold Escape then lose window focus -> hold is canceled, never calling onExit 400ms later
+    let nowMs = 1000;
+    const perfSpy = vi.spyOn(performance, 'now').mockImplementation(() => nowMs);
+    keyOn(box, 'Escape');
+    window.dispatchEvent(new Event('blur'));
+    nowMs = 1500;
+    mount.tick(STEP);
+    perfSpy.mockRestore();
+    expect(onExit).not.toHaveBeenCalled();
+  });
+
+  it('cancels background probes and detached DOM updates after standup(), clamps negative rAF dt, and aborts in-flight seatCtl in markSeatDown()', async () => {
+    vi.useFakeTimers();
+    const frames: FrameRequestCallback[] = [];
+    const origRaf = globalThis.requestAnimationFrame;
+    globalThis.requestAnimationFrame = vi.fn((cb: FrameRequestCallback) => {
+      frames.push(cb);
+      return frames.length;
+    }) as unknown as typeof requestAnimationFrame;
+
+    let failTagsNow = false;
+    let endlessAbortSignal: AbortSignal | undefined;
+    globalThis.fetch = vi.fn((url: string, init?: RequestInit) => {
+      if (String(url).includes('/ollama/api/tags')) {
+        if (failTagsNow) return Promise.reject(new Error('daemon dropped'));
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ models: [{ name: 'qwen2.5:7b-instruct' }] }),
+        } as Response);
+      }
+      if (String(url).includes('/cabinet/endless')) {
+        endlessAbortSignal = init?.signal ?? undefined;
+        return new Promise(() => undefined);
+      }
+      return Promise.reject(new Error('nope'));
+    }) as never;
+
+    try {
+      mount = mountVibeTyper(root, {
+        tier: 3,
+        endless: true,
+        seed: 1,
+        agentName: 'Sprocket',
+        theme: 'mechanical',
+        integration: [],
+        onExit: () => undefined,
+        startAudio: false,
+      });
+
+      await vi.advanceTimersByTimeAsync(0);
+      expect(endlessAbortSignal).toBeDefined();
+      expect(endlessAbortSignal!.aborted).toBe(false);
+
+      // Next tags probe fails while /cabinet/endless is still in flight -> markSeatDown() aborts seatCtl
+      failTagsNow = true;
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(endlessAbortSignal!.aborted).toBe(true);
+
+      // Negative timestamp in rAF frame() must clamp dt >= 0 and never throw
+      expect(() => frames.shift()?.(-5000)).not.toThrow();
+
+      // Reach standup() -> probes stop scheduling and detached chatList/board stop updating on tick()
+      expect(toStandup(mount)).toBe(true);
+      const callsBefore = vi.mocked(globalThis.fetch).mock.calls.length;
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(vi.mocked(globalThis.fetch).mock.calls.length).toBe(callsBefore);
+      expect(() => mount!.tick(0.5)).not.toThrow();
+    } finally {
+      globalThis.requestAnimationFrame = origRaf;
+      vi.useRealTimers();
+    }
+  });
+
+  it('exposes editor prompt/retry/copilot/creep via aria-live, makes tabHint clickable, tracks pointer:coarse dynamically, and wires Retro aria-expanded and space key labels', () => {
+    const mqListeners = new Map<string, ((e: { matches: boolean }) => void)[]>();
+    const mqMatches: Record<string, boolean> = { '(pointer: coarse)': false };
+    window.matchMedia = ((query: string) =>
+      ({
+        get matches() {
+          return mqMatches[query] ?? false;
+        },
+        media: query,
+        addEventListener: (_t: string, fn: (e: { matches: boolean }) => void) => {
+          const list = mqListeners.get(query) ?? [];
+          list.push(fn);
+          mqListeners.set(query, list);
+        },
+        removeEventListener: (_t: string, fn: (e: { matches: boolean }) => void) => {
+          const list = mqListeners.get(query) ?? [];
+          mqListeners.set(
+            query,
+            list.filter((f) => f !== fn),
+          );
+        },
+      }) as unknown as MediaQueryList) as unknown as typeof window.matchMedia;
+
+    // 1. Live editor announcements (target line, wrong-line hmm, copilot completion, clickable tabHint)
+    mount = mountLevel(0, 1);
+    settle(mount);
+    const promptLive = root.querySelector('[aria-label="editor prompt"]') as HTMLElement;
+    expect(promptLive).not.toBeNull();
+    expect(promptLive.getAttribute('aria-live')).toBe('polite');
+    const firstTarget = liveTarget();
+    expect(promptLive.textContent).toBe(firstTarget);
+
+    // Wrong line Enter announces hmm retry without breaking zero-digit / no-ghost rules
+    press(firstTarget[0] === 'x' ? 'q' : 'x');
+    mount.tick(STEP);
+    press('Enter');
+    mount.tick(STEP);
+    expect(promptLive.textContent).toContain('hmm, retry:');
+    expect(promptLive.textContent).toContain(firstTarget);
+    expect(/ghost/i.test(root.textContent ?? '')).toBe(false);
+
+    // Dynamic pointer change updates onFinger so pane click focuses typeBox mid-run
+    const editorPane = root.querySelector('.vibe-editor') as HTMLElement;
+    const box = typeBox();
+    expect(document.activeElement).not.toBe(box);
+    mqMatches['(pointer: coarse)'] = true;
+    for (const fn of mqListeners.get('(pointer: coarse)') ?? []) fn({ matches: true });
+    editorPane.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(document.activeElement).toBe(box);
+    mqMatches['(pointer: coarse)'] = false;
+    for (const fn of mqListeners.get('(pointer: coarse)') ?? []) fn({ matches: false });
+
+    // Wait for copilot chip -> click tabHint button instead of pressing Tab
+    const tabBtn = () => root.querySelector('button.vibe-tab') as HTMLButtonElement;
+    expect(playUntil(mount, () => tabBtn().hidden === false)).toBe(true);
+    expect(tabBtn().type).toBe('button');
+    expect(promptLive.textContent).toContain('completion ready');
+    tabBtn().click();
+    mount.tick(STEP);
+    expect(liveTarget()).not.toBe('');
+
+    // Induce multiple space-bigram misses so Retro persists and renders .vibe-key with 'space' aria-label
+    const targetWithSpace = playUntil(mount, () => liveTarget().slice(1).includes(' '));
+    expect(targetWithSpace).toBe(true);
+    const spaceLine = liveTarget();
+    let missedSpace = false;
+    for (let idx = 0; idx < spaceLine.length; idx++) {
+      const ch = spaceLine[idx]!;
+      if (!missedSpace && idx > 0 && ch === ' ') {
+        missedSpace = true;
+        for (let k = 0; k < 5; k++) {
+          press('q');
+          mount.tick(STEP);
+          press('Backspace');
+          mount.tick(STEP);
+        }
+      }
+      press(ch);
+      mount.tick(STEP);
+    }
+    press('Enter');
+    mount.tick(STEP);
+
+    // Standup Retro toggle manages aria-expanded & aria-controls, and .vibe-key omits raw '␣' in aria-label
+    expect(playToStandup(mount)).toBe(true);
+    const retroBtn = [...root.querySelectorAll('.vibe-standup button')].find(
+      (b) => b.textContent === 'Retro',
+    ) as HTMLButtonElement;
+    expect(retroBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(retroBtn.getAttribute('aria-controls')).toBe('vibe-retro-panel');
+
+    retroBtn.click();
+    expect(retroBtn.getAttribute('aria-expanded')).toBe('true');
+    const retroPanel = root.querySelector('#vibe-retro-panel')!;
+    expect(retroPanel).not.toBeNull();
+    const keys = [...retroPanel.querySelectorAll('.vibe-key')] as HTMLElement[];
+    expect(keys.some((k) => k.getAttribute('aria-label')?.includes('space'))).toBe(true);
+    for (const k of keys) {
+      expect(k.getAttribute('aria-label')).not.toContain('␣');
+      expect(k.style.opacity).toBe('');
+      expect(k.style.borderColor).not.toBe('');
+    }
+
+    retroBtn.click();
+    expect(retroBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(root.querySelector('#vibe-retro-panel')).toBeNull();
+
+    mount.unmount();
+    expect(mqListeners.get('(pointer: coarse)') ?? []).toHaveLength(0);
+
+    // 2. Scope creep beat announces 'one more line is coming' via editor prompt live region
+    const creepIndex = DEFAULT_PATTERNS.levels.levels.findIndex((_, i) =>
+      planOf(createRun({ seed: 1, tier: 0, endless: false, levelIndex: i })).requests.some(
+        (r) => r.creep !== undefined,
+      ),
+    );
+    expect(creepIndex).toBeGreaterThanOrEqual(0);
+    mount = mountLevel(creepIndex, 1);
+    const creepLive = () => root.querySelector('[aria-label="editor prompt"]')?.textContent ?? '';
+    expect(playUntil(mount, () => creepLive() === 'one more line is coming')).toBe(true);
+
+    mount.unmount();
+    Reflect.deleteProperty(window, 'matchMedia');
   });
 });

@@ -156,8 +156,10 @@ export function gateLine(
   if (FORBIDDEN.test(line)) return { ok: false, reason: 'forbidden' };
   if (NAMES.test(line)) return { ok: false, reason: 'name' };
   const key = lineKey(line);
-  for (const r of opts.recent ?? []) {
-    if (lineKey(r) === key) return { ok: false, reason: 'repeat' };
+  if (key !== '') {
+    for (const r of opts.recent ?? []) {
+      if (lineKey(r) === key) return { ok: false, reason: 'repeat' };
+    }
   }
   return { ok: true, line };
 }

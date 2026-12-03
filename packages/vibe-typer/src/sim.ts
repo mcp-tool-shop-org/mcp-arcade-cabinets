@@ -36,7 +36,7 @@ import {
 } from './corpus';
 import { drain, isNearMiss, rateAt, refill, spend, burn, FULL } from './context';
 import { LinePicker } from './lines';
-import { DEFAULT_PATTERNS, tierContext, type Patterns } from './patterns';
+import { DEFAULT_PATTERNS, STACKS, tierContext, type Patterns } from './patterns';
 import { planLevel } from './level';
 import { copilotReady, hypeFor, milestoneCrossed, pay, pitchFor } from './score';
 import { corpusDigestOf, mintRunCode, parseRunCode, weakDigestOf, weakFromDigest } from './runcode';
@@ -340,6 +340,20 @@ export function corpusOf(state: RunState): Corpus {
  * first one offered for a buffer wins, and the planner drops it once the
  * level has taken its requests.
  */
+function isFeedableSnippet(snippet: unknown): snippet is Snippet {
+  if (!snippet || typeof snippet !== 'object' || Array.isArray(snippet)) return false;
+  const s = snippet as Snippet;
+  if (typeof s.id !== 'string' || s.id === '') return false;
+  if (typeof s.stack !== 'string' || !(STACKS as readonly string[]).includes(s.stack)) {
+    return false;
+  }
+  if (typeof s.title !== 'string') return false;
+  if (!Array.isArray(s.topics) || s.topics.some((t) => typeof t !== 'string')) return false;
+  if (!Array.isArray(s.notes) || s.notes.some((n) => typeof n !== 'string')) return false;
+  if (typeof s.code !== 'string' || /[^\x20-\x7e\n]/.test(s.code)) return false;
+  return codeLines(s).length > 0;
+}
+
 export function feedRequests(
   state: RunState,
   items: readonly Snippet[],
@@ -351,7 +365,7 @@ export function feedRequests(
   // all, so a client that sent twelve requests into a buffer with room for
   // two was told the call succeeded — and the shell's prefetch had to guess
   // from `suppliedCount`.
-  if (!ctx) return { taken: 0, dropped: items.length };
+  if (!ctx || state.over) return { taken: 0, dropped: items.length };
   if (items.length === 0) return { taken: 0, dropped: 0 };
   // The level these were written for: a client peeks the next level and
   // writes against its stack, its band and its product, so that is the
@@ -364,18 +378,18 @@ export function feedRequests(
   for (const snippet of items) {
     // The planner takes at most one level's worth and the buffer is the
     // only thing holding the rest, so an unbounded push is a buffer a
-    // long-lived container session can grow without end. Past the cap the
-    // request is dropped, the way a second reaction before a ship is — and
-    // the caller is told how many, which is the half that was missing.
-    if (ctx.supplied.length >= cap) {
+    // long-lived container session can grow without end. Past the cap — or
+    // when a snippet is malformed or untypeable — the request is dropped.
+    if (ctx.supplied.length >= cap || !isFeedableSnippet(snippet)) {
       dropped += 1;
       continue;
     }
     ctx.supplied.push({ snippet, levelIndex, stack: snippet.stack });
     taken += 1;
   }
-  if (product !== undefined && product !== '' && ctx.suppliedProduct === null) {
-    ctx.suppliedProduct = product;
+  const name = typeof product === 'string' ? product.trim() : '';
+  if (name !== '' && ctx.suppliedProduct === null) {
+    ctx.suppliedProduct = name;
   }
   return { taken, dropped };
 }
@@ -405,7 +419,7 @@ export function feedProduct(state: RunState, product: string): 'set' | 'already 
   const ctx = runs.get(state);
   // No run context at all is a caller bug — a state this module did not
   // mint — and reads as a name that cannot be taken.
-  if (!ctx) return 'already set';
+  if (!ctx || state.over) return 'already set';
   if (ctx.suppliedProduct !== null) return 'already set';
   const name = product.trim();
   if (name === '') return 'empty';
@@ -425,7 +439,7 @@ export function feedReaction(
   requestId?: string,
 ): 'waiting' | 'dropped' {
   const ctx = runs.get(state);
-  if (!ctx) return 'dropped';
+  if (!ctx || state.over) return 'dropped';
   if (ctx.reaction !== null) return 'dropped';
   const text = line.trim();
   if (text === '') return 'dropped';
@@ -676,10 +690,22 @@ function forgiveWeak(state: RunState, line: string): void {
 }
 
 export function createRun(opts: CreateRunOpts): RunState {
+  const tier = opts.tier;
+  if (!Number.isInteger(tier) || tier < 0 || tier > 3) {
+    throw new Error(`createRun: tier must be 0..3 (got ${String(tier)})`);
+  }
+  if (
+    !opts.endless &&
+    opts.levelIndex !== undefined &&
+    (!Number.isInteger(opts.levelIndex) || opts.levelIndex < 0)
+  ) {
+    throw new Error(
+      `createRun: levelIndex must be a non-negative integer (got ${String(opts.levelIndex)})`,
+    );
+  }
   const set = opts.levers ?? DEFAULT_PATTERNS;
   const base = opts.corpus ?? DEFAULT_CORPUS;
   const corpus = opts.integration ? withIntegration(base, opts.integration) : base;
-  const tier = opts.tier;
   // The run code, when one was typed. A code that does not parse is a caller
   // bug and halts the way a bad plan and a bad `dt` do: the menu box asks
   // `parseRunCode` first and answers the player itself, so a code reaching
@@ -689,16 +715,22 @@ export function createRun(opts: CreateRunOpts): RunState {
     throw new Error('createRun: the run code does not parse');
   }
   if (code) {
-    const same =
-      code.seed === opts.seed >>> 0 &&
-      code.tier === tier &&
-      code.endless === opts.endless &&
-      code.stack === opts.stack &&
-      code.startBand === cleanStartBand(opts.startBand) &&
-      (code.levelIndex === undefined || code.levelIndex === (opts.levelIndex ?? 0));
+    const mismatches: string[] = [];
+    if (code.seed !== opts.seed >>> 0) mismatches.push('seed');
+    if (code.tier !== tier) mismatches.push('tier');
+    if (code.endless !== opts.endless) mismatches.push('endless');
+    if (code.stack !== opts.stack) mismatches.push('stack');
+    if (code.startBand !== cleanStartBand(opts.startBand)) mismatches.push('startBand');
+    if (code.levelIndex !== undefined && code.levelIndex !== (opts.levelIndex ?? 0)) {
+      mismatches.push('levelIndex');
+    }
     // Two statements of one run that disagree. Playing either of them is a
     // guess, and the seed on the end card was wrong for exactly this reason.
-    if (!same) throw new Error('createRun: the run code and the options beside it name two runs');
+    if (mismatches.length > 0) {
+      throw new Error(
+        `createRun: the run code and the options beside it name two runs (mismatched ${mismatches.join(', ')})`,
+      );
+    }
     if (code.corpus !== corpusDigestOf(corpusFingerprint(corpus))) {
       // Every snippet's value is read off a trigram model built over the
       // seasoned corpus, so the same code on a build with other tapes plays
@@ -753,7 +785,11 @@ export function createRun(opts: CreateRunOpts): RunState {
     if (stack !== undefined && (corpus.byStack[stack]?.length ?? 0) === 0) {
       throw new Error(`no ${stack} snippets for levels.${levelOffset}`);
     }
-    throw new Error(`patterns/levels.json: levels.${levelOffset}`);
+    const why =
+      !opts.endless && !set.levels.levels[levelOffset]
+        ? `no level at index ${levelOffset} (ladder has ${set.levels.levels.length} levels)`
+        : 'no snippets matched the level plan';
+    throw new Error(`patterns/levels.json: levels.${levelOffset} — ${why}`);
   }
   const state: RunState = {
     plan,
@@ -1318,7 +1354,11 @@ export function stepRun(state: RunState, input: RunInput, dt: number): RunState 
   if (typeof dt !== 'number' || !Number.isFinite(dt) || dt <= 0) {
     throw new Error('stepRun: dt must be a finite positive number of seconds');
   }
-  const ctx = runs.get(state)!;
+  const ctx = state && typeof state === 'object' ? runs.get(state) : undefined;
+  if (!ctx) throw new Error('stepRun: unknown run state');
+  if (!Number.isFinite(state.clock + dt)) {
+    throw new Error('stepRun: dt overflows the run clock');
+  }
   state.events.length = 0;
   if (state.over) return state;
   state.clock += dt;

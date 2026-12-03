@@ -248,20 +248,28 @@ export function vibeViewLines(live: VibeLive): string {
  * the tag exists for: a client read the view, wrote a line about the request
  * in hand, and that request went out before the call landed — the line would
  * otherwise be said over the next piece, or stand in as the verdict on the
- * whole product when it was the last one.
+ * whole product when it was the last one. `upcoming` is a handle queued for
+ * the next level (visible under `asked` in `view`, not yet in hand).
  */
 export function requestFor(
   state: RunState,
   handle: string,
   gone: readonly string[] = [],
-): { kind: 'request'; id: string } | { kind: 'shipped' } | { kind: 'unknown' } {
+  upcoming: readonly string[] = [],
+):
+  | { kind: 'request'; id: string }
+  | { kind: 'shipped' }
+  | { kind: 'upcoming' }
+  | { kind: 'unknown' } {
   const want = handle.trim().toLowerCase();
+  if (want === '') return { kind: 'unknown' };
   const requests = state.plan.requests;
   for (let i = 0; i < requests.length; i++) {
     const request = requests[i]!;
     if (askHandle(request.ask) !== want) continue;
     return i < state.requestIndex ? { kind: 'shipped' } : { kind: 'request', id: request.id };
   }
+  if (upcoming.includes(want)) return { kind: 'upcoming' };
   // A handle the level in hand does not carry is not automatically a handle
   // the cabinet never minted. It only searched the current plan, so a handle
   // read from `view` one level ago — or from before the server started the
@@ -276,6 +284,9 @@ export function requestFor(
   return { kind: 'unknown' };
 }
 
+export const DEFAULT_MAX_ACCEPTED = 1024;
+const GONE_WINDOW = 64;
+
 /**
  * A host over a live run. `get` is read on every call so the server can
  * start the next run underneath a client that never disconnects. The
@@ -285,6 +296,8 @@ export function requestFor(
 export interface VibeHostOpts {
   /** Whether the run has stopped moving under the step guard. */
   stuck?: () => boolean;
+  /** Maximum accepted snippets retained in `host.accepted`. Set 0 to disable retention. */
+  maxAccepted?: number;
 }
 
 export function vibeHostFor(
@@ -292,34 +305,77 @@ export function vibeHostFor(
   opts: VibeHostOpts = {},
 ): VibeHost & { readonly accepted: readonly Snippet[] } {
   const accepted: Snippet[] = [];
+  const maxAccepted = opts.maxAccepted ?? DEFAULT_MAX_ACCEPTED;
   /**
-   * The handles of requests that have gone by, newest last, bounded to the
-   * same window a reaction is compared against so the cabinet has one
-   * no-repeat window rather than two numbers to keep in step.
-   *
-   * Filled when the plan turns, from the plan that is being replaced, so a
-   * handle still in the level in hand is always found by the search above
-   * and never shadowed by this list.
+   * The handles of requests that have gone by, newest last, bounded to a
+   * larger ring so handles across multiple level transitions remain tracked
+   * as `missed` rather than falling back to `no such request`.
    */
   const gone: string[] = [];
+  const pushGone = (handle: string) => {
+    if (handle === '' || gone.includes(handle)) return;
+    gone.push(handle);
+    while (gone.length > GONE_WINDOW) gone.shift();
+  };
   let seenPlan: RunState['plan'] | null = null;
   let seenHandles: string[] = [];
-  const mark = (state: RunState) => {
-    if (state.plan === seenPlan) return;
-    for (const handle of seenHandles) {
-      if (gone.includes(handle)) continue;
-      gone.push(handle);
-      while (gone.length > REACT_WINDOW) gone.shift();
+  const observedUpcoming = new Set<string>();
+
+  const upcomingHandles = (live: VibeLive): string[] => {
+    const { state } = live;
+    const rawAsks = suppliedAsks(state);
+    if (rawAsks.length === 0) return [];
+    const next = endlessPeek({
+      set: leversOf(state),
+      seed: live.seed,
+      tier: planOf(state).tier,
+      levelIndex: state.levelIndex + 1,
+    });
+    const product = suppliedProductOf(state) ?? next.product;
+    const handles: string[] = [];
+    for (const ask of rawAsks) {
+      handles.push(askHandle(ask));
+      const filled = ask.split('{product}').join(product);
+      if (filled !== ask) handles.push(askHandle(filled));
     }
-    seenPlan = state.plan;
-    seenHandles = state.plan.requests.map((request) => askHandle(request.ask));
+    return handles;
+  };
+
+  const mark = (live: VibeLive) => {
+    const { state } = live;
+    const up = upcomingHandles(live);
+    const upSet = new Set(up);
+    if (state.plan !== seenPlan) {
+      for (const handle of seenHandles) pushGone(handle);
+      seenPlan = state.plan;
+      seenHandles = state.plan.requests.map((request) => askHandle(request.ask));
+    }
+    const planSet = new Set(seenHandles);
+    for (const handle of [...observedUpcoming]) {
+      if (!planSet.has(handle) && !upSet.has(handle)) {
+        observedUpcoming.delete(handle);
+        pushGone(handle);
+      }
+    }
+    for (const handle of up) observedUpcoming.add(handle);
   };
   return {
     accepted,
     ...(opts.stuck ? { stuck: opts.stuck } : {}),
     view: () => {
-      mark(get().state);
-      return vibeViewLines(get());
+      const live = get();
+      mark(live);
+      const rendered = vibeViewLines(live);
+      // Record any historical chat handles printed by `asked <handle>` so a
+      // reaction targeting a recently viewed handle resolves to `missed`.
+      const planSet = new Set(seenHandles);
+      const upSet = new Set(upcomingHandles(live));
+      for (const line of rendered.split('\n')) {
+        if (!line.startsWith('asked ')) continue;
+        const handle = line.split(' ')[1];
+        if (handle && !planSet.has(handle) && !upSet.has(handle)) pushGone(handle);
+      }
+      return rendered;
     },
     product(name: string) {
       return feedProduct(get().state, name);
@@ -327,7 +383,7 @@ export function vibeHostFor(
     ask(request: VibeAsk): AskAnswer {
       const live = get();
       const { state } = live;
-      mark(state);
+      mark(live);
       const levers = leversOf(state);
       const next = endlessPeek({
         set: levers,
@@ -366,17 +422,25 @@ export function vibeHostFor(
           ? { kind: 'refused', reason: gated.reason }
           : { kind: 'refused', reason: gated.reason, detail: gated.detail };
       }
-      accepted.push(gated.snippet);
+      if (maxAccepted > 0) {
+        while (accepted.length >= maxAccepted) accepted.shift();
+        accepted.push(gated.snippet);
+      }
       feedRequests(state, [gated.snippet]);
+      mark(live);
       return { kind: 'queued' };
     },
     react(line: string, about?: string): ReactAnswer {
-      const { state } = get();
-      mark(state);
+      const live = get();
+      const { state } = live;
+      mark(live);
       // No tag is the old behavior, which the sim already treats as "the
       // request in hand": honest for a client that did not read a handle.
-      if (about === undefined || about.trim() === '') return feedReaction(state, line);
-      const found = requestFor(state, about, gone);
+      // An explicitly provided empty/whitespace handle is invalid, not untagged.
+      if (about === undefined) return feedReaction(state, line);
+      if (about.trim() === '') return 'no such request';
+      const found = requestFor(state, about, gone, upcomingHandles(live));
+      if (found.kind === 'upcoming') return 'upcoming';
       if (found.kind === 'shipped') return 'missed';
       if (found.kind === 'unknown') return 'no such request';
       return feedReaction(state, line, found.id);

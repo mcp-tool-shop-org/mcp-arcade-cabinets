@@ -597,4 +597,93 @@ describe('askOllama over a daemon', () => {
     await askOllama(view, { url: '/b', model });
     expect(think[0]).toBe(false);
   });
+
+  it('rejects non-HTTP(S) URLs, protocol-relative URLs, and embedded credentials (F-7f1f30b4)', async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+    for (const bad of [
+      'ftp://127.0.0.1:11434/api/generate',
+      'file:///etc/passwd',
+      '//evil.example/api/generate',
+      'http://user:pass@127.0.0.1:11434/api/generate',
+      'http://169.254.169.254/latest/meta-data/',
+      'http://[fe80::1]:11434/api/generate',
+      'http://[febf::1]/api/generate',
+      'http://[::ffff:169.254.169.254]/api/generate',
+      'http://[::ffff:a9fe:a9fe]/api/generate',
+      'not-a-url',
+    ]) {
+      resetLowThink();
+      await expect(askOllama(view, { url: bad, model: 'kimi-test:cloud' })).rejects.toThrow(
+        /url refused/,
+      );
+    }
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    vi.stubGlobal('fetch', async () => ({ ok: true, json: async () => ({ response: 'hold' }) }));
+    resetLowThink();
+    await expect(
+      askOllama(view, { url: 'http://[::1]:11434/api/generate', model: 'loopback-test:latest' }),
+    ).resolves.toBe('hold');
+  });
+
+  it('clamps askNextIntents counts above COUNT_WORDS length consistently (F-d2c6370b)', async () => {
+    const prompts: string[] = [];
+    vi.stubGlobal('fetch', async (_url: string, init: { body: string }) => {
+      const body = JSON.parse(init.body) as { prompt: string };
+      prompts.push(body.prompt);
+      return {
+        ok: true,
+        json: async () => ({
+          response: Array(12).fill('hold').join(' '),
+        }),
+      };
+    });
+    const ok = await askNextIntents({ url: '/x', model: 'm-clamp-ok' }, view, 15);
+    expect(prompts[0]).toMatch(/next twelve$/);
+    expect(ok).toHaveLength(12);
+    expect(ok.every((v) => v === 'hold')).toBe(true);
+
+    resetLowThink();
+    vi.stubGlobal('fetch', async () => Promise.reject(new TypeError('fetch failed')));
+    const fallback = await askNextIntents({ url: '/x', model: 'm-clamp-fail' }, view, 15);
+    expect(fallback).toHaveLength(12);
+    expect(fallback.every((v) => v === 'script')).toBe(true);
+  });
+
+  it('cancels unconsumed response streams on 410 and oversized Content-Length (F-9d7c9010)', async () => {
+    expect(() =>
+      voicePrompt(
+        'menu',
+        Array.from({ length: 27 }, () => 'a'),
+      ),
+    ).toThrow(/26/);
+    let canceled = 0;
+    const makeStream = () =>
+      new ReadableStream<Uint8Array>({
+        cancel() {
+          canceled += 1;
+        },
+      });
+    vi.stubGlobal('fetch', () =>
+      Promise.resolve({
+        ok: false,
+        status: 410,
+        body: makeStream(),
+      } as unknown as Response),
+    );
+    await expect(askOllama(view, { url: '/x', model: 'old:cloud' })).rejects.toThrow(/retired/);
+    expect(canceled).toBe(1);
+
+    resetLowThink();
+    vi.stubGlobal('fetch', () =>
+      Promise.resolve({
+        ok: true,
+        headers: new Headers({ 'content-length': String(1024 * 1024) }),
+        body: makeStream(),
+      } as unknown as Response),
+    );
+    await expect(askOllama(view, { url: '/x', model: 'm' })).rejects.toThrow(/bad payload/);
+    expect(canceled).toBe(2);
+  });
 });

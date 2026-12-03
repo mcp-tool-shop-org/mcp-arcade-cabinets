@@ -8,8 +8,10 @@
 
 <p align="center">
   <a href="https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets/actions/workflows/ci.yml"><img src="https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-  <a href="https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets/blob/main/LICENSE"><img src="https://img.shields.io/github/license/mcp-tool-shop-org/mcp-arcade-cabinets" alt="License: MIT" /></a>
-  <a href="https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/play/"><img src="https://img.shields.io/badge/Play-in_the_browser-blue" alt="Play in the browser" /></a>
+  <a href="https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets/blob/main/LICENSE"><img src="https://img.shields.io/github/license/mcp-tool-shop-org/mcp-arcade-cabinets?style=flat" alt="License: MIT" /></a>
+  <a href="https://www.npmjs.com/package/@mcptoolshop/ghost-on-the-menu"><img src="https://img.shields.io/npm/v/@mcptoolshop/ghost-on-the-menu?style=flat&label=ghost-on-the-menu" alt="npm: @mcptoolshop/ghost-on-the-menu" /></a>
+  <a href="https://www.npmjs.com/package/@mcptoolshop/vibe-typer"><img src="https://img.shields.io/npm/v/@mcptoolshop/vibe-typer?style=flat&label=vibe-typer" alt="npm: @mcptoolshop/vibe-typer" /></a>
+  <a href="https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/play/"><img src="https://img.shields.io/badge/Play-in_the_browser-blue?style=flat" alt="Play in the browser" /></a>
 </p>
 
 <p align="center">
@@ -22,12 +24,12 @@
 
 ## The cabinets
 
-| Cabinet                                                       | What it is                                                                                                                                                                                                                                                   | State                                                                                                                                                                                                                                    |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **[Ghost on the Menu](packages/ghost-on-the-menu/README.md)** | A short retro shooter. The rig hands you the calls; the calls the agent should not have made are hiding among the honest ones and reveal on the hit. Bosses are the experiment, and a local model can sit in them.                                           | Shipped, `v0.13.3`. [Play](https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/play/) · `npx @mcptoolshop/ghost-on-the-menu` · [Docker](https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets/pkgs/container/mcp-arcade-cabinets) |
-| **[Vibe Typer](packages/vibe-typer/README.md)**               | A typing arcade game. You are a hard-working, sycophantic coding agent; your user is a vibe coder whose requests are absurd. Type the code, watch the thing get built, and the valuation rolls up. Levels, endless, hardcore.                                | Shipped, `v0.13.3`. [Play](https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/play/) · `npx @mcptoolshop/vibe-typer` · [Design and lock](docs/vibe-typer.dispatch.md)                                                               |
-| **COMPACT!**                                                  | A live phosphor context-window action-puzzler. Cap oversized noise slabs under cyan signal roofs, press Compact to collapse primed chambers into summary shockwaves, guard three floor anchors, and trade three-word replay codes. Zero digits on the field. | Shipped on Pages, `v0.13.3`. [Play](https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/play/#compact) · [Design and lock](docs/compact.dispatch.md)                                                                                 |
-| **House Call**                                                | A turn-based calibration game: state a call and a confidence, then the tape reveals what happened.                                                                                                                                                           | Parked until there is a design that plays. `tape-core` keeps its scoring rules.                                                                                                                                                          |
+| Cabinet                                                       | What it is                                                                                                                                                                                                                                                   | State                                                                                                                                                                                                                                            |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **[Ghost on the Menu](packages/ghost-on-the-menu/README.md)** | A short retro shooter. The rig hands you the calls; the calls the agent should not have made are hiding among the honest ones and reveal on the hit. Bosses are the experiment, and a local model can sit in them.                                           | Shipped, `v0.14.0`. [Play](https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/play/#ghost) · `npx @mcptoolshop/ghost-on-the-menu` · [Docker](https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets/pkgs/container/mcp-arcade-cabinets)   |
+| **[Vibe Typer](packages/vibe-typer/README.md)**               | A typing arcade game. You are a hard-working, sycophantic coding agent; your user is a vibe coder whose requests are absurd. Type the code, watch the thing get built, and the valuation rolls up. Levels, endless, hardcore.                                | Shipped, `v0.14.0`. [Play](https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/play/#vibe) · `npx @mcptoolshop/vibe-typer` · [Design and lock](docs/vibe-typer.dispatch.md)                                                                  |
+| **COMPACT!**                                                  | A live phosphor context-window action-puzzler. Cap oversized noise slabs under cyan signal roofs, press Compact to collapse primed chambers into summary shockwaves, guard three floor anchors, and trade three-word replay codes. Zero digits on the field. | Shipped on Pages, `v0.14.0`. [Play](https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/play/#compact) · [Handbook](https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/handbook/compact/) · [Design and lock](docs/compact.dispatch.md) |
+| **House Call**                                                | A turn-based calibration game: state a call and a confidence, then the tape reveals what happened.                                                                                                                                                           | Parked until there is a design that plays. `tape-core` keeps its scoring rules.                                                                                                                                                                  |
 
 More cabinets will land here. Each one gets its own package, its own page in the handbook, and its own row in this table.
 
@@ -62,7 +64,7 @@ catalog/                    the Docker MCP Catalog entry
 
 ## Play
 
-In the browser: [`/play/`](https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/play/). The page opens on a switch between the two cabinets and remembers which one you played last. The published page has no daemon, so the model and voice seats are absent there.
+In the browser: [`/play/`](https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/play/). The page opens on a switch among the three shipped cabinets and remembers which one you played last. The published page has no daemon, so the model and voice seats are absent there.
 
 Locally, with the seats lit, nothing to clone:
 
@@ -74,7 +76,7 @@ npx @mcptoolshop/ghost-on-the-menu
 npx @mcptoolshop/vibe-typer
 ```
 
-Each cabinet is its own package. Each command serves its game on `127.0.0.1` and opens it, and each one's `--mcp` runs that cabinet as an MCP server over stdio instead: Ghost's six tools put a model in the boss's seat; Vibe Typer's four (`view`, `product`, `ask`, `react`) put any MCP client in the user's chair for an endless run. Node 22 or newer. Those two packages are the only ones on npm; every other package here is private, and the switch between the two cabinets is the Pages build only.
+Each of the npm-launched cabinets is its own package. Each command serves its game on `127.0.0.1` and opens it, and each one's `--mcp` runs that cabinet as an MCP server over stdio instead: Ghost's six tools put a model in the boss's seat; Vibe Typer's four (`view`, `product`, `ask`, `react`) put any MCP client in the user's chair for an endless run. Node 22 or newer. Those two packages are the only ones on npm; every other package here is private, and the switch among all three cabinets (Ghost on the Menu, Vibe Typer, and COMPACT!) is the Pages build only.
 
 To work on the arcade, clone it. You need Node 22 and pnpm 11:
 
@@ -92,6 +94,12 @@ To play your own server, record a bout with mcp-arcade, then `mcp-arcade tape re
 ## Adding a cabinet
 
 A new game starts as a dispatch in `docs/`: the research grounding, the lock it inherits and extends, its data levers and its slices. Then a package that follows the shape above, a mount in `apps/cabinets`, a row in the table here, and a page in the handbook. The version stays `0.x` until the Director says otherwise, and no third package goes to npm without the same word.
+
+## Trust and threat model
+
+- **Data touched:** Bundled `mcp-arcade.tape/v1` recordings under `fixtures/tapes/` (plus optional read-only operator tapes when `CABINET_TAPES_USER` is mounted) and each cabinet's static pattern JSON under `packages/ghost-on-the-menu/patterns/`, `packages/vibe-typer/patterns/`, and `packages/compact/patterns/`. `tape-core` rejects any tape carrying a score, verdict, operator call, or NRP.
+- **Data NOT touched:** No receipts, no proofs, no instrument code, no live MCP server connections, no filesystem writes from the browser shell, and no telemetry or stored secrets.
+- **Permissions required:** None beyond a standard browser for `/play/`. Local CLI play-throughs (`scripts/play.mjs`), npm launchers (`127.0.0.1` loopback), stdio MCP servers (`--mcp`), and the optional host voice worker (`voice/worker.py`, loopback `127.0.0.1`) run with standard user permissions; see [SECURITY.md](SECURITY.md) for the full threat model and vulnerability reporting.
 
 ## More
 

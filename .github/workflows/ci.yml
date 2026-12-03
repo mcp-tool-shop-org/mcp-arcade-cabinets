@@ -13,6 +13,8 @@ on:
   push:
     branches: [main]
     paths:
+      - '*.md'
+      - 'docs/**'
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
@@ -37,6 +39,8 @@ on:
       - 'codecov.yml'
   pull_request:
     paths:
+      - '*.md'
+      - 'docs/**'
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
@@ -89,7 +93,7 @@ jobs:
           cache: pnpm
       - name: Atlas check
         id: atlas
-        run: npx --yes @dogfood-lab/atlas@1.26.0 check
+        run: npx --yes @dogfood-lab/atlas@1.27.0 check
       - name: Env files stay ignored
         id: env_ignore
         run: |
@@ -131,7 +135,7 @@ jobs:
           exit "$failed"
       - name: Install
         id: install
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Audit
         id: audit
         run: pnpm audit --audit-level=high
@@ -143,7 +147,9 @@ jobs:
         run: pnpm typecheck
       - name: Test
         id: test
-        run: pnpm test --coverage.enabled=${{ env.COVERAGE_LEG == 'true' }} --reporter=default --reporter=junit --outputFile.junit=junit.xml
+        env:
+          COVERAGE_ENABLED: ${{ env.COVERAGE_LEG == 'true' }}
+        run: pnpm test --coverage.enabled="$COVERAGE_ENABLED" --reporter=default --reporter=junit --outputFile.junit=junit.xml
       # The codecov job below uploads what these two steps save; this job
       # never holds an OIDC token. Coverage is saved when the tests passed,
       # and test results whenever they ran, failures included, because a
@@ -171,43 +177,88 @@ jobs:
       - name: Build
         id: build
         run: pnpm build
+      - name: Build launchers
+        id: build_launcher
+        run: pnpm build:launcher
+      - name: Launcher smoke (--check)
+        id: launcher_check
+        run: node packages/launcher/dist/cli.js --check && node packages/launcher-vibe-typer/dist/cli.js --check
       - name: Play-through
         id: play_through
-        run: pnpm test:play ghost --fixture naive-ndjson && pnpm test:play compact --tier 0 --bot tactical
-      - name: Voice worker syntax
+        run: pnpm test:play ghost --fixture naive-ndjson && pnpm test:play vibe-typer --tier 0 --bot typist:40 && pnpm test:play compact --tier 0 --bot tactical
+      - name: Voice worker tests
         id: voice
-        run: python3 -m py_compile voice/worker.py
+        run: |
+          python3 -m py_compile voice/worker.py
+          stubs=$(mktemp -d)
+          trap 'rm -rf "$stubs"' EXIT
+          : > "$stubs/numpy.py"
+          : > "$stubs/soundfile.py"
+          PYTHONPATH="$stubs${PYTHONPATH:+:$PYTHONPATH}" python3 -m unittest discover -s voice/tests -t voice/tests
       - name: Job summary
         if: always()
+        env:
+          SHA: ${{ github.sha }}
+          ATLAS_OUTCOME: ${{ steps.atlas.outcome }}
+          AUDIT_OUTCOME: ${{ steps.audit.outcome }}
+          PLAY_OUTCOME: ${{ steps.play_through.outcome }}
+          VOICE_OUTCOME: ${{ steps.voice.outcome }}
+          ENV_IGNORE_OUTCOME: ${{ steps.env_ignore.outcome }}
+          INSTALL_OUTCOME: ${{ steps.install.outcome }}
+          LINT_OUTCOME: ${{ steps.lint.outcome }}
+          TYPECHECK_OUTCOME: ${{ steps.typecheck.outcome }}
+          TEST_OUTCOME: ${{ steps.test.outcome }}
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
+          BUILD_LAUNCHER_OUTCOME: ${{ steps.build_launcher.outcome }}
+          LAUNCHER_CHECK_OUTCOME: ${{ steps.launcher_check.outcome }}
         run: |
           {
             echo "## CI / Verify"
-            echo "- sha: \`${{ github.sha }}\`"
-            echo "- audit: pnpm audit --audit-level=high (${{ steps.audit.outcome }})"
-            echo "- test:play: ghost --fixture naive-ndjson (${{ steps.play_through.outcome }})"
-            echo "- voice: python3 -m py_compile voice/worker.py (${{ steps.voice.outcome }})"
-            echo "- env-ignore: ${{ steps.env_ignore.outcome }}"
-            echo "- install: ${{ steps.install.outcome }}"
-            echo "- lint: ${{ steps.lint.outcome }}"
-            echo "- typecheck: ${{ steps.typecheck.outcome }}"
-            echo "- test: ${{ steps.test.outcome }}"
-            echo "- build: ${{ steps.build.outcome }}"
+            echo "- sha: \`$SHA\`"
+            echo "- atlas: npx --yes @dogfood-lab/atlas@1.27.0 check ($ATLAS_OUTCOME)"
+            echo "- audit: pnpm audit --audit-level=high ($AUDIT_OUTCOME)"
+            echo "- test:play: ghost --fixture naive-ndjson, vibe-typer --tier 0 --bot typist:40, compact --tier 0 --bot tactical ($PLAY_OUTCOME)"
+            echo "- voice: python3 -m unittest discover -s voice/tests -t voice/tests ($VOICE_OUTCOME)"
+            echo "- env-ignore: $ENV_IGNORE_OUTCOME"
+            echo "- install: $INSTALL_OUTCOME"
+            echo "- lint: $LINT_OUTCOME"
+            echo "- typecheck: $TYPECHECK_OUTCOME"
+            echo "- test: $TEST_OUTCOME"
+            echo "- build: $BUILD_OUTCOME"
+            echo "- build:launcher: $BUILD_LAUNCHER_OUTCOME"
+            echo "- launcher --check (ghost and vibe): $LAUNCHER_CHECK_OUTCOME"
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Next local command
         if: failure()
+        env:
+          ATLAS_OUTCOME: ${{ steps.atlas.outcome }}
+          ENV_IGNORE_OUTCOME: ${{ steps.env_ignore.outcome }}
+          INSTALL_OUTCOME: ${{ steps.install.outcome }}
+          AUDIT_OUTCOME: ${{ steps.audit.outcome }}
+          LINT_OUTCOME: ${{ steps.lint.outcome }}
+          TYPECHECK_OUTCOME: ${{ steps.typecheck.outcome }}
+          TEST_OUTCOME: ${{ steps.test.outcome }}
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
+          BUILD_LAUNCHER_OUTCOME: ${{ steps.build_launcher.outcome }}
+          LAUNCHER_CHECK_OUTCOME: ${{ steps.launcher_check.outcome }}
+          PLAY_OUTCOME: ${{ steps.play_through.outcome }}
+          VOICE_OUTCOME: ${{ steps.voice.outcome }}
         run: |
           {
             echo "## CI / Verify failed"
             echo "Re-run the failing gate locally:"
-            [ "${{ steps.env_ignore.outcome }}" = "failure" ] && echo "- next: restore .env / .env.* / *.pem and !.env.example in .gitignore"
-            [ "${{ steps.install.outcome }}" = "failure" ] && echo "- next: pnpm install --frozen-lockfile"
-            [ "${{ steps.audit.outcome }}" = "failure" ] && echo "- next: pnpm audit --audit-level=high"
-            [ "${{ steps.lint.outcome }}" = "failure" ] && echo "- next: pnpm lint"
-            [ "${{ steps.typecheck.outcome }}" = "failure" ] && echo "- next: pnpm typecheck"
-            [ "${{ steps.test.outcome }}" = "failure" ] && echo "- next: pnpm test"
-            [ "${{ steps.build.outcome }}" = "failure" ] && echo "- next: pnpm build"
-            [ "${{ steps.play_through.outcome }}" = "failure" ] && echo "- next: pnpm test:play ghost --fixture naive-ndjson"
-            [ "${{ steps.voice.outcome }}" = "failure" ] && echo "- next: python3 -m py_compile voice/worker.py"
+            [ "$ATLAS_OUTCOME" = "failure" ] && echo "- next: npx --yes @dogfood-lab/atlas@1.27.0 map"
+            [ "$ENV_IGNORE_OUTCOME" = "failure" ] && echo "- next: restore .env / .env.* / *.pem and !.env.example in .gitignore"
+            [ "$INSTALL_OUTCOME" = "failure" ] && echo "- next: pnpm install --frozen-lockfile --ignore-scripts"
+            [ "$AUDIT_OUTCOME" = "failure" ] && echo "- next: pnpm audit --audit-level=high"
+            [ "$LINT_OUTCOME" = "failure" ] && echo "- next: pnpm lint"
+            [ "$TYPECHECK_OUTCOME" = "failure" ] && echo "- next: pnpm typecheck"
+            [ "$TEST_OUTCOME" = "failure" ] && echo "- next: pnpm test"
+            [ "$BUILD_OUTCOME" = "failure" ] && echo "- next: pnpm build"
+            [ "$BUILD_LAUNCHER_OUTCOME" = "failure" ] && echo "- next: pnpm build:launcher"
+            [ "$LAUNCHER_CHECK_OUTCOME" = "failure" ] && echo "- next: node packages/launcher/dist/cli.js --check && node packages/launcher-vibe-typer/dist/cli.js --check"
+            [ "$PLAY_OUTCOME" = "failure" ] && echo "- next: pnpm test:play ghost --fixture naive-ndjson && pnpm test:play vibe-typer --tier 0 --bot typist:40 && pnpm test:play compact --tier 0 --bot tactical"
+            [ "$VOICE_OUTCOME" = "failure" ] && echo "- next: activate voice .venv (or stub numpy/soundfile on PYTHONPATH) and run python3 -m unittest discover -s voice/tests -t voice/tests"
           } >> "$GITHUB_STEP_SUMMARY"
 
   codecov:
@@ -220,7 +271,7 @@ jobs:
     # that collect coverage. A run the concurrency group cancels uploads
     # nothing, and each run reads only its own artifacts.
     needs: check
-    if: ${{ !cancelled() && needs.check.result != 'cancelled' && needs.check.result != 'skipped' && (github.event_name == 'pull_request' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) }}
+    if: ${{ !cancelled() && needs.check.result != 'cancelled' && needs.check.result != 'skipped' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork == false) || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -279,49 +330,164 @@ jobs:
           fetch-depth: 0
       - name: Catalog contract
         id: catalog_contract
+        env:
+          SHA: ${{ github.sha }}
+          CABINET_PIN_GATE: ${{ vars.CABINET_PIN_GATE || '' }}
         run: |
-          if ! grep -qE '^[[:space:]]*disableNetwork:[[:space:]]*true[[:space:]]*$' catalog/server.yaml; then
-            echo "catalog/server.yaml must set run.disableNetwork: true"
-            echo "next: set catalog/server.yaml run.disableNetwork: true"
-            exit 1
-          fi
-          echo "disableNetwork: true"
-          image=$(awk '/^image:/{print $2; exit}' catalog/server.yaml)
-          image=${image#\"}
-          image=${image%\"}
-          image=${image#\'}
-          image=${image%\'}
-          echo "image=$image"
-          if printf '%s\n' "$image" | grep -qE ':latest(@|$)'; then
-            echo "catalog/server.yaml image: must not use :latest ($image)"
-            echo "next: pin catalog/server.yaml image by digest, not :latest"
-            exit 1
-          fi
-          pin=$(grep -A2 '^source:' catalog/server.yaml | awk '/commit:/{print $2; exit}')
-          echo "source.commit=$pin"
-          echo "github.sha=${{ github.sha }}"
-          if [ -z "$pin" ]; then
-            echo "catalog/server.yaml source.commit is empty"
-            echo "next: pin catalog/server.yaml source.commit to ${{ github.sha }}"
-            exit 1
-          fi
-          if [ "$pin" = "${{ github.sha }}" ]; then
+          pins=$(python3 -c '
+          import json, pathlib, re, sys
+
+          def strip_comment(line: str) -> str:
+              in_s = False
+              in_d = False
+              for i, ch in enumerate(line):
+                  if ch == "\x27" and not in_d:
+                      in_s = not in_s
+                  elif ch == "\"" and not in_s:
+                      in_d = not in_d
+                  elif ch == "#" and not in_s and not in_d and (i == 0 or line[i - 1].isspace()):
+                      return line[:i]
+              return line
+
+          def unquote(val: str) -> str:
+              val = val.strip()
+              if len(val) >= 2 and val[0] == val[-1] and val[0] in ("\x27", "\""):
+                  return val[1:-1]
+              return val
+
+          def parse_catalog_yaml(path_str: str) -> dict:
+              lines = pathlib.Path(path_str).read_text(encoding="utf-8").splitlines()
+              data = {"image": "", "source_commit": "", "disableNetwork": "", "config_env": []}
+              section = None
+              in_config_env = False
+              current_env = None
+              for raw in lines:
+                  cleaned = strip_comment(raw).rstrip()
+                  if not cleaned.strip():
+                      continue
+                  indent = len(cleaned) - len(cleaned.lstrip(" "))
+                  stripped = cleaned.strip()
+                  if indent == 0:
+                      in_config_env = False
+                      current_env = None
+                      if ":" in stripped:
+                          k, v = stripped.split(":", 1)
+                          section = k.strip()
+                          if section == "image":
+                              data["image"] = unquote(v)
+                      continue
+                  if section == "source" and indent >= 2 and ":" in stripped:
+                      k, v = stripped.split(":", 1)
+                      if k.strip() == "commit":
+                          data["source_commit"] = unquote(v)
+                  elif section == "run" and indent >= 2 and ":" in stripped:
+                      k, v = stripped.split(":", 1)
+                      if k.strip() == "disableNetwork":
+                          data["disableNetwork"] = unquote(v).lower()
+                  elif section == "config":
+                      if indent == 2 and stripped.startswith("env:"):
+                          in_config_env = True
+                          current_env = None
+                      elif indent == 2 and not stripped.startswith("-"):
+                          in_config_env = False
+                          current_env = None
+                      elif in_config_env:
+                          if stripped.startswith("- "):
+                              current_env = {}
+                              data["config_env"].append(current_env)
+                              rest = stripped[2:].strip()
+                              if ":" in rest:
+                                  ek, ev = rest.split(":", 1)
+                                  current_env[ek.strip()] = unquote(ev)
+                          elif current_env is not None and ":" in stripped:
+                              ek, ev = stripped.split(":", 1)
+                              current_env[ek.strip()] = unquote(ev)
+              return data
+
+          commits = {}
+          for path_str in ("catalog/server.yaml", "catalog/server.vibe.yaml"):
+              parsed = parse_catalog_yaml(path_str)
+              if parsed["disableNetwork"] != "true":
+                  print(f"{path_str} must set run.disableNetwork: true", file=sys.stderr)
+                  sys.exit(1)
+              image = parsed["image"]
+              if not image:
+                  print(f"{path_str} image is empty", file=sys.stderr)
+                  sys.exit(1)
+              if re.search(r":latest(@|$)", image):
+                  print(f"{path_str} image must not use :latest ({image})", file=sys.stderr)
+                  sys.exit(1)
+              commit = parsed["source_commit"]
+              if not re.fullmatch(r"[0-9a-f]{40}", commit):
+                  print(f"{path_str} source.commit must be a 40-char hex SHA (got {commit!r})", file=sys.stderr)
+                  sys.exit(1)
+              commits[path_str] = commit
+              print(f"{path_str}: disableNetwork=true image={image} source.commit={commit}", file=sys.stderr)
+              if path_str == "catalog/server.vibe.yaml":
+                  has_vibe = any(e.get("name") == "CABINET" and e.get("value") == "vibe" for e in parsed["config_env"])
+                  if not has_vibe:
+                      print("catalog/server.vibe.yaml must set config.env CABINET value: vibe", file=sys.stderr)
+                      sys.exit(1)
+                  print("catalog/server.vibe.yaml: config.env CABINET=vibe", file=sys.stderr)
+
+          if commits["catalog/server.yaml"] != commits["catalog/server.vibe.yaml"]:
+              s_pin = commits["catalog/server.yaml"]
+              v_pin = commits["catalog/server.vibe.yaml"]
+              print(
+                  f"source.commit mismatch: server.yaml={s_pin} != server.vibe.yaml={v_pin}",
+                  file=sys.stderr,
+              )
+              sys.exit(1)
+
+          pkg_pm = json.loads(pathlib.Path("package.json").read_text(encoding="utf-8")).get("packageManager", "")
+          dockerfile = pathlib.Path("Dockerfile").read_text(encoding="utf-8")
+          m = re.search(r"corepack\s+prepare\s+(pnpm@[0-9]+(?:\.[0-9]+)*)", dockerfile)
+          found_pm = m.group(1) if m else "missing"
+          if not m or found_pm != pkg_pm:
+              print(f"Dockerfile corepack prepare ({found_pm}) != package.json packageManager ({pkg_pm})", file=sys.stderr)
+              sys.exit(1)
+          print(f"Dockerfile corepack matches packageManager: {pkg_pm}", file=sys.stderr)
+          print(commits["catalog/server.yaml"])
+          ')
+          pin="$pins"
+          echo "github.sha=$SHA"
+          if [ "$pin" = "$SHA" ]; then
             echo "source.commit equals github.sha"
-          elif git merge-base --is-ancestor "$pin" "${{ github.sha }}"; then
+          elif git merge-base --is-ancestor "$pin" "$SHA"; then
             echo "source.commit is an ancestor of github.sha"
           else
-            echo "source.commit $pin is not github.sha and is not an ancestor of ${{ github.sha }}"
-            echo "next: pin catalog/server.yaml source.commit to a commit in this history"
+            echo "source.commit $pin is not github.sha and is not an ancestor of $SHA"
+            echo "next: pin catalog/server.yaml and catalog/server.vibe.yaml source.commit to a commit in this history"
             exit 1
+          fi
+          newer=$(git log -1 --format=%H "$pin".."$SHA" -- Dockerfile packages/cabinet-server pnpm-lock.yaml || true)
+          if [ -n "$newer" ]; then
+            echo "note: Dockerfile, packages/cabinet-server, or pnpm-lock.yaml moved at $newer past source.commit $pin (release pin gate handles landing bump)"
+            if [ "$CABINET_PIN_GATE" = "on" ]; then
+              echo "source.commit $pin is behind $newer while CABINET_PIN_GATE=on"
+              exit 1
+            fi
           fi
           python3 -c '
           import json, pathlib, sys
-          cat = {t["name"] for t in json.loads(pathlib.Path("catalog/tools.json").read_text(encoding="utf-8"))}
-          pkg = {t["name"] for t in json.loads(pathlib.Path("packages/cabinet-server/tools.json").read_text(encoding="utf-8"))["tools"]}
-          if cat != pkg:
-              print("catalog tools", sorted(cat), "!= cabinet-server tools", sorted(pkg))
-              sys.exit(1)
-          print("tool names match:", ",".join(sorted(cat)))
+          KEYS = ("name", "title", "description", "inputSchema")
+          pairs = [
+              ("catalog/tools.json", "packages/cabinet-server/tools.json"),
+              ("catalog/tools.vibe.json", "packages/cabinet-server/tools.vibe.json"),
+          ]
+          for cat_path, pkg_path in pairs:
+              cat = json.loads(pathlib.Path(cat_path).read_text(encoding="utf-8"))
+              pkg = json.loads(pathlib.Path(pkg_path).read_text(encoding="utf-8"))["tools"]
+              if len(cat) != len(pkg):
+                  print(cat_path, "count", len(cat), "!=", pkg_path, len(pkg))
+                  sys.exit(1)
+              for idx, (c, p) in enumerate(zip(cat, pkg)):
+                  c_norm = {k: c.get(k) for k in KEYS}
+                  p_norm = {k: p.get(k) for k in KEYS}
+                  if c_norm != p_norm:
+                      print(cat_path, "tool index", idx, c.get("name"), "differs from", pkg_path)
+                      sys.exit(1)
+              print(cat_path, "full schema match:", ",".join(t["name"] for t in cat))
           '
       - name: Set up QEMU
         id: qemu
@@ -335,59 +501,81 @@ jobs:
         id: hub_digest
         run: |
           echo "hub_digest=skipped" >> "$GITHUB_OUTPUT"
+          echo "vibe_hub_digest=skipped" >> "$GITHUB_OUTPUT"
           echo "ghcr_digest=skipped" >> "$GITHUB_OUTPUT"
-          set +e
-          inspect_out=$(docker buildx imagetools inspect mcp/mcp-arcade-cabinets 2>/tmp/hub-inspect.err)
-          inspect_status=$?
-          set -e
-          if [ "$inspect_status" -ne 0 ]; then
-            echo "Hub listing not present; skip digest compare"
-            if [ -s /tmp/hub-inspect.err ]; then
-              cat /tmp/hub-inspect.err >&2
-            fi
-          else
-            hub_digest=$(printf '%s\n' "$inspect_out" | awk '/^Digest:/{print $2; exit}')
-            if [ -z "$hub_digest" ]; then
-              echo "docker buildx imagetools inspect mcp/mcp-arcade-cabinets succeeded but Digest is empty"
-              echo "next: pin catalog/server.yaml image to mcp/mcp-arcade-cabinets@sha256:<Hub digest>"
+          check_hub_digest() {
+            local hub_repo="$1"
+            local yaml="$2"
+            local out_key="$3"
+            local inspect_out inspect_status hub_digest image yaml_digest attempt
+            inspect_status=1
+            for attempt in 1 2 3; do
+              set +e
+              inspect_out=$(docker buildx imagetools inspect "$hub_repo" 2>/tmp/hub-inspect.err)
+              inspect_status=$?
+              set -e
+              if [ "$inspect_status" -eq 0 ]; then
+                break
+              fi
+              if grep -qiE 'not found|manifest unknown|no such manifest|name unknown|does not exist' /tmp/hub-inspect.err; then
+                echo "Hub listing $hub_repo not present; skip digest compare"
+                cat /tmp/hub-inspect.err >&2
+                return 0
+              fi
+              echo "Hub inspect attempt $attempt for $hub_repo failed (status=$inspect_status); retrying..." >&2
+              [ -s /tmp/hub-inspect.err ] && cat /tmp/hub-inspect.err >&2
+              [ "$attempt" -lt 3 ] && sleep 2
+            done
+            if [ "$inspect_status" -ne 0 ]; then
+              echo "Hub inspect for $hub_repo failed with transient/registry error after 3 attempts" >&2
+              [ -s /tmp/hub-inspect.err ] && cat /tmp/hub-inspect.err >&2
               exit 1
             fi
-            echo "hub_digest=$hub_digest" >> "$GITHUB_OUTPUT"
-            echo "Hub digest: $hub_digest"
-            image=$(awk '/^image:/{print $2; exit}' catalog/server.yaml)
+            hub_digest=$(printf '%s\n' "$inspect_out" | awk '/^Digest:/{print $2; exit}')
+            if [ -z "$hub_digest" ]; then
+              echo "docker buildx imagetools inspect $hub_repo succeeded but Digest is empty"
+              echo "next: pin $yaml image to $hub_repo@sha256:<Hub digest>"
+              exit 1
+            fi
+            echo "$out_key=$hub_digest" >> "$GITHUB_OUTPUT"
+            echo "Hub digest ($hub_repo): $hub_digest"
+            image=$(awk '/^image:/{print $2; exit}' "$yaml")
             image=${image#\"}
             image=${image%\"}
             image=${image#\'}
             image=${image%\'}
             if ! printf '%s\n' "$image" | grep -q '@sha256:'; then
-              echo "catalog/server.yaml image: must contain @sha256: now that Hub lists mcp/mcp-arcade-cabinets (got $image)"
+              echo "$yaml image: must contain @sha256: now that Hub lists $hub_repo (got $image)"
               echo "local docker image id is not the Hub pin"
-              echo "next: pin catalog/server.yaml image to mcp/mcp-arcade-cabinets@$hub_digest"
+              echo "next: pin $yaml image to $hub_repo@$hub_digest"
               exit 1
             fi
             yaml_digest=${image##*@}
             if [ "$yaml_digest" != "$hub_digest" ]; then
-              echo "catalog/server.yaml image digest $yaml_digest != Hub digest $hub_digest"
+              echo "$yaml image digest $yaml_digest != Hub digest $hub_digest"
               echo "local docker image id is not the Hub pin"
-              echo "next: pin catalog/server.yaml image to mcp/mcp-arcade-cabinets@$hub_digest"
+              echo "next: pin $yaml image to $hub_repo@$hub_digest"
               exit 1
             fi
-            echo "catalog/server.yaml image digest matches Hub"
-          fi
+            echo "$yaml image digest matches Hub ($hub_repo)"
+          }
+          check_hub_digest mcp/mcp-arcade-cabinets catalog/server.yaml hub_digest
+          check_hub_digest mcp/vibe-typer catalog/server.vibe.yaml vibe_hub_digest
+          pkg_version=$(python3 -c 'import json; print(json.load(open("package.json", encoding="utf-8"))["version"])')
           set +e
-          ghcr_out=$(docker buildx imagetools inspect ghcr.io/mcp-tool-shop-org/mcp-arcade-cabinets:0.7.0 2>/tmp/ghcr-inspect.err)
+          ghcr_out=$(docker buildx imagetools inspect "ghcr.io/mcp-tool-shop-org/mcp-arcade-cabinets:$pkg_version" 2>/tmp/ghcr-inspect.err)
           ghcr_status=$?
           set -e
           if [ "$ghcr_status" -eq 0 ]; then
             ghcr_digest=$(printf '%s\n' "$ghcr_out" | awk '/^Digest:/{print $2; exit}')
             if [ -n "$ghcr_digest" ]; then
               echo "ghcr_digest=$ghcr_digest" >> "$GITHUB_OUTPUT"
-              echo "GHCR digest: $ghcr_digest"
+              echo "GHCR digest ($pkg_version): $ghcr_digest"
             else
               echo "GHCR inspect skipped"
             fi
           else
-            echo "GHCR inspect skipped"
+            echo "GHCR inspect skipped ($pkg_version)"
           fi
       - name: Build Catalog image
         id: docker_build
@@ -414,18 +602,44 @@ jobs:
           init='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"ci","version":"0"}}}'
           notified='{"jsonrpc":"2.0","method":"notifications/initialized"}'
           list='{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
-          set +e
-          printf '%s\n' "$init" "$notified" "$list" | timeout 20 docker run --rm -i --network=none --cpus 1 --memory 2g mcp-arcade-cabinets:ci > /tmp/cabinet-stdio.out 2>/tmp/cabinet-stdio.err
-          status=$?
-          set -e
-          if [ -s /tmp/cabinet-stdio.err ]; then
-            cat /tmp/cabinet-stdio.err >&2
-          fi
-          cat /tmp/cabinet-stdio.out
-          if ! python3 -c '
-          import json, sys
-          need = {"fire", "say", "speak", "sfx", "view", "tapes"}
+          smoke_stdio() {
+            local label="$1"
+            local want="$2"
+            local calls="$3"
+            shift 3
+            local docker_cmd="docker run --rm -i --network=none${*:+ $*} mcp-arcade-cabinets:ci"
+            local payload
+            local call_id=3
+            local tool_name
+            local IFS_BAK="$IFS"
+            payload=$(printf '%s\n%s\n%s' "$init" "$notified" "$list")
+            IFS=','
+            for tool_name in $calls; do
+              payload=$(printf '%s\n{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"%s","arguments":{}}}' "$payload" "$call_id" "$tool_name")
+              call_id=$((call_id + 1))
+            done
+            IFS="$IFS_BAK"
+            local repro="printf '%s\\n' '$init' '$notified' '$list' | $docker_cmd"
+            local status
+            set +e
+            printf '%s\n' "$payload" | timeout 20 docker run --rm -i --network=none --cpus 1 --memory 2g "$@" mcp-arcade-cabinets:ci > /tmp/cabinet-stdio.out 2>/tmp/cabinet-stdio.err
+            status=$?
+            set -e
+            if [ -s /tmp/cabinet-stdio.err ]; then
+              cat /tmp/cabinet-stdio.err >&2
+            fi
+            cat /tmp/cabinet-stdio.out
+            if [ "$status" -ne 0 ]; then
+              echo "docker run ($label) exit $status (stdio tools/list + tools/call under --network none)"
+              echo "next: $repro"
+              exit 1
+            fi
+            if ! WANT="$want" CALLS="$calls" LABEL="$label" python3 -c '
+          import json, os, sys
+          need = set(os.environ["WANT"].split(","))
+          calls = [c for c in os.environ["CALLS"].split(",") if c]
           found = set()
+          by_id = {}
           raw = sys.stdin.read()
           for line in raw.splitlines():
               line = line.strip()
@@ -435,6 +649,8 @@ jobs:
                   msg = json.loads(line)
               except json.JSONDecodeError:
                   continue
+              if isinstance(msg, dict) and "id" in msg:
+                  by_id[msg["id"]] = msg
               tools = (msg.get("result") or {}).get("tools")
               if not isinstance(tools, list):
                   continue
@@ -443,54 +659,99 @@ jobs:
                       found.add(t["name"])
           missing = sorted(need - found)
           if missing:
-              print("tools/list missing:", ",".join(missing))
+              print(os.environ["LABEL"], "tools/list missing:", ",".join(missing))
               sys.exit(1)
           extra = sorted(found - need)
           if extra:
-              print("tools/list extra:", ",".join(extra))
+              print(os.environ["LABEL"], "tools/list extra:", ",".join(extra))
               sys.exit(1)
-          print("tools/list:", ",".join(sorted(found)))
+          print(os.environ["LABEL"], "tools/list:", ",".join(sorted(found)))
+          for idx, name in enumerate(calls, start=3):
+              msg = by_id.get(idx)
+              if not msg:
+                  print(os.environ["LABEL"], f"tools/call {name} (id={idx}) received no response")
+                  sys.exit(1)
+              if "error" in msg:
+                  print(os.environ["LABEL"], f"tools/call {name} returned JSON-RPC error:", msg["error"])
+                  sys.exit(1)
+              res = msg.get("result") or {}
+              if res.get("isError") is True:
+                  print(os.environ["LABEL"], f"tools/call {name} returned isError=true:", res)
+                  sys.exit(1)
+              content = res.get("content")
+              texts = [c.get("text", "").strip() for c in content if isinstance(c, dict) and c.get("type") == "text"] if isinstance(content, list) else []
+              if not any(texts):
+                  print(os.environ["LABEL"], f"tools/call {name} returned empty content:", res)
+                  sys.exit(1)
+              print(os.environ["LABEL"], f"tools/call {name}: ok ({len(texts[0])} chars)")
           ' < /tmp/cabinet-stdio.out; then
-            echo "docker run exit $status (stdio tools/list under --network none)"
-            echo "next: docker run --rm -i --network=none mcp-arcade-cabinets:ci"
-            exit 1
-          fi
+              echo "docker run ($label) tools/list or tools/call check failed"
+              echo "next: $repro"
+              exit 1
+            fi
+          }
+          smoke_stdio ghost fire,say,speak,sfx,view,tapes view,tapes
+          smoke_stdio vibe view,product,ask,react view -e CABINET=vibe
       - name: Job summary
         if: always()
+        env:
+          SHA: ${{ github.sha }}
+          DOCKER_PRESENT: ${{ steps.docker_build.outputs.docker }}
+          PLATFORMS: ${{ steps.docker_build.outputs.platforms }}
+          IMAGE_ID: ${{ steps.docker_build.outputs.image_id }}
+          HUB_DIGEST: ${{ steps.hub_digest.outputs.hub_digest }}
+          VIBE_HUB_DIGEST: ${{ steps.hub_digest.outputs.vibe_hub_digest }}
+          GHCR_DIGEST: ${{ steps.hub_digest.outputs.ghcr_digest }}
+          CONTRACT_OUTCOME: ${{ steps.catalog_contract.outcome }}
+          QEMU_OUTCOME: ${{ steps.qemu.outcome }}
+          BUILDX_OUTCOME: ${{ steps.buildx.outcome }}
+          HUB_OUTCOME: ${{ steps.hub_digest.outcome }}
+          DOCKER_BUILD_OUTCOME: ${{ steps.docker_build.outcome }}
+          DOCKER_RUN_OUTCOME: ${{ steps.docker_run.outcome }}
         run: |
           {
             echo "## CI / Catalog"
-            echo "- sha: \`${{ github.sha }}\`"
-            echo "- docker: ${{ steps.docker_build.outputs.docker }}"
-            plats="${{ steps.docker_build.outputs.platforms }}"
+            echo "- sha: \`$SHA\`"
+            echo "- docker: $DOCKER_PRESENT"
+            plats="$PLATFORMS"
             [ -z "$plats" ] && plats=not-built
             echo "- platforms built: $plats"
-            host_id="${{ steps.docker_build.outputs.image_id }}"
+            host_id="$IMAGE_ID"
             [ -z "$host_id" ] && host_id=not-built
             echo "- host-arch image id: \`$host_id\`"
-            hub="${{ steps.hub_digest.outputs.hub_digest }}"
+            hub="$HUB_DIGEST"
             [ -z "$hub" ] && hub=skipped
-            echo "- Hub digest: \`$hub\`"
-            ghcr="${{ steps.hub_digest.outputs.ghcr_digest }}"
+            echo "- Hub digest (ghost): \`$hub\`"
+            vibe_hub="$VIBE_HUB_DIGEST"
+            [ -z "$vibe_hub" ] && vibe_hub=skipped
+            echo "- Hub digest (vibe): \`$vibe_hub\`"
+            ghcr="$GHCR_DIGEST"
             [ -z "$ghcr" ] && ghcr=skipped
             echo "- GHCR digest: \`$ghcr\`"
-            echo "- contract: ${{ steps.catalog_contract.outcome }}"
-            echo "- qemu: ${{ steps.qemu.outcome }}"
-            echo "- buildx: ${{ steps.buildx.outcome }}"
-            echo "- hub digest: ${{ steps.hub_digest.outcome }}"
-            echo "- docker build: ${{ steps.docker_build.outcome }}"
-            echo "- docker run (stdio tools/list, --network none): ${{ steps.docker_run.outcome }}"
+            echo "- contract: $CONTRACT_OUTCOME"
+            echo "- qemu: $QEMU_OUTCOME"
+            echo "- buildx: $BUILDX_OUTCOME"
+            echo "- hub digest: $HUB_OUTCOME"
+            echo "- docker build: $DOCKER_BUILD_OUTCOME"
+            echo "- docker run (both stdio seats, --network none): $DOCKER_RUN_OUTCOME"
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Next local command
         if: failure()
+        env:
+          CONTRACT_OUTCOME: ${{ steps.catalog_contract.outcome }}
+          QEMU_OUTCOME: ${{ steps.qemu.outcome }}
+          BUILDX_OUTCOME: ${{ steps.buildx.outcome }}
+          HUB_OUTCOME: ${{ steps.hub_digest.outcome }}
+          DOCKER_BUILD_OUTCOME: ${{ steps.docker_build.outcome }}
+          DOCKER_RUN_OUTCOME: ${{ steps.docker_run.outcome }}
         run: |
           {
             echo "## CI / Catalog failed"
             echo "Re-run the failing gate locally:"
-            [ "${{ steps.catalog_contract.outcome }}" = "failure" ] && echo "- next: check catalog/server.yaml disableNetwork: true, refuse :latest, source.commit, and catalog/tools.json names"
-            [ "${{ steps.qemu.outcome }}" = "failure" ] && echo "- next: docker/setup-qemu-action (linux/arm64)"
-            [ "${{ steps.buildx.outcome }}" = "failure" ] && echo "- next: docker/setup-buildx-action"
-            [ "${{ steps.hub_digest.outcome }}" = "failure" ] && echo "- next: pin catalog/server.yaml image to mcp/mcp-arcade-cabinets@sha256 matching docker buildx imagetools inspect mcp/mcp-arcade-cabinets"
-            [ "${{ steps.docker_build.outcome }}" = "failure" ] && echo "- next: docker buildx build --platform linux/amd64,linux/arm64 && docker buildx build --platform linux/amd64 -t mcp-arcade-cabinets:ci --load ."
-            [ "${{ steps.docker_run.outcome }}" = "failure" ] && echo "- next: docker run --rm -i --network=none --cpus 1 --memory 2g mcp-arcade-cabinets:ci"
+            [ "$CONTRACT_OUTCOME" = "failure" ] && echo "- next: check catalog/server.yaml and catalog/server.vibe.yaml (disableNetwork: true, refuse :latest, source.commit) and full tool schema parity with catalog/tools*.json"
+            [ "$QEMU_OUTCOME" = "failure" ] && echo "- next: docker/setup-qemu-action (linux/arm64)"
+            [ "$BUILDX_OUTCOME" = "failure" ] && echo "- next: docker/setup-buildx-action"
+            [ "$HUB_OUTCOME" = "failure" ] && echo "- next: pin catalog/server*.yaml images to Hub @sha256 digests matching docker buildx imagetools inspect"
+            [ "$DOCKER_BUILD_OUTCOME" = "failure" ] && echo "- next: docker buildx build --platform linux/amd64,linux/arm64 && docker buildx build --platform linux/amd64 -t mcp-arcade-cabinets:ci --load ."
+            [ "$DOCKER_RUN_OUTCOME" = "failure" ] && echo "- next: docker run --rm -i --network=none --cpus 1 --memory 2g mcp-arcade-cabinets:ci (and -e CABINET=vibe)"
           } >> "$GITHUB_STEP_SUMMARY"

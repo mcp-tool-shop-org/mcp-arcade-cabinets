@@ -1,4 +1,14 @@
-# HANDOFF — v0.13.2 shipped (2026-09-30)
+# HANDOFF — v0.14.0 dogfood swarm + full treatment prep (2026-12-03)
+
+**Current state:** `v0.14.0` prepared via dogfood swarm `swarm-1796324008-d980` (`292` Stages A–D health fixes + `11` Law 8 polish features + Phase 10 full treatment, `1,651` tests passing), building on Seed 72 `COMPACT!` (`PR #21` -> `3909320e`) and `v0.13.3` (`@modelcontextprotocol/sdk` `^1.32.1`):
+
+- **Three shipped browser cabinets (`/play/`):** Ghost on the Menu (`/play/#ghost`, `987` authored voice lines across `34` pools), Vibe Typer (`/play/#vibe`, `explainRunCode` diagnostics), and **COMPACT!** (`/play/#compact`, `packages/compact` — zero-float 60 Hz context-window action-puzzler, 2,000-seed Tier 0 4-bot calibration green with `tactical` `median=449.0`, `ovf=85.8%`, `anc=11.6%`, `drf=2.6%`, `0` overruns; lock C1–C10 in `docs/compact.dispatch.md`, `"private": true` for Pages only). All three cabinets support shareable `#<cabinet>?code=…` URL prefill and one-click `Copy` + `Share link` end-card controls (`apps/cabinets/src/clipboard.ts`).
+- **npm & Docker (unchanged split):** Only `@mcptoolshop/ghost-on-the-menu@0.14.0` and `@mcptoolshop/vibe-typer@0.14.0` publish to npm (zero runtime `dependencies`, bundled with `VITE_CABINET` tree-shaking, `Content-Length` + weak `ETag`/`304` static serving, and `compact` exclusion checks in `release.yml`); `cabinet-server` (`0.14.0`) distinguishes HTTP `401` voice auth refusal in `/stats` probes; `Dockerfile` runs non-root with narrowed build context and sanitized `CABINET` diagnostics.
+- **CI, site, translations & docs:** `ci.yml`, `pages.yml`, and `release.yml` bind all workflow expressions through `env:`, gate `pnpm build:launcher` + both `--check` MCP smokes, run all three `pnpm test:play` acceptance gates plus `voice/tests/test_worker.py`, execute read-only `tools/call` (`view`, `tapes`) over `--network=none` stdio for both container seats, build `site/` cleanly (`0` warnings with `src/pages/404.astro` and the three-cabinet `At a glance` `DataTable`), and ship refreshed 7-language `README.*.md` translations.
+
+---
+
+# Earlier — v0.13.2 shipped (2026-09-30)
 
 **v0.13.2 is a dependency patch, cut on the Director's word the same day as 0.13.1.** It ships the lockfile fix merged as #5: `fast-uri` 3.1.8 (bundled through the MCP SDK's `ajv`) and `ip-address` 10.7.2 (lockfile only). That closes Dependabot alerts #1–#3. No path from the cabinets reached either bug. Tagged at `3c7b3d3`. Every surface was updated:
 

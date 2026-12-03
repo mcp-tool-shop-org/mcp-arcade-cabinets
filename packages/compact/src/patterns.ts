@@ -192,8 +192,8 @@ export interface RawPatternInputs {
   words?: unknown;
 }
 
-function fail(file: string, key: string): never {
-  throw new Error(`patterns/${file}: ${key}`);
+function fail(file: string, key: string, reason?: string): never {
+  throw new Error(reason ? `patterns/${file}: ${key} (${reason})` : `patterns/${file}: ${key}`);
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -201,28 +201,35 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 }
 
 function asRecord(v: unknown, file: string, key: string): Record<string, unknown> {
-  if (!isRecord(v)) fail(file, key);
+  if (!isRecord(v)) fail(file, key, 'expected object');
   return v;
 }
 
 function req(obj: Record<string, unknown>, prop: string, file: string, key: string): unknown {
-  if (!Object.prototype.hasOwnProperty.call(obj, prop)) fail(file, key);
+  if (!Object.prototype.hasOwnProperty.call(obj, prop)) {
+    fail(file, key, `missing required key '${prop}'`);
+  }
   return obj[prop];
 }
 
 function asString(v: unknown, file: string, key: string): string {
-  if (typeof v !== 'string') fail(file, key);
+  if (typeof v !== 'string') fail(file, key, 'expected string');
   return v;
 }
 
 function asInt(v: unknown, file: string, key: string, min: number, max?: number): number {
-  if (typeof v !== 'number' || !Number.isInteger(v) || v < min) fail(file, key);
-  if (max !== undefined && v > max) fail(file, key);
+  if (typeof v !== 'number' || !Number.isInteger(v)) {
+    fail(file, key, 'expected integer');
+  }
+  if (v < min || (max !== undefined && v > max)) {
+    const range = max !== undefined ? `${min}..${max}` : `>= ${min}`;
+    fail(file, key, `expected integer in ${range}, got ${v}`);
+  }
   return v;
 }
 
 function asArray(v: unknown, file: string, key: string): unknown[] {
-  if (!Array.isArray(v)) fail(file, key);
+  if (!Array.isArray(v)) fail(file, key, 'expected array');
   return v;
 }
 
@@ -238,7 +245,8 @@ export function textFault(text: string): string | null {
 
 function asCleanText(v: unknown, file: string, key: string): string {
   const s = asString(v, file, key);
-  if (textFault(s) !== null) fail(file, key);
+  const fault = textFault(s);
+  if (fault !== null) fail(file, key, fault);
   return s;
 }
 
@@ -301,11 +309,11 @@ function loadPhysics(raw: unknown): PhysicsLever {
   const rowSub = asInt(req(obj, 'rowSub', file, 'rowSub'), file, 'rowSub', 65536, 65536);
 
   const anchorRaw = asArray(req(obj, 'anchorCols', file, 'anchorCols'), file, 'anchorCols');
-  if (anchorRaw.length !== 3) fail(file, 'anchorCols');
+  if (anchorRaw.length !== 3) fail(file, 'anchorCols', 'expected exactly 3 columns');
   const a0 = asInt(anchorRaw[0], file, 'anchorCols.0', 0, cols - 1);
   const a1 = asInt(anchorRaw[1], file, 'anchorCols.1', 0, cols - 1);
   const a2 = asInt(anchorRaw[2], file, 'anchorCols.2', 0, cols - 1);
-  if (!(a0 < a1 && a1 < a2)) fail(file, 'anchorCols');
+  if (!(a0 < a1 && a1 < a2)) fail(file, 'anchorCols', 'columns must be strictly ascending');
 
   const anchorHp = asInt(req(obj, 'anchorHp', file, 'anchorHp'), file, 'anchorHp', 2, 2) as 2;
   const dangerRaw = asArray(
@@ -313,7 +321,7 @@ function loadPhysics(raw: unknown): PhysicsLever {
     file,
     'spawnDangerCols',
   );
-  if (dangerRaw.length === 0) fail(file, 'spawnDangerCols');
+  if (dangerRaw.length === 0) fail(file, 'spawnDangerCols', 'expected non-empty array');
   const spawnDangerCols = dangerRaw.map((c, i) =>
     asInt(c, file, `spawnDangerCols.${i}`, 0, cols - 1),
   );
@@ -347,6 +355,36 @@ function loadPhysics(raw: unknown): PhysicsLever {
     dasMaxTicks,
   );
 
+  const cascadeStepTicks = asInt(
+    req(obj, 'cascadeStepTicks', file, 'cascadeStepTicks'),
+    file,
+    'cascadeStepTicks',
+    1,
+    60,
+  );
+  const cascadeFastTicks = asInt(
+    req(obj, 'cascadeFastTicks', file, 'cascadeFastTicks'),
+    file,
+    'cascadeFastTicks',
+    1,
+    cascadeStepTicks,
+  );
+
+  const maxGravitySub = asInt(
+    req(obj, 'maxGravitySub', file, 'maxGravitySub'),
+    file,
+    'maxGravitySub',
+    65536,
+    1310720,
+  );
+  const softDropSubMin = asInt(
+    req(obj, 'softDropSubMin', file, 'softDropSubMin'),
+    file,
+    'softDropSubMin',
+    1024,
+    maxGravitySub,
+  );
+
   return {
     cols,
     visibleRows,
@@ -375,20 +413,8 @@ function loadPhysics(raw: unknown): PhysicsLever {
       1,
       8,
     ),
-    softDropSubMin: asInt(
-      req(obj, 'softDropSubMin', file, 'softDropSubMin'),
-      file,
-      'softDropSubMin',
-      1024,
-      1310720,
-    ),
-    maxGravitySub: asInt(
-      req(obj, 'maxGravitySub', file, 'maxGravitySub'),
-      file,
-      'maxGravitySub',
-      65536,
-      1310720,
-    ),
+    softDropSubMin,
+    maxGravitySub,
     lineSweepTicks: asInt(
       req(obj, 'lineSweepTicks', file, 'lineSweepTicks'),
       file,
@@ -396,20 +422,8 @@ function loadPhysics(raw: unknown): PhysicsLever {
       1,
       60,
     ),
-    cascadeStepTicks: asInt(
-      req(obj, 'cascadeStepTicks', file, 'cascadeStepTicks'),
-      file,
-      'cascadeStepTicks',
-      1,
-      60,
-    ),
-    cascadeFastTicks: asInt(
-      req(obj, 'cascadeFastTicks', file, 'cascadeFastTicks'),
-      file,
-      'cascadeFastTicks',
-      1,
-      60,
-    ),
+    cascadeStepTicks,
+    cascadeFastTicks,
     cascadeFastChain: asInt(
       req(obj, 'cascadeFastChain', file, 'cascadeFastChain'),
       file,
@@ -495,13 +509,13 @@ function loadEpochs(raw: unknown): EpochsLever {
     50,
   );
   const rows = asArray(req(obj, 'epochs', file, 'epochs'), file, 'epochs');
-  if (rows.length < 8) fail(file, 'epochs');
+  if (rows.length < 8) fail(file, 'epochs', 'expected at least 8 epochs');
   const seenNames = new Set<string>();
   const epochs: EpochDef[] = rows.map((item, i) => {
     const rec = asRecord(item, file, `epochs.${i}`);
     const k = (prop: string) => `epochs.${i}.${prop}`;
     const name = asCleanText(req(rec, 'name', file, k('name')), file, k('name'));
-    if (seenNames.has(name)) fail(file, k('name'));
+    if (seenNames.has(name)) fail(file, k('name'), `duplicate epoch name '${name}'`);
     seenNames.add(name);
     const quotasRaw = asRecord(req(rec, 'quotas', file, k('quotas')), file, k('quotas'));
     const signal = asInt(
@@ -532,7 +546,8 @@ function loadEpochs(raw: unknown): EpochsLever {
       0,
       12,
     );
-    if (signal + noise2x2 + noise3x2 + hazard !== 12) fail(file, k('quotas'));
+    const quotaSum = signal + noise2x2 + noise3x2 + hazard;
+    if (quotaSum !== 12) fail(file, k('quotas'), `quotas must sum to 12 (got ${quotaSum})`);
     return {
       name,
       gravitySub: asInt(
@@ -573,7 +588,7 @@ function loadEpochs(raw: unknown): EpochsLever {
 
 function asOffset(v: unknown, file: string, key: string): CellOffset {
   const pair = asArray(v, file, key);
-  if (pair.length !== 2) fail(file, key);
+  if (pair.length !== 2) fail(file, key, 'expected [dx, dy] pair');
   const dx = asInt(pair[0], file, `${key}.0`, -4, 9);
   const dy = asInt(pair[1], file, `${key}.1`, -4, 9);
   return [dx, dy];
@@ -581,7 +596,9 @@ function asOffset(v: unknown, file: string, key: string): CellOffset {
 
 function asSignalShape(v: unknown, file: string, key: string): SignalShapeId {
   const s = asString(v, file, key);
-  if (!(SIGNAL_SHAPES as readonly string[]).includes(s)) fail(file, key);
+  if (!(SIGNAL_SHAPES as readonly string[]).includes(s)) {
+    fail(file, key, `expected one of ${SIGNAL_SHAPES.join(', ')}`);
+  }
   return s as SignalShapeId;
 }
 
@@ -595,7 +612,7 @@ function loadKickTable(
   for (const tr of KICK_TRANSITIONS) {
     const key = `${prefix}.${tr}`;
     const list = asArray(req(obj, tr, file, key), file, key);
-    if (list.length !== 5) fail(file, key);
+    if (list.length !== 5) fail(file, key, 'expected 5 SRS kick offsets');
     out[tr] = list.map((item, i) => asOffset(item, file, `${key}.${i}`));
   }
   return out;
@@ -605,7 +622,7 @@ function loadPieces(raw: unknown): PiecesLever {
   const file = 'pieces.json';
   const obj = asRecord(raw, file, 'shapes');
   const openingRaw = asArray(req(obj, 'openingPool', file, 'openingPool'), file, 'openingPool');
-  if (openingRaw.length < 4) fail(file, 'openingPool');
+  if (openingRaw.length < 4) fail(file, 'openingPool', 'expected at least 4 shapes');
   const openingPool = openingRaw.map((x, i) => asSignalShape(x, file, `openingPool.${i}`));
 
   const reliefRaw = asArray(
@@ -613,13 +630,13 @@ function loadPieces(raw: unknown): PiecesLever {
     file,
     'wideReliefPool',
   );
-  if (reliefRaw.length === 0) fail(file, 'wideReliefPool');
+  if (reliefRaw.length === 0) fail(file, 'wideReliefPool', 'expected non-empty array');
   const wideReliefPool = reliefRaw.map((x, i) => asSignalShape(x, file, `wideReliefPool.${i}`));
 
   const bagRaw = asArray(req(obj, 'signalBag', file, 'signalBag'), file, 'signalBag');
-  if (bagRaw.length !== 7) fail(file, 'signalBag');
+  if (bagRaw.length !== 7) fail(file, 'signalBag', 'expected 7 shapes');
   const signalBag = bagRaw.map((x, i) => asSignalShape(x, file, `signalBag.${i}`));
-  if (new Set(signalBag).size !== 7) fail(file, 'signalBag');
+  if (new Set(signalBag).size !== 7) fail(file, 'signalBag', 'duplicate shapes in 7-bag');
 
   const shapesRaw = asRecord(req(obj, 'shapes', file, 'shapes'), file, 'shapes');
   const shapes = {} as Record<PieceShapeId, ShapeDef>;
@@ -644,11 +661,26 @@ function loadPieces(raw: unknown): PiecesLever {
       file,
       `shapes.${id}.rotations`,
     );
-    if (rotsRaw.length !== 4) fail(file, `shapes.${id}.rotations`);
+    if (rotsRaw.length !== 4) fail(file, `shapes.${id}.rotations`, 'expected 4 rotations');
     const rots = rotsRaw.map((r, ri) => {
-      const cells = asArray(r, file, `shapes.${id}.rotations.${ri}`);
-      if (cells.length < 4 || cells.length > 8) fail(file, `shapes.${id}.rotations.${ri}`);
-      return cells.map((c, ci) => asOffset(c, file, `shapes.${id}.rotations.${ri}.${ci}`));
+      const rotKey = `shapes.${id}.rotations.${ri}`;
+      const cells = asArray(r, file, rotKey);
+      if (cells.length < 4 || cells.length > 8) fail(file, rotKey, 'expected 4..8 cell offsets');
+      const seenOffsets = new Set<string>();
+      return cells.map((c, ci) => {
+        const off = asOffset(c, file, `${rotKey}.${ci}`);
+        const tag = `${off[0]},${off[1]}`;
+        if (seenOffsets.has(tag)) {
+          fail(file, `${rotKey}.${ci}`, `duplicate cell offset [${off[0]}, ${off[1]}]`);
+        }
+        seenOffsets.add(tag);
+        const sx = spawnX + off[0];
+        const sy = spawnY + off[1];
+        if (sx < 0 || sx >= 10 || sy < 0 || sy >= 20) {
+          fail(file, `${rotKey}.${ci}`, `spawned cell (${sx}, ${sy}) outside 10x20 grid`);
+        }
+        return off;
+      });
     });
     shapes[id] = {
       spawnX,
@@ -658,11 +690,11 @@ function loadPieces(raw: unknown): PiecesLever {
   }
 
   const kicks180Raw = asArray(req(obj, 'kicks180', file, 'kicks180'), file, 'kicks180');
-  if (kicks180Raw.length < 1) fail(file, 'kicks180');
+  if (kicks180Raw.length < 1) fail(file, 'kicks180', 'expected at least 1 offset');
   const kicks180 = kicks180Raw.map((x, i) => asOffset(x, file, `kicks180.${i}`));
 
   const arsRaw = asArray(req(obj, 'arsWallNudges', file, 'arsWallNudges'), file, 'arsWallNudges');
-  if (arsRaw.length < 1) fail(file, 'arsWallNudges');
+  if (arsRaw.length < 1) fail(file, 'arsWallNudges', 'expected at least 1 offset');
   const arsWallNudges = arsRaw.map((x, i) => asOffset(x, file, `arsWallNudges.${i}`));
 
   const arsFloorKick = asOffset(
@@ -703,7 +735,7 @@ function loadCompaction(raw: unknown): CompactionLever {
     file,
     'yieldBrackets',
   );
-  if (bracketsRaw.length === 0) fail(file, 'yieldBrackets');
+  if (bracketsRaw.length === 0) fail(file, 'yieldBrackets', 'expected non-empty array');
   let prevMin = 9999;
   const yieldBrackets: YieldBracket[] = bracketsRaw.map((item, i) => {
     const rec = asRecord(item, file, `yieldBrackets.${i}`);
@@ -714,7 +746,9 @@ function loadCompaction(raw: unknown): CompactionLever {
       minChamberCells,
       200,
     );
-    if (minCells >= prevMin) fail(file, `yieldBrackets.${i}.minCells`);
+    if (minCells >= prevMin) {
+      fail(file, `yieldBrackets.${i}.minCells`, `must be strictly descending (< ${prevMin})`);
+    }
     prevMin = minCells;
     const t1 = asInt(
       req(rec, 't1', file, `yieldBrackets.${i}.t1`),
@@ -730,11 +764,15 @@ function loadCompaction(raw: unknown): CompactionLever {
       0,
       4,
     );
-    if (t1 + t2 < 1) fail(file, `yieldBrackets.${i}`);
+    if (t1 + t2 < 1) fail(file, `yieldBrackets.${i}`, 't1 + t2 must be >= 1');
     return { minCells, t1, t2 };
   });
   if (yieldBrackets[yieldBrackets.length - 1]!.minCells !== minChamberCells) {
-    fail(file, 'yieldBrackets');
+    fail(
+      file,
+      'yieldBrackets',
+      `lowest bracket minCells must equal minChamberCells (${minChamberCells})`,
+    );
   }
 
   const weightsRaw = asRecord(
@@ -755,6 +793,21 @@ function loadCompaction(raw: unknown): CompactionLever {
     'summaryWeights.t2',
     wT1,
     8,
+  );
+
+  const compactHeatMax = asInt(
+    req(obj, 'compactHeatMax', file, 'compactHeatMax'),
+    file,
+    'compactHeatMax',
+    4,
+    60,
+  );
+  const compactHeatThrashThreshold = asInt(
+    req(obj, 'compactHeatThrashThreshold', file, 'compactHeatThrashThreshold'),
+    file,
+    'compactHeatThrashThreshold',
+    2,
+    Math.min(40, compactHeatMax),
   );
 
   return {
@@ -803,20 +856,8 @@ function loadCompaction(raw: unknown): CompactionLever {
       1,
       10,
     ),
-    compactHeatThrashThreshold: asInt(
-      req(obj, 'compactHeatThrashThreshold', file, 'compactHeatThrashThreshold'),
-      file,
-      'compactHeatThrashThreshold',
-      2,
-      40,
-    ),
-    compactHeatMax: asInt(
-      req(obj, 'compactHeatMax', file, 'compactHeatMax'),
-      file,
-      'compactHeatMax',
-      4,
-      60,
-    ),
+    compactHeatThrashThreshold,
+    compactHeatMax,
   };
 }
 
@@ -824,15 +865,18 @@ function loadWords(raw: unknown): readonly string[] {
   const file = 'words.json';
   const obj = asRecord(raw, file, 'words');
   const list = asArray(req(obj, 'words', file, 'words'), file, 'words');
-  if (list.length !== 1024) fail(file, 'words');
+  if (list.length !== 1024) fail(file, 'words', `expected exactly 1024 words (got ${list.length})`);
   const seen = new Set<string>();
   const out: string[] = [];
   for (let i = 0; i < list.length; i++) {
     const key = `words.${i}`;
     const word = asString(list[i], file, key);
-    if (!/^[a-z]{3,14}$/.test(word)) fail(file, key);
-    if (seen.has(word)) fail(file, key);
-    if (textFault(word) !== null) fail(file, key);
+    if (!/^[a-z]{3,14}$/.test(word)) {
+      fail(file, key, 'expected 3..14 lowercase ASCII letters');
+    }
+    if (seen.has(word)) fail(file, key, `duplicate word '${word}'`);
+    const fault = textFault(word);
+    if (fault !== null) fail(file, key, fault);
     seen.add(word);
     out.push(word);
   }
@@ -840,12 +884,22 @@ function loadWords(raw: unknown): readonly string[] {
 }
 
 export function loadPatterns(raw: RawPatternInputs = {}): CompactPatterns {
-  const physics = loadPhysics(raw.physics ?? physicsJson);
-  const epochs = loadEpochs(raw.epochs ?? epochsJson);
-  const cabinet = loadCabinet(raw.cabinet ?? cabinetJson, epochs.epochs.length);
-  const pieces = loadPieces(raw.pieces ?? piecesJson);
-  const compaction = loadCompaction(raw.compaction ?? compactionJson);
-  const words = loadWords(raw.words ?? wordsJson);
+  const input = asRecord(raw, 'patterns.json', 'root');
+  const physics = loadPhysics(input.physics ?? physicsJson);
+  const epochs = loadEpochs(input.epochs ?? epochsJson);
+  for (let i = 0; i < epochs.epochs.length; i++) {
+    if (epochs.epochs[i]!.gravitySub > physics.maxGravitySub) {
+      fail(
+        'epochs.json',
+        `epochs.${i}.gravitySub`,
+        `exceeds physics.maxGravitySub (${physics.maxGravitySub})`,
+      );
+    }
+  }
+  const cabinet = loadCabinet(input.cabinet ?? cabinetJson, epochs.epochs.length);
+  const pieces = loadPieces(input.pieces ?? piecesJson);
+  const compaction = loadCompaction(input.compaction ?? compactionJson);
+  const words = loadWords(input.words ?? wordsJson);
   return { cabinet, physics, epochs, pieces, compaction, words };
 }
 

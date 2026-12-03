@@ -21,7 +21,7 @@
 
 import path from 'node:path';
 import os from 'node:os';
-import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 
@@ -116,31 +116,32 @@ function readFlags(flags) {
 }
 
 async function loadPackage() {
-  const dir = path.join(os.tmpdir(), `vibe-sweep-${process.pid}`);
-  mkdirSync(dir, { recursive: true });
-  const entry = [
-    "export * from './packages/vibe-typer/src/index.ts';",
-    "export { DT, botFor, parseBot, integrationFrom } from './packages/vibe-typer/src/play.ts';",
-    '',
-  ].join('\n');
-  const r = await build({
-    stdin: { contents: entry, resolveDir: ROOT, loader: 'ts' },
-    bundle: true,
-    platform: 'node',
-    format: 'esm',
-    write: false,
-    logLevel: 'warning',
-    external: ['node:fs', 'node:path'],
-  });
-  const out = path.join(dir, 'pkg.mjs');
-  writeFileSync(out, r.outputFiles[0].text);
-  const mod = await import(pathToFileURL(out).href);
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'vibe-sweep-'));
   try {
-    rmSync(dir, { recursive: true, force: true });
-  } catch {
-    // A left-over temp file is not worth a halt.
+    const entry = [
+      "export * from './packages/vibe-typer/src/index.ts';",
+      "export { DT, botFor, parseBot, integrationFrom } from './packages/vibe-typer/src/play.ts';",
+      '',
+    ].join('\n');
+    const r = await build({
+      stdin: { contents: entry, resolveDir: ROOT, loader: 'ts' },
+      bundle: true,
+      platform: 'node',
+      format: 'esm',
+      write: false,
+      logLevel: 'warning',
+      external: ['node:fs', 'node:path'],
+    });
+    const out = path.join(dir, 'pkg.mjs');
+    writeFileSync(out, r.outputFiles[0].text);
+    return await import(pathToFileURL(out).href);
+  } finally {
+    try {
+      rmSync(dir, { recursive: true, force: true });
+    } catch {
+      // A left-over temp file is not worth a halt.
+    }
   }
-  return mod;
 }
 
 /** One run to its end: the seconds it took, and what it cost. */
@@ -164,6 +165,7 @@ function runOne(pkg, integration, { level, tier, bot, seed, cap }) {
     }
   }
   return {
+    drainPerSec: state.plan.drainPerSec,
     seconds: ticks * pkg.DT,
     compactions,
     nags,
@@ -350,6 +352,9 @@ async function main() {
   }
   const { seeds, cap } = readFlags(flags);
   const pkg = await loadPackage();
+  if (flags.bot !== undefined && !pkg.parseBot(String(flags.bot))) {
+    die(`unknown bot ${flags.bot}`);
+  }
   const integration = pkg.integrationFrom(path.resolve(ROOT, 'fixtures/tapes'));
   const levels = pkg.DEFAULT_PATTERNS.levels.levels;
 
@@ -384,8 +389,12 @@ async function main() {
 
   const rows = [];
   for (const { tier, bot } of runs) {
+    const resolvedTier = pkg.tierContext(pkg.DEFAULT_PATTERNS, tier);
     for (const [i, def] of levels.entries()) {
       const out = seeds.map((seed) => runOne(pkg, integration, { level: i, tier, bot, seed, cap }));
+      const resolvedDrain =
+        out[0]?.drainPerSec ??
+        (def.drainPerSec ?? resolvedTier.drainPerSec) * resolvedTier.drainScale;
       rows.push({
         level: i,
         id: def.id,
@@ -393,7 +402,7 @@ async function main() {
         band: `${def.bandMin}-${def.bandMax}`,
         tier,
         bot,
-        drainPerSec: def.drainPerSec,
+        drainPerSec: Number(resolvedDrain.toFixed(6)),
         seconds: Math.round(mean(out.map((r) => r.seconds))),
         compactions: out.reduce((a, r) => a + r.compactions, 0),
         nags: out.map((r) => r.nags),

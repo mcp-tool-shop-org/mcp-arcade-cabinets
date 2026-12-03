@@ -98,22 +98,24 @@
   ],
   "changes": {
     "fileCounts": {
-      "added": 0,
-      "changed": 3,
+      "added": 1,
+      "assigned": 0,
+      "changed": 29,
       "moved": 0,
-      "parts": 2,
-      "removed": 0
+      "parts": 10,
+      "removed": 0,
+      "unassigned": 0
     },
     "items": [
       {
         "kind": "counts",
-        "sentence": "Nothing structural changed since 2026-12-03; 3 files changed content.",
+        "sentence": "Nothing structural changed since 2026-12-03; 1 file added and 29 changed content.",
         "subjects": []
       }
     ],
     "since": {
-      "commit": "e69de952b68e456d5f416fb09bc03ae5992d9f69",
-      "generatedAt": "2026-12-03T18:22:33.011Z"
+      "commit": "a4098764a8422d4d79123383980f93e04d279bad",
+      "generatedAt": "2026-12-03T21:43:32.019Z"
     },
     "unchanged": true
   },
@@ -121,7 +123,7 @@
     {
       "a": "apps/cabinets/src/vibe-typer.ts",
       "b": "apps/cabinets/test/typer-mount.test.ts",
-      "either": 26,
+      "either": 31,
       "partLabels": [
         "cabinets",
         "cabinets"
@@ -131,12 +133,12 @@
         "cabinets"
       ],
       "relation": "inside",
-      "shared": 17
+      "shared": 21
     },
     {
       "a": "packages/ghost-on-the-menu/src/patterns.ts",
       "b": "packages/ghost-on-the-menu/src/sim.ts",
-      "either": 47,
+      "either": 49,
       "partLabels": [
         "ghost-on-the-menu",
         "ghost-on-the-menu"
@@ -151,7 +153,7 @@
     {
       "a": "packages/ghost-on-the-menu/src/sim.ts",
       "b": "packages/ghost-on-the-menu/src/types.ts",
-      "either": 46,
+      "either": 48,
       "partLabels": [
         "ghost-on-the-menu",
         "ghost-on-the-menu"
@@ -166,7 +168,7 @@
     {
       "a": "packages/ghost-on-the-menu/src/patterns.ts",
       "b": "packages/ghost-on-the-menu/test/sim.test.ts",
-      "either": 43,
+      "either": 45,
       "partLabels": [
         "ghost-on-the-menu",
         "ghost-on-the-menu"
@@ -180,20 +182,23 @@
     }
   ],
   "changesTogetherNote": [
-    "5 files changed together with their own tests, as expected.",
-    "Window: 180 days; a pair counts from 10 shared commits, since 37 source files reach 10 revisions; the floor falls to 3 when fewer than 20 do."
+    "9 files changed together with their own tests, as expected.",
+    "Window: 180 days; a pair counts from 10 shared commits, since 52 source files reach 10 revisions; the floor falls to 3 when fewer than 20 do."
   ],
-  "changesTogetherWithTests": 5,
-  "commit": "c4c29fee7d5103a826de1e39d645420346da9216",
+  "changesTogetherWithTests": 9,
+  "commit": "b359f55b703e1642ec5f5eaf7fa32cd695fffd43",
   "defaultBranch": "main",
-  "derived": "16 parts, mostly TypeScript (182 files), JavaScript (24), Python (6), CSS (2), Astro (1) and HTML (1). Work enters through 6 doors; CI and Site each reach 11 parts, and CI is followed because it comes first by name. It publishes @mcptoolshop/ghost-on-the-menu (packages/launcher) and @mcptoolshop/vibe-typer (packages/launcher-vibe-typer) to npm. It deploys a site to GitHub Pages. People run ghost-on-the-menu and vibe-typer.",
+  "derived": "16 parts, mostly TypeScript (186 files), JavaScript (25), Python (6), Astro (2), CSS (2) and HTML (1). Work enters through 6 doors; the busiest is CI, which reaches 12 parts. It publishes @mcptoolshop/ghost-on-the-menu (packages/launcher) and @mcptoolshop/vibe-typer (packages/launcher-vibe-typer) to npm. It deploys a site to GitHub Pages. People run ghost-on-the-menu and vibe-typer.",
   "doors": [
     {
       "checks": [
-        "packages/",
+        "catalog/server.vibe.yaml",
+        "catalog/server.yaml",
+        "packages/compact/src/play.ts",
         "voice/worker.py",
         "apps/",
         "eslint.config.js",
+        "packages/",
         "scripts/film.mjs",
         "scripts/lib/",
         "scripts/sit-vibe.mjs",
@@ -203,8 +208,8 @@
         "scripts/voice.mjs",
         "vitest.config.ts"
       ],
-      "checksCount": 12,
-      "checksMore": 10,
+      "checksCount": 15,
+      "checksMore": 206,
       "file": ".github/workflows/ci.yml",
       "id": ".github/workflows/ci.yml",
       "landings": [],
@@ -214,12 +219,25 @@
         "fixtures/tapes/",
         "package.json",
         "packages/cabinet-server/package.json",
+        "packages/cabinet-server/personas.json",
+        "packages/cabinet-server/src/",
+        "packages/cabinet-server/tools.json",
+        "packages/cabinet-server/tools.vibe.json",
+        "packages/cabinet-server/tsconfig.json",
         "packages/compact/package.json",
         "packages/ghost-on-the-menu/package.json",
+        "packages/ghost-on-the-menu/patterns/",
+        "packages/ghost-on-the-menu/src/",
+        "packages/ghost-on-the-menu/tsconfig.json",
         "packages/launcher-vibe-typer/package.json",
         "packages/launcher/package.json",
         "packages/tape-core/package.json",
+        "packages/tape-core/src/",
+        "packages/tape-core/tsconfig.json",
         "packages/vibe-typer/package.json",
+        "packages/vibe-typer/patterns/",
+        "packages/vibe-typer/src/",
+        "packages/vibe-typer/tsconfig.json",
         "pnpm-lock.yaml",
         "pnpm-workspace.yaml",
         "tsconfig.base.json"
@@ -229,12 +247,17 @@
         {
           "boundary": "cabinet-server",
           "depth": 0,
-          "files": 43
+          "files": 44
         },
         {
           "boundary": "cabinets",
           "depth": 0,
-          "files": 38
+          "files": 40
+        },
+        {
+          "boundary": "catalog",
+          "depth": 0,
+          "files": 2
         },
         {
           "boundary": "compact",
@@ -244,12 +267,12 @@
         {
           "boundary": "ghost-on-the-menu",
           "depth": 0,
-          "files": 41
+          "files": 42
         },
         {
           "boundary": "launcher",
           "depth": 0,
-          "files": 16
+          "files": 17
         },
         {
           "boundary": "launcher-vibe-typer",
@@ -264,25 +287,29 @@
         {
           "boundary": "scripts",
           "depth": 0,
-          "files": 11
+          "files": 12
         },
         {
           "boundary": "tape-core",
           "depth": 0,
-          "files": 11
+          "files": 12
         },
         {
           "boundary": "vibe-typer",
           "depth": 0,
-          "files": 52
+          "files": 54
         },
         {
           "boundary": "voice",
           "depth": 0,
-          "files": 1
+          "files": 2
         }
       ],
       "runs": [
+        "packages/launcher-vibe-typer/scripts/build.mjs",
+        "packages/launcher-vibe-typer/src/cli.ts",
+        "packages/launcher/scripts/build.mjs",
+        "packages/launcher/src/cli.ts",
         "scripts/play.mjs",
         "apps/cabinets/src/",
         "apps/cabinets/test/",
@@ -305,22 +332,24 @@
         "packages/vibe-typer/test/normalize.test.ts",
         "packages/vibe-typer/test/patterns.test.ts",
         "packages/vibe-typer/test/play.test.ts",
+        "packages/vibe-typer/test/runcode.test.ts",
         "packages/vibe-typer/test/score.test.ts",
         "packages/vibe-typer/test/scripts.test.ts",
         "packages/vibe-typer/test/sim.test.ts",
         "packages/vibe-typer/test/spelling.test.ts",
-        "scripts/test/"
+        "scripts/test/",
+        "voice/tests/"
       ],
-      "runsCount": 27,
-      "runsMore": 68,
+      "runsCount": 33,
+      "runsMore": 105,
       "sends": [
         "uploads coverage to Codecov",
         "changes other repositories through the GitHub API"
       ],
       "stages": [],
       "triggers": [
-        "on a pull request touching 21 paths",
-        "on a push to main touching 21 paths",
+        "on a pull request touching 23 paths",
+        "on a push to main touching 23 paths",
         "or by hand"
       ]
     },
@@ -350,7 +379,7 @@
             "scripts/voice.mjs",
             "vitest.config.ts"
           ],
-          "checksMore": 203,
+          "checksMore": 208,
           "lead": "on main",
           "runs": [
             "scripts/play.mjs",
@@ -373,13 +402,14 @@
             "packages/vibe-typer/test/normalize.test.ts",
             "packages/vibe-typer/test/patterns.test.ts",
             "packages/vibe-typer/test/play.test.ts",
+            "packages/vibe-typer/test/runcode.test.ts",
             "packages/vibe-typer/test/score.test.ts",
             "packages/vibe-typer/test/scripts.test.ts",
             "packages/vibe-typer/test/sim.test.ts",
             "packages/vibe-typer/test/spelling.test.ts",
             "scripts/test/"
           ],
-          "runsMore": 52,
+          "runsMore": 54,
           "when": "on main"
         }
       ],
@@ -396,7 +426,7 @@
         {
           "boundary": "cabinets",
           "depth": 0,
-          "files": 37
+          "files": 39
         },
         {
           "boundary": "compact",
@@ -411,7 +441,7 @@
         {
           "boundary": "launcher",
           "depth": 0,
-          "files": 15
+          "files": 16
         },
         {
           "boundary": "launcher-vibe-typer",
@@ -426,12 +456,12 @@
         {
           "boundary": "scripts",
           "depth": 0,
-          "files": 11
+          "files": 12
         },
         {
           "boundary": "site",
           "depth": 0,
-          "files": 5
+          "files": 6
         },
         {
           "boundary": "tape-core",
@@ -441,7 +471,7 @@
         {
           "boundary": "vibe-typer",
           "depth": 0,
-          "files": 51
+          "files": 52
         }
       ],
       "runs": [
@@ -458,8 +488,8 @@
       ],
       "stages": [],
       "triggers": [
-        "on a pull request touching 14 paths",
-        "on a push to main touching 14 paths",
+        "on a pull request touching 15 paths",
+        "on a push to main touching 15 paths",
         "or by hand"
       ]
     },
@@ -485,7 +515,7 @@
         "vitest.config.ts"
       ],
       "checksCount": 18,
-      "checksMore": 204,
+      "checksMore": 209,
       "file": ".github/workflows/release.yml",
       "id": ".github/workflows/release.yml",
       "landings": [],
@@ -500,7 +530,7 @@
         {
           "boundary": "cabinets",
           "depth": 0,
-          "files": 37
+          "files": 39
         },
         {
           "boundary": "compact",
@@ -515,7 +545,7 @@
         {
           "boundary": "launcher",
           "depth": 0,
-          "files": 15
+          "files": 16
         },
         {
           "boundary": "launcher-vibe-typer",
@@ -530,7 +560,7 @@
         {
           "boundary": "scripts",
           "depth": 0,
-          "files": 11
+          "files": 12
         },
         {
           "boundary": "tape-core",
@@ -540,7 +570,7 @@
         {
           "boundary": "vibe-typer",
           "depth": 0,
-          "files": 51
+          "files": 52
         }
       ],
       "runs": [
@@ -568,14 +598,15 @@
         "packages/vibe-typer/test/normalize.test.ts",
         "packages/vibe-typer/test/patterns.test.ts",
         "packages/vibe-typer/test/play.test.ts",
+        "packages/vibe-typer/test/runcode.test.ts",
         "packages/vibe-typer/test/score.test.ts",
         "packages/vibe-typer/test/scripts.test.ts",
         "packages/vibe-typer/test/sim.test.ts",
         "packages/vibe-typer/test/spelling.test.ts",
         "scripts/test/"
       ],
-      "runsCount": 29,
-      "runsMore": 98,
+      "runsCount": 30,
+      "runsMore": 102,
       "sends": [
         "changes other repositories through the GitHub API",
         "publishes @mcptoolshop/ghost-on-the-menu (packages/launcher) and @mcptoolshop/vibe-typer (packages/launcher-vibe-typer) to npm (on a run by hand, only with dry_run false)"
@@ -696,21 +727,6 @@
   "duplicates": [
     {
       "files": [
-        "packages/launcher-vibe-typer/src/cli.ts",
-        "packages/launcher/src/cli.ts"
-      ],
-      "name": "badArgLines",
-      "partLabels": [
-        "launcher-vibe-typer",
-        "launcher"
-      ],
-      "parts": [
-        "launcher-vibe-typer",
-        "launcher"
-      ]
-    },
-    {
-      "files": [
         "packages/ghost-on-the-menu/src/play.ts",
         "packages/vibe-typer/src/play.ts"
       ],
@@ -722,21 +738,6 @@
       "parts": [
         "ghost-on-the-menu",
         "vibe-typer"
-      ]
-    },
-    {
-      "files": [
-        "packages/launcher-vibe-typer/src/cli.ts",
-        "packages/launcher/src/cli.ts"
-      ],
-      "name": "bugsIn",
-      "partLabels": [
-        "launcher-vibe-typer",
-        "launcher"
-      ],
-      "parts": [
-        "launcher-vibe-typer",
-        "launcher"
       ]
     },
     {
@@ -772,11 +773,41 @@
         "ghost-on-the-menu",
         "vibe-typer"
       ]
+    },
+    {
+      "files": [
+        "packages/launcher-vibe-typer/src/cli.ts",
+        "packages/launcher/src/cli.ts"
+      ],
+      "name": "mcpStartLines",
+      "partLabels": [
+        "launcher-vibe-typer",
+        "launcher"
+      ],
+      "parts": [
+        "launcher-vibe-typer",
+        "launcher"
+      ]
+    },
+    {
+      "files": [
+        "packages/launcher-vibe-typer/src/cli.ts",
+        "packages/launcher/src/cli.ts"
+      ],
+      "name": "parseArgs",
+      "partLabels": [
+        "launcher-vibe-typer",
+        "launcher"
+      ],
+      "parts": [
+        "launcher-vibe-typer",
+        "launcher"
+      ]
     }
   ],
   "duplicatesLead": "These are candidates from names and call order, not a judgement.",
   "duplicatesNote": [
-    "And 9 more candidates."
+    "And 4 more candidates."
   ],
   "edges": [
     {
@@ -820,7 +851,7 @@
       "to": "tape-core"
     }
   ],
-  "engine": "1.26.0",
+  "engine": "1.27.0",
   "generated": [
     {
       "block": true,
@@ -911,15 +942,16 @@
       ]
     }
   ],
-  "generatedAt": "2026-12-03T18:44:35.422Z",
+  "generatedAt": "2026-12-03T22:11:51.410Z",
   "limits": [
-    "12 imports could not be resolved: `packages/compact/scripts/sweep-band.mjs` imports a path built at run time; `packages/launcher/src/serve.ts` imports a path built at run time, twice; `packages/vibe-typer/scripts/author.mjs` imports a path built at run time; and 8 more.",
-    "6 writes and 10 reads use paths built at run time and are not named here.",
-    "7 writes and 99 reads go to a path their caller passes, not to this repository.",
-    "5 writes and 9 reads go to the directory the command is run in (.venv/, catalog/, film/ and 1 more place), not to this repository.",
-    "2 writes and 5 reads go to the directory the command is run in (film/, fixtures/, ghost and 1 more place) or a path their caller passes, not to this repository.",
-    "4 writes go to a temporary directory, not to this repository.",
-    "41 commands are built at run time and not followed, 38 of them in tests.",
+    "8 imports could not be resolved: `packages/compact/scripts/sweep-band.mjs` imports a path built at run time; `packages/launcher/scripts/build.mjs` imports a path built at run time; `packages/launcher/src/serve.ts` imports a path built at run time, twice; and 4 more.",
+    "8 writes and 11 reads use paths built at run time and are not named here.",
+    "8 writes and 107 reads go to a path their caller passes, not to this repository.",
+    "9 reads go to the directory the command is run in (catalog/ and fixtures/), not to this repository.",
+    "7 reads go to the directory the command is run in (fixtures/, ghost and packages/) or a path their caller passes, not to this repository.",
+    "3 writes go to a temporary directory, not to this repository.",
+    "1 write goes to the directory the command is run in (film), a temporary directory or a path its caller passes, not to this repository.",
+    "62 commands are built at run time and not followed, 58 of them in tests.",
     "There are a Dockerfile that a workflow builds and none pushes and Docker MCP Catalog entries at catalog/server.vibe.yaml and catalog/server.yaml; what ships from them goes from outside this repository, and is not on this page."
   ],
   "mainDoor": ".github/workflows/ci.yml",
@@ -944,30 +976,224 @@
   "parts": 16,
   "readers": [],
   "repo": "mcp-tool-shop-org/mcp-arcade-cabinets",
-  "sequences": [],
+  "sequences": [
+    {
+      "alternatives": [
+        {
+          "steps": [
+            {
+              "name": "sayAll",
+              "part": "launcher",
+              "partLabel": "launcher",
+              "phrase": "`sayAll`"
+            }
+          ],
+          "when": "old"
+        },
+        {
+          "steps": [
+            {
+              "count": 3,
+              "name": null,
+              "part": "launcher",
+              "partLabel": "launcher",
+              "phrase": "`core.ts`"
+            }
+          ],
+          "when": "args.mode === 'version'"
+        },
+        {
+          "steps": [
+            {
+              "name": "badArgLines",
+              "part": "launcher",
+              "partLabel": "launcher",
+              "phrase": "`badArgLines`"
+            },
+            {
+              "name": "sayAll",
+              "part": "launcher",
+              "partLabel": "launcher",
+              "phrase": "`sayAll`"
+            }
+          ],
+          "when": "args.bad"
+        },
+        {
+          "steps": [
+            {
+              "count": 3,
+              "name": null,
+              "part": "launcher",
+              "partLabel": "launcher",
+              "phrase": "`core.ts`"
+            }
+          ],
+          "when": "args.mode === 'mcp'"
+        },
+        {
+          "steps": [
+            {
+              "name": "bugsIn",
+              "part": "launcher",
+              "partLabel": "launcher",
+              "phrase": "`bugsIn`"
+            },
+            {
+              "name": "runMcpCheck",
+              "part": "launcher",
+              "partLabel": "launcher",
+              "phrase": "`runMcpCheck`"
+            }
+          ],
+          "when": "args.mode === 'check'"
+        }
+      ],
+      "entry": "main",
+      "file": "packages/launcher-vibe-typer/src/cli.ts",
+      "inner": [
+        {
+          "file": "packages/launcher/src/core.ts",
+          "name": "startPlayServer",
+          "part": "launcher",
+          "partLabel": "launcher",
+          "phrase": "`startPlayServer`",
+          "steps": [
+            {
+              "name": "listenFrom",
+              "part": "launcher",
+              "partLabel": "launcher",
+              "phrase": "`listenFrom`"
+            },
+            {
+              "name": "listenLines",
+              "part": "launcher",
+              "partLabel": "launcher",
+              "phrase": "`listenLines`"
+            }
+          ]
+        }
+      ],
+      "part": "launcher-vibe-typer",
+      "partLabel": "launcher-vibe-typer",
+      "phrase": "`main`",
+      "steps": [
+        {
+          "count": 5,
+          "name": null,
+          "part": "launcher",
+          "partLabel": "launcher",
+          "phrase": "`core.ts`"
+        }
+      ]
+    },
+    {
+      "alternatives": [
+        {
+          "steps": [
+            {
+              "name": "sayAll",
+              "part": "launcher",
+              "partLabel": "launcher",
+              "phrase": "`sayAll`"
+            }
+          ],
+          "when": "old"
+        },
+        {
+          "steps": [
+            {
+              "count": 3,
+              "name": null,
+              "part": "launcher",
+              "partLabel": "launcher",
+              "phrase": "`core.ts`"
+            }
+          ],
+          "when": "args.mode === 'version'"
+        },
+        {
+          "steps": [
+            {
+              "name": "badArgLines",
+              "part": "launcher",
+              "partLabel": "launcher",
+              "phrase": "`badArgLines`"
+            },
+            {
+              "name": "sayAll",
+              "part": "launcher",
+              "partLabel": "launcher",
+              "phrase": "`sayAll`"
+            }
+          ],
+          "when": "args.bad"
+        },
+        {
+          "steps": [
+            {
+              "count": 3,
+              "name": null,
+              "part": "launcher",
+              "partLabel": "launcher",
+              "phrase": "`core.ts`"
+            }
+          ],
+          "when": "args.mode === 'mcp'"
+        },
+        {
+          "steps": [
+            {
+              "count": 3,
+              "name": null,
+              "part": "launcher",
+              "partLabel": "launcher",
+              "phrase": "`core.ts`"
+            }
+          ],
+          "when": "args.mode === 'check'"
+        }
+      ],
+      "entry": "main",
+      "file": "packages/launcher/src/cli.ts",
+      "inner": [],
+      "part": "launcher",
+      "partLabel": "launcher",
+      "phrase": "`main`",
+      "steps": [
+        {
+          "count": 6,
+          "name": null,
+          "part": "launcher",
+          "partLabel": "launcher",
+          "phrase": "`core.ts`"
+        }
+      ]
+    }
+  ],
   "startDoor": ".github/workflows/ci.yml",
   "startHere": [
     ".github/workflows/ci.yml",
-    "scripts/play.mjs",
-    "scripts/lib/cli.mjs"
+    "packages/launcher/src/cli.ts",
+    "packages/cabinet-server/src/tool-names.ts"
   ],
   "summary": null,
   "summaryFrom": null,
-  "testFiles": 86,
+  "testFiles": 89,
   "testedBy": {
-    "cabinet-server": 23,
-    "cabinets": 16,
-    "compact": 18,
-    "ghost-on-the-menu": 34,
-    "launcher": 9,
+    "cabinet-server": 24,
+    "cabinets": 17,
+    "compact": 19,
+    "ghost-on-the-menu": 35,
+    "launcher": 10,
     "launcher-vibe-typer": 3,
     "scripts": 8,
-    "tape-core": 28,
-    "vibe-typer": 36,
+    "tape-core": 29,
+    "vibe-typer": 38,
     "voice": 1
   },
   "testedCodeParts": 10,
-  "unnamedWrites": 6,
+  "unnamedWrites": 8,
   "unread": [
     {
       "place": "docs/vibe-typer.author-sample.md",
@@ -985,8 +1211,6 @@
   "unreadFiles": 0,
   "unreadNote": [],
   "untested": [],
-  "untestedNote": [
-    "voice/tests/test_worker.py runs in no workflow."
-  ],
+  "untestedNote": [],
   "written": 13
 }

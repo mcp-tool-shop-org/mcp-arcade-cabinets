@@ -61,7 +61,16 @@ COPY packages/launcher/package.json packages/launcher/
 COPY packages/launcher-vibe-typer/package.json packages/launcher-vibe-typer/
 COPY apps/cabinets/package.json apps/cabinets/
 RUN pnpm install --frozen-lockfile --ignore-scripts
-COPY packages ./packages
+COPY packages/tape-core/src packages/tape-core/src/
+COPY packages/tape-core/tsconfig.json packages/tape-core/
+COPY packages/ghost-on-the-menu/src packages/ghost-on-the-menu/src/
+COPY packages/ghost-on-the-menu/patterns packages/ghost-on-the-menu/patterns/
+COPY packages/ghost-on-the-menu/tsconfig.json packages/ghost-on-the-menu/
+COPY packages/vibe-typer/src packages/vibe-typer/src/
+COPY packages/vibe-typer/patterns packages/vibe-typer/patterns/
+COPY packages/vibe-typer/tsconfig.json packages/vibe-typer/
+COPY packages/cabinet-server/src packages/cabinet-server/src/
+COPY packages/cabinet-server/personas.json packages/cabinet-server/tools.json packages/cabinet-server/tools.vibe.json packages/cabinet-server/tsconfig.json packages/cabinet-server/
 RUN pnpm -F @mcp-arcade-cabinets/cabinet-server build
 
 FROM node:22-alpine@sha256:c610fcdfb1d5b4740dd70c284ed3cb16bb857e0f7166196e36a5501df7a3aa32
@@ -88,7 +97,6 @@ WORKDIR /app
 COPY --from=build /src/packages/cabinet-server/dist/server.js ./server.js
 COPY --from=build /src/packages/cabinet-server/dist/server-vibe.js ./vibe.js
 COPY fixtures/tapes ./tapes
-RUN chown -R node:node /app
 USER node
 # `CABINET=vibe` runs the typing cabinet; unset or `ghost` is the shooter, and
 # anything else is still the shooter — which keeps every existing `docker run`
@@ -104,4 +112,4 @@ USER node
 # name for the same reason both servers now prefix theirs: an MCP client's
 # log pane interleaves several servers and the host, and two cabinets ship
 # here under one entrypoint.
-ENTRYPOINT ["sh", "-c", "ghost() { : \"${CABINET_FIXTURE:=naive-ndjson}\" ; export CABINET_FIXTURE ; exec node /app/server.js \"$@\" ; } ; case \"$CABINET\" in vibe) exec node /app/vibe.js \"$@\" ;; ghost|'') ghost \"$@\" ;; *) echo 'mcp-arcade-cabinets: CABINET was not understood; it is ghost or vibe, and the image runs the shooter' >&2 ; ghost \"$@\" ;; esac", "sh"]
+ENTRYPOINT ["sh", "-c", "ghost() { : \"${CABINET_FIXTURE:=naive-ndjson}\" ; export CABINET_FIXTURE ; exec node /app/server.js \"$@\" ; } ; case \"$CABINET\" in vibe) exec node /app/vibe.js \"$@\" ;; ghost|'') ghost \"$@\" ;; *) safe_cab=$(printf '%s' \"$CABINET\" | tr -cd '[:print:]') ; printf 'mcp-arcade-cabinets: CABINET was not understood (got \"%s\"; expected ghost or vibe, and the image runs the shooter)\n' \"$safe_cab\" >&2 ; ghost \"$@\" ;; esac", "sh"]

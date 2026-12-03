@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
+import { gateCode, VALUE_TOLERANCE } from '../src/codegate';
 import { DEFAULT_CORPUS, integrationSnippets, withIntegration } from '../src/corpus';
 import { LinePicker } from '../src/lines';
 import { DEFAULT_PATTERNS, lineFault } from '../src/patterns';
-import { levelDefAt, planLevel, type PlanOpts } from '../src/level';
+import { endlessPeek, levelDefAt, planLevel, type PlanOpts } from '../src/level';
+import { createRun, feedRequests } from '../src/sim';
 import { seededRandom } from '../src/seed';
-import type { LevelPlan, Stack, Tier } from '../src/types';
+import type { LevelPlan, Snippet, Stack, Tier } from '../src/types';
 
 /**
  * The corpus every test here plans from: the default one with the integration
@@ -280,6 +282,96 @@ describe('planning a level', () => {
     const other = plan({ ...at, supplied: wrongStack });
     expect(other.requests.map((r) => r.snippet.id)).toEqual(
       plan({ ...at }).requests.map((r) => r.snippet.id),
+    );
+  });
+
+  it('drains stale supplied entries before valid ones, preserves lookahead, and skips duplicate ids', () => {
+    const python = DEFAULT_CORPUS.byStack.python!.filter((s) => s.band <= 2).slice(0, 4);
+    const at = { levelIndex: 3, endless: true, stack: 'python' as Stack, seed: 5 };
+    const stale = { snippet: python[0]!, levelIndex: 2, stack: 'python' as Stack };
+    const usedAlready = { snippet: python[1]!, levelIndex: 3, stack: 'python' as Stack };
+    const valid1 = { snippet: python[2]!, levelIndex: 3, stack: 'python' as Stack };
+    const dupValid1 = { snippet: python[2]!, levelIndex: 3, stack: 'python' as Stack };
+    const valid2 = { snippet: python[3]!, levelIndex: 3, stack: 'python' as Stack };
+    const lookahead = { snippet: python[0]!, levelIndex: 4, stack: 'python' as Stack };
+
+    const supplied = [stale, usedAlready, valid1, dupValid1, valid2, lookahead];
+    const used = new Set<string>([python[1]!.id]);
+    const made = plan({ ...at, supplied, used });
+
+    expect(made.requests.slice(0, 2).map((r) => r.snippet.id)).toEqual([
+      python[2]!.id,
+      python[3]!.id,
+    ]);
+    expect(new Set(made.requests.map((r) => r.snippet.id)).size).toBe(made.requests.length);
+    expect(supplied).toEqual([lookahead]);
+  });
+
+  it('skips whitespace-only multiline snippets when choosing a creep line', () => {
+    const levers = {
+      ...DEFAULT_PATTERNS,
+      levels: { ...DEFAULT_PATTERNS.levels, creepShare: 1 },
+    };
+    const blankOnly = {
+      id: 'blank-creep',
+      stack: 'python' as Stack,
+      band: 1 as const,
+      title: 'blank',
+      code: '   \n  \n',
+      notes: [],
+      topics: [],
+    };
+    const real = DEFAULT_CORPUS.byStack.python!.find((s) => s.band === 1)!;
+    const target = DEFAULT_CORPUS.byStack.python!.find((s) => s.band === 1 && s.id !== real.id)!;
+    const corpus = {
+      ...DEFAULT_CORPUS,
+      byStack: { ...DEFAULT_CORPUS.byStack, python: [target, real, blankOnly] },
+    };
+    const made = plan({
+      set: levers,
+      corpus,
+      stack: 'python' as Stack,
+      levelIndex: 0,
+      endless: true,
+    });
+    expect(made.requests[0]!.creep).toBeDefined();
+    expect(made.requests[0]!.creep!.line.trim()).not.toBe('');
+  });
+
+  it('falls back cleanly to the corpus when endless seat feeding yields no usable requests', () => {
+    const seed = 9;
+    const tier: Tier = 0;
+    const levelIndex = 1;
+    const peeked = endlessPeek({ set: DEFAULT_PATTERNS, seed, tier, levelIndex });
+
+    // All-rejected candidates through gateCode yield 0 usable snippets for feedRequests.
+    const rejected: Snippet[] = [];
+    for (const bad of ['x = 1\t', 'not ascii \u2014', '']) {
+      const gated = gateCode(
+        { ask: 'make {product} run this', code: bad, title: 'bad', notes: [] },
+        {
+          stack: peeked.stack,
+          bandMin: peeked.bandMin,
+          bandMax: peeked.bandMax,
+          corpus: DEFAULT_CORPUS,
+          set: DEFAULT_PATTERNS.difficulty,
+          tolerance: VALUE_TOLERANCE,
+        },
+      );
+      if (gated.ok) rejected.push(gated.snippet);
+    }
+    expect(rejected).toHaveLength(0);
+
+    const state = createRun({ seed, tier, endless: true });
+    expect(feedRequests(state, rejected)).toEqual({ taken: 0, dropped: 0 });
+
+    const baseline = plan({ levelIndex, seed, tier, endless: true });
+    const withEmptySupplied = plan({ levelIndex, seed, tier, endless: true, supplied: [] });
+    expect(withEmptySupplied.stack).toBe(peeked.stack);
+    expect(withEmptySupplied.product).toBe(peeked.product);
+    expect(withEmptySupplied.requests).toHaveLength(DEFAULT_PATTERNS.levels.endless.requests);
+    expect(withEmptySupplied.requests.map((r) => r.snippet.id)).toEqual(
+      baseline.requests.map((r) => r.snippet.id),
     );
   });
 

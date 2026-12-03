@@ -4,7 +4,7 @@
 // nothing else is written there. Tools list at once: the sim is built
 // before the transport connects.
 
-import { readdirSync, readFileSync } from 'node:fs';
+import { lstatSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -22,14 +22,30 @@ import {
   type RoundState,
 } from '@mcp-arcade-cabinets/ghost-on-the-menu';
 import { botFor } from '@mcp-arcade-cabinets/ghost-on-the-menu/src/play';
-import { loadTape, type Tape } from '@mcp-arcade-cabinets/tape-core';
+import { loadTape, TapeError, type Tape } from '@mcp-arcade-cabinets/tape-core';
 
 import { createCabinet, type Cabinet, type TapeSource } from './cabinet';
-import { assertCatalogTools, CONTRACT, type ToolDef } from './contract';
-import { leverRows, SEED_NOTE, setEnv, STOP_NOTE, tierNote, VARIABLE_ROWS, wholeEnv } from './env';
+import { assertCatalogTools, CONTRACT, parseCatalogListing, type ToolDef } from './contract';
+import {
+  hasControlChars,
+  leverRows,
+  SEED_NOTE,
+  setEnv,
+  STOP_NOTE,
+  tierNote,
+  trimmedEnv,
+  VARIABLE_ROWS,
+  wholeEnv,
+} from './env';
 import { hostForRound, tapeCards, type Live } from './host';
 import { createStepFaults, guardStep, isStuck } from './step-guard';
-import { speakLine, voiceHealth, type SpeakAnswer } from './voice';
+import {
+  BAD_PAYLOAD,
+  probeVoiceHealth,
+  speakLine,
+  type SpeakAnswer,
+  type VoiceHealthProbe,
+} from './voice';
 
 /** Seconds between liveness probes of the voice worker, off the beat. */
 export const VOICE_PROBE_S = 15;
@@ -49,7 +65,7 @@ const TIER_WORDS = ['zero', 'one', 'two', 'three'] as const;
 export const DEFAULT_FIXTURE = 'naive-ndjson';
 
 export const SERVER_NAME = 'ghost-on-the-menu';
-export const SERVER_VERSION = '0.13.3';
+export const SERVER_VERSION = '0.14.0';
 
 /**
  * Every line this server writes to stderr, under its own name.
@@ -74,33 +90,46 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 /** `packages/cabinet-server/{src,dist}` → the repo's fixtures. Baked into the image later. */
 export const DEFAULT_TAPES_DIR = path.resolve(here, '..', '..', '..', 'fixtures', 'tapes');
 
-function listTapesDir(dir: string, warnMissing: boolean): { name: string; tape: Tape }[] {
+const MAX_TAPE_FILE_BYTES = 2 * 1024 * 1024;
+
+function listTapesDir(
+  dir: string,
+  warnMissing: boolean,
+  warn: (line: string) => void = warnLine,
+  missingLine = 'tapes dir did not load (unreadable)\n',
+): { name: string; tape: Tape }[] {
   let names: string[];
   try {
     names = readdirSync(dir).sort();
   } catch {
     // Menu-shaped miss: never dump ENOENT/EACCES with a machine path.
-    if (warnMissing) warnLine('tapes dir did not load (unreadable)\n');
+    if (warnMissing) warn(missingLine);
     return [];
   }
   const out: { name: string; tape: Tape }[] = [];
   for (const f of names) {
     if (!f.endsWith('.tape.json')) continue;
     const name = f.replace(/\.tape\.json$/, '');
+    const full = path.join(dir, f);
     try {
-      out.push({ name, tape: loadTape(JSON.parse(readFileSync(path.join(dir, f), 'utf8'))) });
+      const st = lstatSync(full);
+      if (!st.isFile()) {
+        warn(`tape ${name}: unreadable\n`);
+        continue;
+      }
+      if (st.size > MAX_TAPE_FILE_BYTES) {
+        warn(`tape ${name}: too large\n`);
+        continue;
+      }
+      out.push({ name, tape: loadTape(JSON.parse(readFileSync(full, 'utf8'))) });
     } catch (err) {
-      const code =
-        err && typeof err === 'object' && 'code' in err
-          ? String((err as { code: unknown }).code)
-          : '';
       const why =
-        code === 'ENOENT' || code === 'EACCES'
-          ? 'unreadable'
-          : err instanceof Error
-            ? err.message
-            : 'did not load';
-      warnLine(`tape ${name}: ${why}\n`);
+        err instanceof TapeError
+          ? err.message
+          : err instanceof SyntaxError
+            ? 'invalid json'
+            : 'unreadable';
+      warn(`tape ${name}: ${why}\n`);
     }
   }
   return out;
@@ -124,14 +153,21 @@ export interface MenuTape {
  * the baked one; the mark is what lets the answer a client reads tell the
  * two apart from a mount that worked.
  */
-export function listTapes(dir: string, overlayDir?: string): MenuTape[] {
-  const baked: MenuTape[] = listTapesDir(dir, true).map((t) => ({ ...t, from: 'baked' }));
+export function listTapes(
+  dir: string,
+  overlayDir?: string,
+  warn: (line: string) => void = warnLine,
+): MenuTape[] {
+  const baked: MenuTape[] = listTapesDir(dir, true, warn).map((t) => ({ ...t, from: 'baked' }));
   const overlay = overlayDir?.trim();
   if (!overlay) return baked;
-  const extra = listTapesDir(overlay, false);
+  const extra = listTapesDir(overlay, true, warn, 'operator tapes dir did not load (unreadable)\n');
   const seen = new Set(baked.map((t) => t.name));
   for (const t of extra) {
-    if (seen.has(t.name)) continue;
+    if (seen.has(t.name)) {
+      warn(`operator tape ${t.name}: shadowed by baked tape\n`);
+      continue;
+    }
     baked.push({ ...t, from: 'operator' });
     seen.add(t.name);
   }
@@ -148,7 +184,7 @@ function checkCatalogListing(): void {
   } catch {
     return;
   }
-  assertCatalogTools(JSON.parse(raw) as unknown);
+  assertCatalogTools(parseCatalogListing(raw, 'catalog/tools.json'));
 }
 
 /**
@@ -169,7 +205,7 @@ function zodShape(def: ToolDef) {
     const base = p.description === undefined ? typed : typed.describe(p.description);
     shape[k] = needed.has(k) ? base : base.optional();
   }
-  return shape;
+  return z.strictObject(shape);
 }
 
 export interface HeadlessOpts {
@@ -184,6 +220,8 @@ export interface HeadlessOpts {
   voiceUrl?: string | null;
   /** The worker's bearer token (VOICE_TOKEN), when it binds beyond loopback. */
   voiceToken?: string;
+  /** Maximum call records retained in `cabinet.log`. Set 0 to disable retention. */
+  maxLog?: number;
   /**
    * The stderr sink for the voice hook's once-lines, taken as an argument so
    * a test can read them without a spawn — the same shape `guardStep` uses.
@@ -203,21 +241,32 @@ export interface HeadlessOpts {
  * surface with no screen had none. Path-free, said once, like every other
  * miss here.
  */
+export const VOICE_PROBE_NOTES: Record<VoiceHealthProbe['status'], string> = {
+  ready: 'the voice worker is ready\n',
+  refused: "the voice worker refused this cabinet's token; the cabinet plays silent\n",
+  'no-worker': 'the voice worker did not answer; the cabinet plays silent\n',
+};
+
 export const VOICE_NOTES = {
   auth: "the voice worker refused this cabinet's token; the cabinet plays silent\n",
   payload: 'the voice worker refused the job; nothing was spoken\n',
   speak: 'the voice worker could not speak; the cabinet plays on\n',
+  unreadable: 'the voice worker answered with something unreadable; the cabinet plays on\n',
+  timeout: 'the voice worker timed out; the cabinet plays on\n',
 } as const;
 
 /**
  * Which note a take's outcome earns, or null for one that earns none. A
- * receipt that failed is the worker working and the take being wrong about
- * itself, and 'no worker' is already the one case both shipping sentences
- * covered honestly.
+ * normal receipt rejection is the worker working and the take being wrong
+ * about itself, and an unreachable worker is already covered by 'no worker' —
+ * except unreadable payloads (e.g. HTML 200) and timeouts, which otherwise
+ * look identical to an absent worker or silence.
  */
 export function voiceNoteFor(answer: SpeakAnswer): keyof typeof VOICE_NOTES | null {
   if (answer.status === 'refused') return answer.refused === 'auth' ? 'auth' : 'payload';
   if (answer.status === 'speak failed') return 'speak';
+  if (answer.status === 'receipt failed' && answer.error === BAD_PAYLOAD) return 'unreadable';
+  if (answer.status === 'no worker' && answer.why === 'timeout') return 'timeout';
   return null;
 }
 
@@ -238,8 +287,9 @@ export function voiceNotes(write: (line: string) => void): (answer: SpeakAnswer)
 
 /** A headless round the tools act on. Stepped by `step(dt)`; restarts at the scene. */
 export function headlessRound(opts: HeadlessOpts = {}) {
+  const warn = opts.warn ?? warnLine;
   const dir = opts.tapesDir ?? DEFAULT_TAPES_DIR;
-  const tapes = listTapes(dir, opts.tapesUserDir);
+  const tapes = listTapes(dir, opts.tapesUserDir, warn);
   const fixture = opts.fixture ?? DEFAULT_FIXTURE;
   const found = tapes.find((t) => t.name === fixture);
   if (!found) {
@@ -276,8 +326,12 @@ export function headlessRound(opts: HeadlessOpts = {}) {
   // Owned here rather than by `startStdio`, because the cabinet is built here
   // and the tools have to be able to read the count.
   const faults = createStepFaults();
-  const voiceUrl = opts.voiceUrl === undefined ? DEFAULT_VOICE_URL : opts.voiceUrl;
-  const note = voiceNotes(opts.warn ?? warnLine);
+  const rawToken = opts.voiceToken?.trim();
+  const voiceToken = rawToken && !hasControlChars(rawToken) ? rawToken : undefined;
+  const rawVoiceUrl = opts.voiceUrl === undefined ? DEFAULT_VOICE_URL : opts.voiceUrl;
+  const voiceUrl = rawVoiceUrl ? voiceUrlOf(rawVoiceUrl.trim(), Boolean(voiceToken)) : null;
+  const note = voiceNotes(warn);
+  let speakFaultSaid = false;
   // Whether the worker will speak for us. Probed via authenticated GET /stats
   // (bearer when set) with a short abort at start and on a cadence, and set
   // by every take's outcome; never on the beat. Open GET /health is not this.
@@ -303,8 +357,14 @@ export function headlessRound(opts: HeadlessOpts = {}) {
   let probing = false;
   /** A configured worker that answered and turned this cabinet away. */
   let refusedAuth = false;
+  let lastProbeState: VoiceHealthProbe['status'] | null = null;
+  const announceProbe = (next: VoiceHealthProbe['status']) => {
+    if (next === lastProbeState) return;
+    lastProbeState = next;
+    warn(VOICE_PROBE_NOTES[next]);
+  };
   const voiceOpts = voiceUrl
-    ? { url: voiceUrl, ...(opts.voiceToken ? { token: opts.voiceToken } : {}) }
+    ? { url: voiceUrl, ...(voiceToken ? { token: voiceToken } : {}) }
     : null;
   const dropWorker = () => {
     workerUp = false;
@@ -320,15 +380,26 @@ export function headlessRound(opts: HeadlessOpts = {}) {
     if (probing) return;
     probing = true;
     const gen = ++probeGen;
-    void voiceHealth(voiceOpts)
-      .then((h) => {
+    void probeVoiceHealth(voiceOpts)
+      .then((res) => {
         if (gen !== probeGen) return;
-        if (h === null) {
+        if (res.status === 'refused') {
+          if (!refusedAuth || workerUp) takeGen += 1;
           workerUp = false;
+          refusedAuth = true;
+          announceProbe('refused');
           return;
         }
+        if (res.status === 'no-worker') {
+          workerUp = false;
+          refusedAuth = false;
+          announceProbe('no-worker');
+          return;
+        }
+        if (refusedAuth || !workerUp) takeGen += 1;
         refusedAuth = false;
         markLive();
+        announceProbe('ready');
       })
       .finally(() => {
         probing = false;
@@ -358,40 +429,55 @@ export function headlessRound(opts: HeadlessOpts = {}) {
             return workerUp ? 'checking' : false;
           },
           voiceRefused: () => refusedAuth,
-          voice: (job) => {
+          voice: (job, retry) => {
             voiced.asked += 1;
             const gen = takeGen;
-            void speakLine(job, voiceOpts).then((a) => {
-              const live = gen === takeGen;
-              // Said once on stderr, path-free, whatever the take does to
-              // the liveness bit below.
-              note(a);
-              if (a.status === 'voiced') {
-                voiced.ok += 1;
-                if (live) markLive();
-              } else if (a.status === 'receipt failed') {
-                voiced.failed += 1;
-                if (live) markLive();
-              } else if (a.status === 'speak failed') {
-                voiced.failed += 1;
-                if (live) markLive();
-              } else if (a.status === 'refused' && a.refused !== 'auth') {
-                voiced.refused += 1;
-                if (live) markLive();
-              } else if (a.status === 'refused') {
-                voiced.refused += 1;
-                refusedAuth = true;
-                if (live) dropWorker();
-              } else {
-                voiced.noWorker += 1;
-                if (live) dropWorker();
-              }
-            });
+            void speakLine(job, voiceOpts)
+              .then((a) => {
+                const live = gen === takeGen;
+                if (a.status !== 'voiced') retry?.();
+                // Said once on stderr, path-free, whatever the take does to
+                // the liveness bit below.
+                note(a);
+                if (a.status === 'voiced') {
+                  voiced.ok += 1;
+                  if (live) markLive();
+                } else if (a.status === 'receipt failed') {
+                  voiced.failed += 1;
+                  if (live) markLive();
+                } else if (a.status === 'speak failed') {
+                  voiced.failed += 1;
+                  if (live) markLive();
+                } else if (a.status === 'refused' && a.refused !== 'auth') {
+                  voiced.refused += 1;
+                  if (live) markLive();
+                } else if (a.status === 'refused') {
+                  voiced.refused += 1;
+                  if (live) {
+                    refusedAuth = true;
+                    lastProbeState = 'refused';
+                    dropWorker();
+                  }
+                } else {
+                  voiced.noWorker += 1;
+                  if (live) dropWorker();
+                }
+              })
+              .catch(() => {
+                retry?.();
+                if (!speakFaultSaid) {
+                  speakFaultSaid = true;
+                  warn('the voice request faulted; the cabinet plays on\n');
+                }
+              });
           },
         }
       : {}),
   });
-  const cabinet: Cabinet = createCabinet(host);
+  const cabinet: Cabinet = createCabinet(
+    host,
+    opts.maxLog === undefined ? undefined : { maxLog: opts.maxLog },
+  );
   const step = (dt: number) => {
     if (live.state.scene) {
       // A new round is a new state and a new bot, and the host forgets the
@@ -447,13 +533,67 @@ export function buildServer(cabinet: Cabinet): McpServer {
  * it, and `new URL` alone would accept it (as a scheme), so the scheme is
  * checked too.
  */
-function voiceUrlOf(raw: string): string | null {
+function isLoopbackHost(hostname: string): boolean {
+  const h = hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  return (
+    h === 'localhost' ||
+    h === '::1' ||
+    h === '127.0.0.1' ||
+    /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h)
+  );
+}
+
+function isMetadataOrLinkLocalHost(hostname: string): boolean {
+  const h = hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  return (
+    h === 'metadata.google.internal' ||
+    h.startsWith('169.254.') ||
+    /^fe[89ab][0-9a-f]:/.test(h) ||
+    h.startsWith('::ffff:169.254.') ||
+    h.startsWith('::ffff:a9fe:')
+  );
+}
+
+export type VoiceUrlReason = 'scheme' | 'credentials' | 'query' | 'blocked-host' | 'https-required';
+
+export const VOICE_URL_NOTES: Record<VoiceUrlReason, string> = {
+  scheme:
+    'the voice url was not understood; name the scheme, http or https, and the cabinet plays silent until then\n',
+  credentials:
+    'the voice url cannot carry credentials; remove user and password, and the cabinet plays silent until then\n',
+  query:
+    'the voice url must be a plain base url without query parameters or fragments, and the cabinet plays silent until then\n',
+  'blocked-host':
+    'the voice url points to a blocked link-local or metadata host, and the cabinet plays silent until then\n',
+  'https-required':
+    'the voice url must use https for a remote worker when a token is set, and the cabinet plays silent until then\n',
+};
+
+export const VOICE_TOKEN_NOTE =
+  'VOICE_TOKEN contains control characters and was ignored; set a single-line bearer token\n';
+
+function diagnoseVoiceUrl(
+  raw: string,
+  hasToken = false,
+): { url: string; reason: null } | { url: null; reason: VoiceUrlReason } {
   try {
     const u = new URL(raw);
-    return u.protocol === 'http:' || u.protocol === 'https:' ? raw : null;
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return { url: null, reason: 'scheme' };
+    if (u.username !== '' || u.password !== '') return { url: null, reason: 'credentials' };
+    if (u.search !== '' || u.hash !== '') return { url: null, reason: 'query' };
+    if (isMetadataOrLinkLocalHost(u.hostname)) return { url: null, reason: 'blocked-host' };
+    if (hasToken && u.protocol === 'http:' && !isLoopbackHost(u.hostname)) {
+      return { url: null, reason: 'https-required' };
+    }
+    const cleanPath = u.pathname.replace(/\/+$/, '');
+    return { url: `${u.origin}${cleanPath}`, reason: null };
   } catch {
-    return null;
+    return { url: null, reason: 'scheme' };
   }
+}
+
+export function voiceUrlOf(raw: string, hasToken = false): string | null {
+  return diagnoseVoiceUrl(raw, hasToken).url;
 }
 
 /**
@@ -476,11 +616,12 @@ export function ghostEnv(
   const notes: string[] = [];
   const out: HeadlessOpts = {};
 
-  if (opts.fixture === undefined && setEnv(env.CABINET_FIXTURE)) out.fixture = env.CABINET_FIXTURE;
-  if (opts.tapesDir === undefined && setEnv(env.CABINET_TAPES)) out.tapesDir = env.CABINET_TAPES;
-  if (opts.tapesUserDir === undefined && setEnv(env.CABINET_TAPES_USER)) {
-    out.tapesUserDir = env.CABINET_TAPES_USER;
-  }
+  const fixture = trimmedEnv(env.CABINET_FIXTURE);
+  if (opts.fixture === undefined && fixture !== null) out.fixture = fixture;
+  const tapesDir = trimmedEnv(env.CABINET_TAPES);
+  if (opts.tapesDir === undefined && tapesDir !== null) out.tapesDir = tapesDir;
+  const tapesUserDir = trimmedEnv(env.CABINET_TAPES_USER);
+  if (opts.tapesUserDir === undefined && tapesUserDir !== null) out.tapesUserDir = tapesUserDir;
 
   const seed = wholeEnv(env.CABINET_SEED);
   if (opts.seed === undefined) {
@@ -503,35 +644,35 @@ export function ghostEnv(
     notes.push('CABINET_BOT is read by the typing cabinet only; this cabinet plays its own bot\n');
   }
 
-  // An operator who said nothing about the voice asked for no voice, and
-  // this used to leave `voiceUrl` undefined, which `headlessRound` reads as
-  // 'use the loopback default'. So every start outside the image — every
-  // `npx ... --mcp` — opened a probe at a port nobody had configured, and
-  // `speak` answered that no worker answers, which sends a client and an
-  // operator looking for a worker that was never asked for. The sentence
-  // written for this case, 'the voice is silent on this cabinet', was
-  // reachable only by setting the variable to the empty string. The loopback
-  // route stays exactly one variable away: DEFAULT_VOICE_URL is what
-  // VOICE_URL means when it is set to that bare default, not what silence
-  // means.
+  const envToken = trimmedEnv(env.VOICE_TOKEN);
+  let validEnvToken: string | null = null;
+  if (opts.voiceToken === undefined && envToken !== null) {
+    if (hasControlChars(envToken)) {
+      notes.push(VOICE_TOKEN_NOTE);
+    } else {
+      validEnvToken = envToken;
+      out.voiceToken = envToken;
+    }
+  }
+  const hasToken =
+    (typeof opts.voiceToken === 'string' &&
+      opts.voiceToken.trim() !== '' &&
+      !hasControlChars(opts.voiceToken.trim())) ||
+    validEnvToken !== null;
+
   if (opts.voiceUrl === undefined && env.VOICE_URL === undefined) out.voiceUrl = null;
   if (opts.voiceUrl === undefined && env.VOICE_URL !== undefined) {
     const raw = env.VOICE_URL.trim();
-    const url = raw === '' ? null : voiceUrlOf(raw);
-    // An empty VOICE_URL is the Catalog's own silent default and says
-    // nothing; one that cannot be read says so once and then plays silent.
-    if (raw !== '' && url === null) {
-      // The clause naming the scheme is the whole point of the note. The
-      // shape operators get wrong is a bare `host.docker.internal:7788`, and
-      // a line that said only that the value was wrong gave the operator
-      // most likely to meet it nothing to change. No digit, no path.
-      notes.push(
-        'the voice url was not understood; name the scheme, http or https, and the cabinet plays silent until then\n',
-      );
+    if (raw === '') {
+      out.voiceUrl = null;
+    } else {
+      const diagnosed = diagnoseVoiceUrl(raw, hasToken);
+      if (diagnosed.url === null) {
+        notes.push(VOICE_URL_NOTES[diagnosed.reason]);
+      }
+      out.voiceUrl = diagnosed.url;
     }
-    out.voiceUrl = url;
   }
-  if (opts.voiceToken === undefined && setEnv(env.VOICE_TOKEN)) out.voiceToken = env.VOICE_TOKEN;
 
   return { opts: { ...out, ...opts }, notes };
 }
@@ -621,11 +762,14 @@ export function stopOn(
 /** The two a container runtime and a terminal send; both are the same stop here. */
 export const STOP_SIGNALS: readonly NodeJS.Signals[] = ['SIGTERM', 'SIGINT'];
 
-export async function startStdio(opts: HeadlessOpts = {}): Promise<StdioServerTransport> {
+export async function startStdio(
+  opts: HeadlessOpts = {},
+  onShutdown?: (close: () => Promise<void>) => void,
+): Promise<StdioServerTransport> {
   checkCatalogListing();
   const read = ghostEnv(process.env, opts);
   for (const note of read.notes) warnLine(note);
-  const h = headlessRound(read.opts);
+  const h = headlessRound({ maxLog: 0, ...read.opts });
   const server = buildServer(h.cabinet);
   let last = Date.now();
   // A throw from the sim is a quiet round, never a dead server (see step-guard).
@@ -633,15 +777,31 @@ export async function startStdio(opts: HeadlessOpts = {}): Promise<StdioServerTr
   const step = guardStep(h.step, h.faults, warnLine);
   const timer = setInterval(() => {
     const now = Date.now();
-    const dt = Math.min(0.05, (now - last) / 1000);
+    const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
     last = now;
     step(dt);
   }, 33);
   timer.unref();
   const probeTimer = setInterval(h.probe, VOICE_PROBE_S * 1000);
   probeTimer.unref();
+  const clearTimers = () => {
+    clearInterval(timer);
+    clearInterval(probeTimer);
+  };
   const transport = new StdioServerTransport();
+  onShutdown?.(async () => {
+    clearTimers();
+    await transport.close();
+  });
   await server.connect(transport);
+  const prevOnClose = transport.onclose;
+  transport.onclose = () => {
+    try {
+      clearTimers();
+    } finally {
+      prevOnClose?.();
+    }
+  };
   process.stderr.write(tagged(`${SERVER_VERSION}: ${h.fixture}, tools listed\n`));
   return transport;
 }
@@ -658,13 +818,13 @@ if (invoked === fileURLToPath(import.meta.url)) {
   } else if (asked === '--help' || asked === '-h') {
     process.stdout.write(helpText());
   } else {
-    startStdio()
-      .then((transport) => {
-        stopOn(STOP_SIGNALS, () => transport.close());
-      })
-      .catch((err: unknown) => {
-        process.stderr.write(tagged(`${err instanceof Error ? err.message : String(err)}\n`));
-        process.exit(1);
-      });
+    let closeNow: (() => Promise<void>) | null = null;
+    stopOn(STOP_SIGNALS, () => closeNow?.());
+    startStdio({}, (shutdown) => {
+      closeNow = shutdown;
+    }).catch((err: unknown) => {
+      process.stderr.write(tagged(`${err instanceof Error ? err.message : String(err)}\n`));
+      process.exit(1);
+    });
   }
 }

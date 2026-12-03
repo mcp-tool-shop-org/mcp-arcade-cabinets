@@ -43,7 +43,7 @@ const FOG_FILL = 'rgba(76, 76, 106, 0.55)';
 const FOG_RIM = '#8a8ab0';
 const VEIL_FILL = 'rgba(52, 52, 82, 0.88)';
 const LAMP_LIT = '#e8c060';
-const LAMP_RIM = '#3a3a4a';
+const LAMP_RIM = '#6e6e86';
 const DROP_LAMP_FILL = '#f0d878';
 const DROP_SPREAD_FILL = '#7ec8c8';
 const DROP_RAPID_FILL = '#f0a04a';
@@ -250,8 +250,9 @@ function clamp01(n: number): number {
 }
 
 /** Monospace ~0.6em; wrap then mark a cut with an ellipsis. Words only. */
-function fitLines(text: string, fontPx: number, maxLines = 2): string[] {
-  const col = Math.max(1, Math.floor(TEXT_MAX / (fontPx * 0.6)));
+export function fitLines(text: string, fontPx: number, maxLines = 2): string[] {
+  const px = Number.isFinite(fontPx) && fontPx > 0 ? fontPx : 12;
+  const col = Math.max(1, Math.floor(TEXT_MAX / (px * 0.6)));
   if (text.length <= col) return [text];
   const lines: string[] = [];
   let rest = text;
@@ -273,6 +274,20 @@ function fitLines(text: string, fontPx: number, maxLines = 2): string[] {
   return lines;
 }
 
+function paintFitted(
+  ctx: DrawContext,
+  lines: readonly string[],
+  x: number,
+  y: number,
+  step: number,
+): number {
+  for (const line of lines) {
+    ctx.fillText(line, x, y);
+    y += step;
+  }
+  return y;
+}
+
 function paintLines(
   ctx: DrawContext,
   text: string,
@@ -282,12 +297,7 @@ function paintLines(
   step: number,
   maxLines = 2,
 ): number {
-  const lines = fitLines(text, fontPx, maxLines);
-  for (const line of lines) {
-    ctx.fillText(line, x, y);
-    y += step;
-  }
-  return y;
+  return paintFitted(ctx, fitLines(text, fontPx, maxLines), x, y, step);
 }
 
 /**
@@ -351,9 +361,9 @@ type Sprite = (key: SpriteKey, x: number, y: number, w: number, h: number) => bo
 
 /** Members draw as segments so a burst reads as a formation; a singleton is one block. */
 function drawFormation(rect: Rect, sprite: Sprite, enemy: Enemy): void {
-  const n = Math.max(1, enemy.members);
+  const n = Math.min(4, Math.max(1, enemy.members));
   const gap = n > 1 ? 2 : 0;
-  const bw = (enemy.w - gap * (n - 1)) / n;
+  const bw = Math.max(1, (enemy.w - gap * (n - 1)) / n);
   const native = SPRITE_NATIVE[enemy.sprite as SpriteKey];
   for (let i = 0; i < n; i++) {
     const x = enemy.x + i * (bw + gap);
@@ -538,12 +548,47 @@ export function renderRound(ctx: DrawContext, state: RoundState, opts: RenderOpt
   for (const drop of state.drops) {
     if (!drop.alive) continue;
     // The lamp and the spread have drawn sprites; the rapid and the pierce
-    // drops are a block in their own color until the art pass draws them.
+    // drops — plus all four kinds in rectangle fallback mode — pair color with
+    // a distinct second-channel mark matching the bezel's power grammar.
     const key = drop.kind === 'lamp' ? 'drop-lamp' : drop.kind === 'spread' ? 'drop-spread' : null;
     const dest = key ? nativeDest(drop, SPRITE_NATIVE[key]) : null;
     if (!key || !dest || !sprite(key, dest.x, dest.y, dest.w, dest.h)) {
       ctx.fillStyle = DROP_FILL[drop.kind] ?? DROP_SPREAD_FILL;
       rect(drop.x, drop.y, drop.w, drop.h);
+      const band = Math.max(1, Math.floor(drop.h / 3));
+      const midH = Math.max(1, drop.h - band * 2);
+      if (drop.kind === 'spread') {
+        // Horizontal bar matching the bezel's spread shape.
+        ctx.fillStyle = FIELD_FILL;
+        rect(drop.x, drop.y, drop.w, band);
+        rect(drop.x, drop.y + drop.h - band, drop.w, band);
+      } else if (drop.kind === 'pierce') {
+        // Notched square matching the bezel's pierce shape.
+        const notchW = Math.max(1, Math.floor(drop.w / 2));
+        ctx.fillStyle = FIELD_FILL;
+        rect(drop.x + drop.w - notchW, drop.y + band, notchW, midH);
+      } else if (drop.kind === 'lamp') {
+        // Hollow rim with lit core matching the bezel's lamp socket.
+        const inset = Math.max(1, Math.min(2, Math.floor(Math.min(drop.w, drop.h) / 4)));
+        const coreInset = inset + Math.max(1, Math.floor(Math.min(drop.w, drop.h) / 5));
+        ctx.fillStyle = FIELD_FILL;
+        rect(
+          drop.x + inset,
+          drop.y + inset,
+          Math.max(1, drop.w - inset * 2),
+          Math.max(1, drop.h - inset * 2),
+        );
+        if (drop.w > coreInset * 2 && drop.h > coreInset * 2) {
+          ctx.fillStyle = DROP_LAMP_FILL;
+          rect(
+            drop.x + coreInset,
+            drop.y + coreInset,
+            drop.w - coreInset * 2,
+            drop.h - coreInset * 2,
+          );
+        }
+      }
+      // `rapid` stays a solid square matching the bezel's rapid glyph.
     }
   }
 
@@ -583,10 +628,15 @@ export function renderRound(ctx: DrawContext, state: RoundState, opts: RenderOpt
     } else {
       // The catch, and the lost lamp, in the reveal's amber, low on the
       // field. A lamp is the one event that costs the player, and it used to
-      // be the only event in the game with no word at all.
+      // be the only event in the game with no word at all. Anchor the last
+      // line above the player ship so a wrapped two-line caption clears the
+      // hitbox rather than painting over it.
       ctx.fillStyle = REVEALED_FILL;
       ctx.font = '14px monospace';
-      paintLines(ctx, state.caption.text, 16, FIELD.height - BEZEL_H - 30, 14, 16, 2);
+      const lines = fitLines(state.caption.text, 14, 2);
+      const lastBaseline = Math.min(FIELD.height - BEZEL_H - 30, p.y - 12);
+      const startY = lastBaseline - Math.max(0, lines.length - 1) * 16;
+      paintFitted(ctx, lines, 16, startY, 16);
     }
   }
 

@@ -77,6 +77,7 @@ export { nextInt, nextUint32, shuffleInPlace, xmur3HashString, xmur3Mix } from '
 export {
   COMPACT_SEED_MASK,
   compactCodeChecksum,
+  diagnoseCompactCode,
   encodeCompactCode,
   normalizeCompactSeed,
   parseCompactCode,
@@ -125,7 +126,14 @@ export {
   type CreateSimOptions,
 } from './sim/sim';
 
-export { ReplayRecorder, decodeReplayPacket, encodeReplayPacket, runReplay } from './sim/replay';
+export {
+  MAX_REPLAY_PACKET_CHARS,
+  MAX_REPLAY_TICKS,
+  ReplayRecorder,
+  decodeReplayPacket,
+  encodeReplayPacket,
+  runReplay,
+} from './sim/replay';
 
 export {
   BOT_NAMES,

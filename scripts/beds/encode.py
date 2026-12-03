@@ -35,6 +35,7 @@ from __future__ import annotations
 import argparse
 import json
 import pathlib
+import sys
 
 import numpy as np
 import soundfile as sf
@@ -77,7 +78,11 @@ def write_at(path: pathlib.Path, x: np.ndarray, sr: int, fmt: str, subtype: str,
 
 def rung_for(x: np.ndarray, sr: int, fmt: str, subtype: str, kbps: int, scratch: pathlib.Path) -> float:
     """The compression_level that lands on `kbps`, by bisection, or Refused."""
+    if sr <= 0 or x.shape[0] <= 0:
+        raise Refused("cannot measure bitrate on an empty audio buffer")
     seconds = x.shape[0] / sr
+    if seconds <= 0:
+        raise Refused("cannot measure bitrate on a zero-length audio buffer")
     lo, hi = 0.0, 0.99
     best, best_err = None, 1e9
     probe = scratch / f"probe.{'mp3' if fmt == 'MP3' else 'opus'}"
@@ -139,7 +144,19 @@ def _report(
         return report
 
     fmt, subtype, kbps = SHIPPED
-    level = next(t["compression_level"] for t in trials if t["asked_kbps"] == kbps and t["format"] == fmt)
+    shipped = next(
+        (
+            t
+            for t in trials
+            if isinstance(t, dict) and t.get("asked_kbps") == kbps and t.get("format") == fmt
+        ),
+        None,
+    )
+    if shipped is None or "compression_level" not in shipped:
+        raise Refused(
+            f"encoding report lacks required {fmt} {kbps}k trial rung; re-run without --only"
+        )
+    level = shipped["compression_level"]
     written = {}
     for key in only or keys:
         y, s = sf.read(mastered / f"{key}.flac", always_2d=True, dtype="float64")
@@ -247,7 +264,11 @@ def main() -> int:
     only = [k for k in args.only.split(",") if k] or None
 
     print(f"{args.cabinet}: three encodings on the bed nearest the median length")
-    report = measure(args.cabinet, args.install, only)
+    try:
+        report = measure(args.cabinet, args.install, only)
+    except Refused as err:
+        print(f"REFUSED: {err}", file=sys.stderr)
+        return 1
     out = CABINETS[args.cabinet]["evidence"] / "encoding-report.json"
     out.write_text(json.dumps(report, indent=1), encoding="utf-8")
     print(f"report -> {out}")

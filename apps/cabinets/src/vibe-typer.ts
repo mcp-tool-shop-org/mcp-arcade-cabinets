@@ -52,6 +52,7 @@ import {
   PACE_MAX,
   PACE_MIN,
 } from '@mcp-arcade-cabinets/vibe-typer';
+import { bindCopyButton, buildShareUrl } from './clipboard';
 import { coarsePointer } from './pointer';
 import { LOCAL_SEATS, probeSeatModels } from './seats';
 import {
@@ -534,6 +535,7 @@ export interface VibeOpts {
   /** Integration snippets built from the bundled tapes (G30). */
   integration: Snippet[];
   onExit: () => void;
+  onRemount?: (mount: VibeMount) => void;
   /** True when the mount follows a click, so the sound may start at once. */
   startAudio: boolean;
   /**
@@ -746,12 +748,26 @@ function chromeTarget(t: EventTarget | null): boolean {
 }
 
 export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
+  let left = false;
   root.replaceChildren();
   const prefs = readVibePrefs();
   const storedWeak = readWeak();
   const agentName = cleanName(opts.agentName) || 'the agent';
-  /** Whether this player is typing on glass. Read once, at the mount. */
-  const onFinger = coarsePointer();
+  const pointerMq = (() => {
+    try {
+      return typeof matchMedia === 'function' ? matchMedia('(pointer: coarse)') : null;
+    } catch {
+      return null;
+    }
+  })();
+  /** Whether this player is typing on glass; updated dynamically on pointer changes. */
+  let onFinger = pointerMq ? pointerMq.matches === true : coarsePointer();
+  const onPointer = (e: MediaQueryListEvent) => {
+    onFinger = e.matches;
+  };
+  if (pointerMq && typeof pointerMq.addEventListener === 'function') {
+    pointerMq.addEventListener('change', onPointer);
+  }
 
   const state: RunState = createRun({
     seed: opts.seed,
@@ -901,8 +917,12 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
   const beatText = el('span', 'vibe-beat-word', words.beats[state.beat]);
   beatWord.append(beatText);
   const codeBox = el('div', 'vibe-code');
-  const tabHint = el('div', 'vibe-tab', 'Tab');
+  const tabHint = el('button', 'vibe-tab', 'Tab') as HTMLButtonElement;
+  tabHint.type = 'button';
+  tabHint.setAttribute('aria-label', 'accept completion');
   tabHint.hidden = true;
+  const lineSaid = el('span', 'offscreen');
+  liveStatus(lineSaid, 'editor prompt');
   /**
    * The one thing on a phone that raises a keyboard.
    *
@@ -929,7 +949,7 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
   typeBox.setAttribute('autocorrect', 'off');
   typeBox.spellcheck = false;
   typeBox.autocomplete = 'off';
-  editorPane.append(beatWord, codeBox, tabHint, typeBox);
+  editorPane.append(beatWord, codeBox, tabHint, lineSaid, typeBox);
 
   const canvas = el('canvas', 'vibe-preview');
   canvas.width = PREVIEW_W * PREVIEW_DPR;
@@ -942,9 +962,9 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
   panes.append(chatPane, editorPane, previewPane);
 
   const controls = el('div', 'row');
-  // One convention across both cabinets and the menu's own select: the button
-  // says the state in the select's words. 'Sound on' read as a promise and
-  // turned the sound off.
+  // One convention across all three cabinets and the menu's own select: the
+  // button says the state in the select's words. 'Sound on' read as a
+  // promise and turned the sound off.
   const soundWords = (off: boolean) => (off ? 'sound: off' : 'sound: on');
   const mute = el('button', undefined, soundWords(false));
   mute.type = 'button';
@@ -1055,6 +1075,7 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
     'muted',
     'Type what you see. Enter sends a line, Tab takes the rest when the faded text appears, hold Escape to leave.',
   );
+  hint.id = 'vibe-hint';
 
   wrap.append(board, panes, controls, statusRow, hint, back);
   root.append(wrap);
@@ -1062,6 +1083,7 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
 
   // ——— the state the shell keeps ————————————————————————————————————————————
   const ctx2d = canvas.getContext('2d');
+  if (!ctx2d) chromeWord('display: unavailable', true);
   // The painted device frames. A kind whose file is missing, slow, or broken
   // draws as `drawFrame`'s rectangles instead, so the game never waits on an
   // image and a Pages build without `vibe/frames/` still plays. Nothing here
@@ -1078,6 +1100,7 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
       img.addEventListener(
         'load',
         () => {
+          if (left) return;
           frames.set(kind, img);
           framesGone.delete(kind);
           chromeWord(ART_GONE, framesGone.size > 0);
@@ -1087,6 +1110,7 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
       img.addEventListener(
         'error',
         () => {
+          if (left) return;
           frames.delete(kind);
           framesGone.add(kind);
           chromeWord(ART_GONE, true);
@@ -1112,8 +1136,22 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
       const key = `${stack}/${kind}`;
       const img = new Image();
       img.decoding = 'async';
-      img.addEventListener('load', () => tiles.set(key, img), { once: true });
-      img.addEventListener('error', () => tiles.delete(key), { once: true });
+      img.addEventListener(
+        'load',
+        () => {
+          if (left) return;
+          tiles.set(key, img);
+        },
+        { once: true },
+      );
+      img.addEventListener(
+        'error',
+        () => {
+          if (left) return;
+          tiles.delete(key);
+        },
+        { once: true },
+      );
       img.src = `${import.meta.env.BASE_URL}vibe/tiles/${key}.png`;
     }
   };
@@ -1160,7 +1198,6 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
   /** Whether the quick sync is open, as the chat pane has read the events so far. */
   let syncOpen = false;
   let acc = 0;
-  let left = false;
   /**
    * A word for a live region, written only when it is not the word already
    * there. Ghost's helper, for the same reason: a region rewritten with the
@@ -1203,6 +1240,10 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
   let creepHeld = 0;
   let escSince = 0;
   let lastSig = '';
+  let announcedTarget = '';
+  let announcedBeat = state.beat;
+  let announcedCopilot = false;
+  let pendingRetry = false;
   const pieces: Piece[] = [];
   let specks: Speck[] = [];
   let shipped = false;
@@ -1270,9 +1311,9 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
    */
   const wakeAudio = () => {
     const ctxNow = audioCtx;
-    if (left || !ctxNow || ctxNow.state === 'running') return;
+    if (left || !ctxNow || ctxNow.state === 'running' || ctxNow.state === 'closed') return;
     const settled = (ok: boolean) => {
-      if (left) return;
+      if (left || ctxNow.state === 'closed') return;
       chromeWord(SOUND_ASLEEP, !(ok && ctxNow.state === 'running'));
     };
     try {
@@ -1339,6 +1380,7 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
   const onVisibility = () => {
     if (left) return;
     const away = document.visibilityState === 'hidden';
+    if (away) escSince = 0;
     audio?.setHidden(away);
     if (!away) wakeAudio();
   };
@@ -1419,11 +1461,24 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
     if (wasOn) stopTake();
     writeWord(voiceStat, NO_VOICE_WORD);
   };
-  const askHealth = opts.voice?.health ?? (() => voiceHealth({ url: '/voice', timeoutMs: 2000 }));
+  const askHealth =
+    opts.voice?.health ??
+    (() =>
+      voiceHealth({
+        url: '/voice',
+        timeoutMs: 2000,
+        fetchImpl: (input, init) => {
+          const signal = init?.signal
+            ? AbortSignal.any([init.signal, tagsCtl.signal])
+            : tagsCtl.signal;
+          return fetch(input, { ...init, signal });
+        },
+      }));
   const probeVoice = () => {
+    if (left || over) return;
     void askHealth()
       .then((h) => {
-        if (left) return;
+        if (left || over) return;
         if (h) {
           const firstUp = !workerUp && !voiceSawDown;
           workerUp = true;
@@ -1440,11 +1495,11 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
         markVoiceDown();
       })
       .catch(() => {
-        if (left) return;
+        if (left || over) return;
         markVoiceDown();
       })
       .finally(() => {
-        if (left) return;
+        if (left || over) return;
         voiceProbe = window.setTimeout(probeVoice, VOICE_PROBE_MS);
       });
   };
@@ -1652,7 +1707,7 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
       state.requestIndex,
       over ? 'over' : '',
     ].join('|');
-    if (sig === lastSig) return;
+    if (sig === lastSig && !pendingRetry) return;
     lastSig = sig;
     beatText.textContent = words.beats[state.beat];
     codeBox.replaceChildren();
@@ -1679,7 +1734,47 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
     } else {
       codeBox.append(el('div', 'vibe-line', ' '));
     }
-    tabHint.hidden = state.copilot === null || state.beat === 'request' || state.beat === 'ship';
+    const copilotReady =
+      state.copilot !== null && state.beat !== 'request' && state.beat !== 'ship';
+    tabHint.hidden = !copilotReady;
+    if (pendingRetry && state.target !== '') {
+      pendingRetry = false;
+      const retryLine = `hmm, retry: ${state.target}`;
+      writeWord(
+        lineSaid,
+        lineSaid.textContent === retryLine ? `hmm, try again: ${state.target}` : retryLine,
+      );
+      announcedTarget = state.target;
+      announcedBeat = state.beat;
+      announcedCopilot = copilotReady;
+    } else {
+      pendingRetry = false;
+      if (state.beat === 'creep' && announcedBeat !== 'creep') {
+        announcedBeat = 'creep';
+        announcedTarget = '';
+        announcedCopilot = false;
+        writeWord(lineSaid, 'one more line is coming');
+      } else if (
+        (state.beat === 'code' || state.beat === 'reply' || state.beat === 'sync') &&
+        state.target !== ''
+      ) {
+        const targetChanged = state.target !== announcedTarget || state.beat !== announcedBeat;
+        const copilotJustReady = copilotReady && !announcedCopilot;
+        if (targetChanged && copilotReady) {
+          writeWord(lineSaid, `${state.target}, completion ready`);
+        } else if (targetChanged) {
+          writeWord(lineSaid, state.target);
+        } else if (copilotJustReady) {
+          writeWord(lineSaid, 'completion ready, press Tab');
+        }
+        announcedTarget = state.target;
+        announcedBeat = state.beat;
+        announcedCopilot = copilotReady;
+      } else {
+        announcedBeat = state.beat;
+        announcedCopilot = false;
+      }
+    }
     keepCaretInView();
   };
 
@@ -1960,6 +2055,9 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
       });
     });
     for (const event of state.events) {
+      if (event.kind === 'hmm' || (event.kind === 'line' && !event.ok)) {
+        pendingRetry = true;
+      }
       if (event.kind === 'piece') {
         // The kind is read here because here is the only place the shipped
         // snippet is still in reach: `ship` pushes this event and the step
@@ -2033,6 +2131,9 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
   const markSeatDown = () => {
     daemon = 'down';
     seatModels = [];
+    seatCtl?.abort();
+    seatCtl = null;
+    seatBusy = false;
     seatBox.disabled = true;
     seatBox.checked = false;
     seatWhy.set(true);
@@ -2196,7 +2297,7 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
 
   /** One timer, armed from one place: two arms would double the probe's rate. */
   const armTags = (wait: number) => {
-    if (left || !seatOn) return;
+    if (left || over || !seatOn) return;
     if (tagsTimer) window.clearTimeout(tagsTimer);
     tagsTimer = window.setTimeout(probeTags, wait);
   };
@@ -2211,9 +2312,10 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
   let tagsFails = 0;
   const tagsWait = () => Math.min(TAGS_CAP_MS, TAGS_EVERY_MS * 2 ** Math.max(0, tagsFails - 1));
   const probeTags = () => {
+    if (left || over) return;
     void probeSeatModels({ signal: tagsCtl.signal, timeoutMs: TAGS_TIMEOUT_MS })
       .then((listed) => {
-        if (left || tagsCtl.signal.aborted) return;
+        if (left || over || tagsCtl.signal.aborted) return;
         if (listed.length === 0) {
           tagsFails += 1;
           markSeatDown();
@@ -2236,7 +2338,7 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
         }
       })
       .catch(() => {
-        if (left || tagsCtl.signal.aborted) return;
+        if (left || over || tagsCtl.signal.aborted) return;
         tagsFails += 1;
         markSeatDown();
       })
@@ -2245,6 +2347,7 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
         // there, and `markSeatDown` was reachable from nowhere else — so a
         // daemon that went away mid-run could never be noticed, the box
         // stayed checked and enabled, and the player had nothing to act on.
+        if (left || over) return;
         armTags(tagsWait());
       });
   };
@@ -2309,13 +2412,22 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
 
   const tick = (dt: number) => {
     if (left) return;
-    advance(dt);
-    runChat(dt);
-    drawBoard(dt);
+    const safeDt = Number.isFinite(dt) ? Math.max(0, dt) : 0;
+    if (over) {
+      drawPreview(safeDt);
+      return;
+    }
+    advance(safeDt);
+    if (over) {
+      drawPreview(safeDt);
+      return;
+    }
+    runChat(safeDt);
+    drawBoard(safeDt);
     drawEditor();
-    drawPreview(dt);
+    drawPreview(safeDt);
     if (shake > 0) {
-      shake = Math.max(0, shake - dt * 24);
+      shake = Math.max(0, shake - safeDt * 24);
       const x = (rng() * 2 - 1) * shake;
       const y = (rng() * 2 - 1) * shake;
       editorPane.style.transform = shake > 0.1 ? `translate(${x}px, ${y}px)` : '';
@@ -2330,7 +2442,7 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
     // stack asks once. In endless a stack change costs one fetch and a cross.
     audio?.setStack(planOf(state).stack);
     // A meeting is a breather: the bed drops to base tempo for it (Q3.7).
-    audio?.tick(dt, state.beat === 'sync' ? 1 : state.hype, hold);
+    audio?.tick(safeDt, state.beat === 'sync' ? 1 : state.hype, hold);
     if (escSince > 0) {
       const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
       if (now - escSince >= LEAVE_HOLD_MS) {
@@ -2344,10 +2456,14 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
   let raf = 0;
   let last = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const frame = (now: number) => {
-    const dt = Math.min(0.1, (now - last) / 1000);
-    last = now;
+    if (left) return;
+    const rawDt = Number.isFinite(now) ? (now - last) / 1000 : 0;
+    const dt = Math.max(0, Math.min(0.1, rawDt));
+    if (Number.isFinite(now)) last = now;
     tick(dt);
-    raf = requestAnimationFrame(frame);
+    if (!left && typeof requestAnimationFrame === 'function') {
+      raf = requestAnimationFrame(frame);
+    }
   };
   if (typeof requestAnimationFrame === 'function') raf = requestAnimationFrame(frame);
 
@@ -2361,7 +2477,7 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
     // cabinets' — and the standup's own buttons — dead to anyone not using a
     // mouse. Ghost's filter is this one; the typing cabinet's was missing
     // `button` and `label`.
-    if (chromeTarget(e.target)) return;
+    if (chromeTarget(e.target) && !(e.target === typeBox && e.key === 'Escape')) return;
     // The run is over: the standup is a page of buttons and nothing here is
     // typing any more, so no key is taken and none is canceled.
     if (over) return;
@@ -2395,8 +2511,12 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
     escSince = 0;
     if (held > 0 && held < LEAVE_HOLD_MS && !over) queue.push({ clear: true });
   };
+  const onWindowBlur = () => {
+    escSince = 0;
+  };
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
+  window.addEventListener('blur', onWindowBlur);
 
   // ——— the soft keyboard ————————————————————————————————————————————————————
   //
@@ -2463,17 +2583,27 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
   typeBox.addEventListener('beforeinput', onBoxBefore);
   typeBox.addEventListener('input', onBoxInput);
   typeBox.addEventListener('keydown', onBoxKey);
-  // A tap on the editor is a player asking for their keyboard. Only where the
-  // pointer is coarse: with a mouse, focus belongs to the pane as before.
-  const onPaneDown = () => {
-    if (!left && !over) typeBox.focus();
+  // A tap on the editor is a player asking for their keyboard when the
+  // pointer is coarse or arrives as touch (including mid-run tablet undocks).
+  const onPaneDown = (e: Event) => {
+    if (left || over) return;
+    const pe = e as PointerEvent;
+    if (onFinger || pe.pointerType === 'touch') typeBox.focus();
   };
-  if (onFinger) editorPane.addEventListener('pointerdown', onPaneDown);
+  editorPane.addEventListener('pointerdown', onPaneDown);
+  const onTabHintClick = () => {
+    if (left || over || state.copilot === null) return;
+    ensureAudio();
+    queue.push({ tab: true });
+    takeKeys();
+  };
+  tabHint.addEventListener('click', onTabHintClick);
 
   /** The field's keys, taken down. The standup drops them; so does leaving. */
   const dropKeys = () => {
     window.removeEventListener('keydown', onKeyDown);
     window.removeEventListener('keyup', onKeyUp);
+    window.removeEventListener('blur', onWindowBlur);
     typeBox.removeEventListener('beforeinput', onBoxBefore);
     typeBox.removeEventListener('input', onBoxInput);
     typeBox.removeEventListener('keydown', onBoxKey);
@@ -2541,6 +2671,7 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
 
   const retroPanel = (): HTMLElement => {
     const panel = el('section', 'vibe-retro');
+    panel.id = 'vibe-retro-panel';
     panel.append(el('h2', undefined, 'the retro'));
     const pairs = Object.entries(state.weakBigrams)
       .sort((a, b) => b[1] - a[1])
@@ -2552,7 +2683,17 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
       const top = pairs[0]![1];
       for (const [pair, count] of pairs) {
         const key = el('span', 'vibe-key', pair.replace(/ /g, '␣'));
-        key.style.opacity = String(0.35 + 0.65 * (count / top));
+        const spoken = pair.includes(' ')
+          ? [...pair].map((c) => (c === ' ' ? 'space' : c)).join(' ')
+          : pair;
+        key.setAttribute('aria-label', spoken);
+        const ratio = top > 0 ? count / top : 1;
+        // Scale border emphasis without dropping whole-element opacity so
+        // low-frequency keys keep >= 4.5:1 text contrast on #23232f.
+        const r = Math.round(94 + (232 - 94) * ratio);
+        const g = Math.round(94 + (160 - 94) * ratio);
+        const b = Math.round(118 + (74 - 118) * ratio);
+        key.style.borderColor = `rgb(${r}, ${g}, ${b})`;
         key.title = 'a pair worth another pass';
         map.append(key);
       }
@@ -2574,6 +2715,19 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
     // the key that would have ended it is no longer being listened for.
     dropKeys();
     escSince = 0;
+    seatCtl?.abort();
+    seatCtl = null;
+    seatBusy = false;
+    tagsCtl.abort();
+    if (tagsTimer) {
+      window.clearTimeout(tagsTimer);
+      tagsTimer = 0;
+    }
+    if (voiceProbe) {
+      window.clearTimeout(voiceProbe);
+      voiceProbe = 0;
+    }
+    stopTake();
     const plan = planOf(state);
     const runs = (prefs.runs ?? 0) + 1;
     writeVibePrefs({ runs, last: opts.seed });
@@ -2664,7 +2818,7 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
       leave();
       const { code: _was, ...rest } = opts;
       void _was;
-      mountVibeTyper(root, {
+      const nextMount = mountVibeTyper(root, {
         ...rest,
         ...(levelIndex === null ? {} : { levelIndex }),
         ...(code === undefined ? {} : { code }),
@@ -2672,6 +2826,7 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
         seed,
         startAudio: true,
       });
+      opts.onRemount?.(nextMount);
     };
     const row = el('div', 'row');
     const replay = el(
@@ -2686,23 +2841,54 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
       next.type = 'button';
       row.append(next);
     }
+    const copyBtn = el('button', undefined, 'Copy run code') as HTMLButtonElement;
+    copyBtn.type = 'button';
+    const shareBtn = el('button', undefined, 'Share link') as HTMLButtonElement;
+    shareBtn.type = 'button';
+    row.append(copyBtn, shareBtn);
     const back = el('button', undefined, 'Back to the cabinets');
     back.type = 'button';
     row.append(back);
     const offered = runs % RETRO_EVERY === 0;
     const retro = el('button', offered ? undefined : 'linky', 'Retro');
     retro.type = 'button';
+    retro.setAttribute('aria-expanded', 'false');
+    retro.setAttribute('aria-controls', 'vibe-retro-panel');
     if (!offered) retro.title = 'a quieter look at the run, if you want one';
     row.append(retro);
-    scene.append(row);
+    const standupStatus = el('span', 'offscreen', '');
+    liveStatus(standupStatus, 'standup status');
+    scene.append(row, standupStatus);
+    bindCopyButton({
+      button: copyBtn,
+      getValue: () => runCode,
+      status: standupStatus,
+      copiedText: 'Copied run code',
+      copiedStatus: 'copied run code',
+      unavailableText: 'Copy unavailable',
+      unavailableStatus: 'clipboard unavailable; copy the code above',
+      isDead: () => left || !scene.isConnected,
+    });
+    bindCopyButton({
+      button: shareBtn,
+      getValue: () => buildShareUrl('vibe', runCode),
+      status: standupStatus,
+      copiedText: 'Link copied',
+      copiedStatus: 'copied run link',
+      unavailableText: 'Share unavailable',
+      unavailableStatus: 'clipboard unavailable; copy the code above',
+      isDead: () => left || !scene.isConnected,
+    });
     let panel: HTMLElement | null = null;
     retro.addEventListener('click', () => {
       if (panel) {
         panel.remove();
         panel = null;
+        retro.setAttribute('aria-expanded', 'false');
         return;
       }
       panel = retroPanel();
+      retro.setAttribute('aria-expanded', 'true');
       scene.append(panel);
     });
     back.addEventListener('click', () => {
@@ -2746,6 +2932,10 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
     if (motionMq && typeof motionMq.removeEventListener === 'function') {
       motionMq.removeEventListener('change', onMotion);
     }
+    if (pointerMq && typeof pointerMq.removeEventListener === 'function') {
+      pointerMq.removeEventListener('change', onPointer);
+    }
+    tabHint.removeEventListener('click', onTabHintClick);
     audio?.end();
     audio?.close();
     audio = null;

@@ -4,10 +4,15 @@
 //   2. Rotation (with IRS on spawn)
 //   3. Horizontal Shift (DAS/ARR/DCD, suppressed on spawn frame 0, preserved across ARE/clear)
 //   4. Gravity (1/65536 G fixed-point sub-rows) & Soft/Hard Drop
-//   5. Lock Check (30f->20f->16f+, 14 move-resets Signal / 7 move-resets Slabs)
+//   5. Lock Check (30f->20f->16f->4f, 14 move-resets Signal / 7 move-resets Slabs)
 
 import { DEFAULT_PATTERNS, tierMetaOf, type CompactPatterns } from '../patterns';
-import { encodeCompactCode, normalizeCompactSeed, parseCompactCode } from './code';
+import {
+  diagnoseCompactCode,
+  encodeCompactCode,
+  normalizeCompactSeed,
+  parseCompactCode,
+} from './code';
 import {
   applyAnchorDamage,
   checkCompactUnquarantinedHazards,
@@ -20,6 +25,7 @@ import {
   resolveConductiveRows,
   settleAllColumns,
   syncQuarantineClearance,
+  type LineClearOutcome,
 } from './compaction';
 import { xmur3HashString, xmur3Mix } from './rng';
 import { BUFFER_ROWS, COLS, FLOOR_ROW, TOTAL_ROWS, canPlace, tryRotateActive } from './rotation';
@@ -231,10 +237,49 @@ function spawnNextPiece(state: SimState, heldMask: number, patterns: CompactPatt
 }
 
 export function createSim(opts: CreateSimOptions = {}): SimState {
+  if (opts === null || typeof opts !== 'object' || Array.isArray(opts)) {
+    throw new RangeError('invalid compact options (expected plain object)');
+  }
   const patterns = opts.patterns ?? DEFAULT_PATTERNS;
+  if (
+    opts.tier !== undefined &&
+    (typeof opts.tier !== 'number' ||
+      !Number.isInteger(opts.tier) ||
+      opts.tier < 0 ||
+      opts.tier > 3)
+  ) {
+    throw new RangeError(`invalid compact tier: ${String(opts.tier)} (expected integer 0..3)`);
+  }
+  if (opts.seed !== undefined && (typeof opts.seed !== 'number' || !Number.isFinite(opts.seed))) {
+    throw new RangeError(`invalid compact seed: ${String(opts.seed)} (expected finite number)`);
+  }
+  let dasOverride: number | null = null;
+  if (opts.dasOverride !== undefined && opts.dasOverride !== null) {
+    if (typeof opts.dasOverride !== 'number' || !Number.isInteger(opts.dasOverride)) {
+      throw new RangeError(
+        `invalid compact dasOverride: ${String(opts.dasOverride)} (expected integer or null)`,
+      );
+    }
+    dasOverride = Math.max(
+      patterns.physics.dasMinTicks,
+      Math.min(patterns.physics.dasMaxTicks, opts.dasOverride),
+    );
+  }
+  let arrOverride: number | null = null;
+  if (opts.arrOverride !== undefined && opts.arrOverride !== null) {
+    if (typeof opts.arrOverride !== 'number' || !Number.isInteger(opts.arrOverride)) {
+      throw new RangeError(
+        `invalid compact arrOverride: ${String(opts.arrOverride)} (expected integer or null)`,
+      );
+    }
+    arrOverride = Math.max(0, Math.min(10, opts.arrOverride));
+  }
   const parsed = opts.code !== undefined ? parseCompactCode(opts.code, patterns.words) : null;
   if (opts.code !== undefined && parsed === null) {
-    throw new Error('invalid compact replay code');
+    const reason = diagnoseCompactCode(opts.code, patterns.words);
+    throw new Error(
+      reason ? `invalid compact replay code: ${reason}` : 'invalid compact replay code',
+    );
   }
 
   const tier: Tier = parsed ? parsed.tier : (opts.tier ?? 0);
@@ -285,8 +330,8 @@ export function createSim(opts: CreateSimOptions = {}): SimState {
     dasCharge: 0,
     arrCounter: 0,
     dcdTimer: 0,
-    dasOverride: opts.dasOverride ?? null,
-    arrOverride: opts.arrOverride ?? null,
+    dasOverride,
+    arrOverride,
     compactBuffer: 0,
     clearTimer: 0,
     areTimer: 0,
@@ -354,6 +399,90 @@ function subCellTagFor(piece: ActivePiece, cellIdx: number): number {
   return piece.subTag & 7;
 }
 
+function maybeUpdateStateHash(state: SimState, patterns: CompactPatterns): void {
+  if (state.tick % patterns.physics.stateHashIntervalTicks === 0) {
+    state.stateHash = computeStateHash(state);
+  }
+}
+
+function beginLineClearPhase(
+  state: SimState,
+  clearOut: LineClearOutcome,
+  deltaEpochPoints: number,
+  resumeActive: boolean,
+  patterns: CompactPatterns,
+): void {
+  state.chain = 1;
+  if (state.chain > state.maxChain) state.maxChain = state.chain;
+  state.linesCleared += clearOut.clearedRows;
+  state.events.push({
+    kind: 'line_clear',
+    rows: clearOut.clearedRows,
+    summaryWeight: clearOut.summaryWeight,
+    vaporizedCells: clearOut.vaporizedCells,
+    chain: 1,
+  });
+  advanceEpochPoints(state, deltaEpochPoints, true, patterns);
+  syncQuarantineClearance(state);
+  state.phase = 'clear';
+  state.clearTimer = patterns.physics.lineSweepTicks;
+  state.resumeActiveAfterClear = resumeActive;
+}
+
+function resolveActiveOverlapAfterSettle(state: SimState, patterns: CompactPatterns): boolean {
+  const active = state.active;
+  if (!active) return true;
+  if (canPlace(state.grid, patterns.pieces, active.shape, active.x, active.y, active.rot)) {
+    return true;
+  }
+  for (let ny = active.y - 1; ny >= 0; ny--) {
+    if (canPlace(state.grid, patterns.pieces, active.shape, active.x, ny, active.rot)) {
+      active.y = ny;
+      active.subY = 0;
+      active.lockTimer = 0;
+      active.lowestY = ny;
+      active.resetsUsed = 0;
+      active.floorKickUsed = false;
+      return true;
+    }
+  }
+  const cause = determineLockOutCause(state, patterns);
+  state.phase = 'over';
+  state.topOutCause = cause;
+  state.active = null;
+  state.resumeActiveAfterClear = false;
+  state.events.push({ kind: 'top_out', cause });
+  return false;
+}
+
+function anchorHpSum(state: SimState): number {
+  return state.anchors[0].hp + state.anchors[1].hp + state.anchors[2].hp;
+}
+
+function handlePostSettle(
+  state: SimState,
+  patterns: CompactPatterns,
+  refreshIfNoClear: boolean,
+): boolean {
+  const clearOut = resolveConductiveRows(state, patterns);
+  if (clearOut.clearedRows > 0) {
+    beginLineClearPhase(
+      state,
+      clearOut,
+      clearOut.clearedRows * patterns.epochs.rowPoints,
+      state.active !== null,
+      patterns,
+    );
+    return true;
+  }
+  if (refreshIfNoClear) {
+    syncQuarantineClearance(state);
+    refreshPrimedState(state, patterns);
+  }
+  resolveActiveOverlapAfterSettle(state, patterns);
+  return state.phase === 'over';
+}
+
 function lockActivePiece(state: SimState, patterns: CompactPatterns): void {
   const piece = state.active;
   if (!piece) return;
@@ -412,32 +541,20 @@ function lockActivePiece(state: SimState, patterns: CompactPatterns): void {
   const clearOut = resolveConductiveRows(state, patterns);
 
   if (clearOut.clearedRows > 0) {
-    state.chain = 1;
-    if (state.chain > state.maxChain) state.maxChain = state.chain;
-    state.linesCleared += clearOut.clearedRows;
-    state.events.push({
-      kind: 'line_clear',
-      rows: clearOut.clearedRows,
-      summaryWeight: clearOut.summaryWeight,
-      vaporizedCells: clearOut.vaporizedCells,
-      chain: 1,
-    });
-    advanceEpochPoints(
+    beginLineClearPhase(
       state,
+      clearOut,
       patterns.epochs.piecePoints + clearOut.clearedRows * patterns.epochs.rowPoints,
-      true,
+      false,
       patterns,
     );
-    syncQuarantineClearance(state);
-    state.phase = 'clear';
-    state.clearTimer = patterns.physics.lineSweepTicks;
-    state.resumeActiveAfterClear = false;
     return;
   }
 
   advanceEpochPoints(state, patterns.epochs.piecePoints, false, patterns);
 
   // Process Anchor quarantine countdowns (2 piece locks after Hazard couples to live Anchor).
+  let anchorSettled = false;
   for (let i = 0; i < 3; i++) {
     const aIdx = i as 0 | 1 | 2;
     const a = state.anchors[aIdx];
@@ -464,6 +581,7 @@ function lockActivePiece(state: SimState, patterns: CompactPatterns): void {
         state.grid[hRow * COLS + a.col] = 0;
         settleColumnFromLock(state, a.col);
         applyAnchorDamage(state, aIdx, patterns);
+        anchorSettled = true;
         if (state.phase === 'over') return;
       }
     } else {
@@ -474,6 +592,21 @@ function lockActivePiece(state: SimState, patterns: CompactPatterns): void {
         locks: a.quarantineLocks,
       });
     }
+  }
+
+  if (anchorSettled) {
+    const anchorClear = resolveConductiveRows(state, patterns);
+    if (anchorClear.clearedRows > 0) {
+      beginLineClearPhase(
+        state,
+        anchorClear,
+        anchorClear.clearedRows * patterns.epochs.rowPoints,
+        false,
+        patterns,
+      );
+      return;
+    }
+    syncQuarantineClearance(state);
   }
 
   refreshPrimedState(state, patterns);
@@ -518,6 +651,11 @@ export function stepSim(
   state.events = [];
   if (state.phase === 'over') return;
 
+  stepLiveTick(state, rawMask, patterns);
+  maybeUpdateStateHash(state, patterns);
+}
+
+function stepLiveTick(state: SimState, rawMask: number, patterns: CompactPatterns): void {
   const mask = rawMask & 0xff;
   const pressed = mask & ~state.prevMask & 0xff;
   state.prevMask = mask;
@@ -556,6 +694,7 @@ export function stepSim(
           true,
           patterns,
         );
+        syncQuarantineClearance(state);
         state.clearTimer =
           state.chain >= patterns.physics.cascadeFastChain
             ? patterns.physics.cascadeFastTicks
@@ -564,17 +703,16 @@ export function stepSim(
         refreshPrimedState(state, patterns);
         state.chain = 0;
         if (state.resumeActiveAfterClear && state.active !== null) {
-          state.resumeActiveAfterClear = false;
-          state.phase = 'active';
+          if (resolveActiveOverlapAfterSettle(state, patterns)) {
+            state.resumeActiveAfterClear = false;
+            state.phase = 'active';
+          }
         } else {
           state.resumeActiveAfterClear = false;
           state.phase = 'are';
           state.areTimer = patterns.epochs.epochs[state.epochIndex]!.areTicks;
         }
       }
-    }
-    if (state.tick % patterns.physics.stateHashIntervalTicks === 0) {
-      state.stateHash = computeStateHash(state);
     }
     return;
   }
@@ -586,15 +724,9 @@ export function stepSim(
     updateDasChargeOnly(state, mask, patterns);
     state.areTimer -= 1;
     if (state.areTimer > 0) {
-      if (state.tick % patterns.physics.stateHashIntervalTicks === 0) {
-        state.stateHash = computeStateHash(state);
-      }
       return;
     }
     if (!spawnNextPiece(state, mask, patterns)) {
-      if (state.tick % patterns.physics.stateHashIntervalTicks === 0) {
-        state.stateHash = computeStateHash(state);
-      }
       return;
     }
     spawnedThisTick = true;
@@ -606,41 +738,25 @@ export function stepSim(
   if (state.compactBuffer > 0) {
     if (state.primed.chamberCount > 0) {
       state.compactBuffer = 0;
+      const hpBefore = anchorHpSum(state);
       const collapsed = executeCompaction(state, patterns);
       if (isOver()) return;
+      const fracturedDuringCompact = anchorHpSum(state) < hpBefore;
       if (collapsed) {
         advanceEpochPoints(state, patterns.epochs.compactPoints, true, patterns);
-        // If roof settling completed a horizontal conductive row, resolve step-cascade!
-        const postCompactClear = resolveConductiveRows(state, patterns);
-        if (postCompactClear.clearedRows > 0) {
-          state.chain = 1;
-          if (state.chain > state.maxChain) state.maxChain = 1;
-          state.linesCleared += postCompactClear.clearedRows;
-          state.events.push({
-            kind: 'line_clear',
-            rows: postCompactClear.clearedRows,
-            summaryWeight: postCompactClear.summaryWeight,
-            vaporizedCells: postCompactClear.vaporizedCells,
-            chain: 1,
-          });
-          advanceEpochPoints(
-            state,
-            postCompactClear.clearedRows * patterns.epochs.rowPoints,
-            true,
-            patterns,
-          );
-          state.phase = 'clear';
-          state.clearTimer = patterns.physics.lineSweepTicks;
-          state.resumeActiveAfterClear = state.active !== null;
-          return;
-        }
+      }
+      if (
+        (collapsed || fracturedDuringCompact) &&
+        handlePostSettle(state, patterns, !collapsed && fracturedDuringCompact)
+      ) {
+        return;
       }
     } else if ((pressed & INPUT_COMPACT) !== 0) {
       const fractured = checkCompactUnquarantinedHazards(state, patterns);
       if (fractured) {
         state.compactBuffer = 0;
         if (isOver()) return;
-        refreshPrimedState(state, patterns);
+        if (handlePostSettle(state, patterns, true)) return;
       } else {
         state.events.push({ kind: 'compact_whiff' });
       }
@@ -769,9 +885,6 @@ export function stepSim(
     }
     active.subY = 0;
     lockActivePiece(state, patterns);
-    if (state.tick % patterns.physics.stateHashIntervalTicks === 0) {
-      state.stateHash = computeStateHash(state);
-    }
     return;
   }
 
@@ -812,10 +925,6 @@ export function stepSim(
     }
   } else {
     active.lockTimer = 0;
-  }
-
-  if (state.tick % patterns.physics.stateHashIntervalTicks === 0) {
-    state.stateHash = computeStateHash(state);
   }
 }
 

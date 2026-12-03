@@ -2,8 +2,8 @@
 //   - idle:     never presses a button
 //   - naive:    pure 6-feature Dellacherie / El-Tetris stacker; never compacts; ignores Hazard tells
 //   - greedy:   presses Compact on the first eligible tick any >= 4-cell chamber primes; ignores T2 drift
-//   - tactical: 1-preview lookahead + 4 context-window terms, 15f cadence, 12% >=1G Hazard miss rate
-//   - oracle:   multi-preview beam search (width 10) across active + previews; zero latency
+//   - tactical: 1-preview lookahead + 4 context-window terms, 15f cadence, 12%/18%/22% >=1G Hazard miss rate
+//   - oracle:   multi-preview beam search (width 9->6) across active + previews; zero latency
 
 import { DEFAULT_PATTERNS, type CompactPatterns } from './patterns';
 import {
@@ -436,6 +436,7 @@ function evaluateContextTerms(
   targetX: number,
   landingY: number,
   patterns: CompactPatterns,
+  tacticalMode = false,
 ): number {
   const { grid, primed, anchors } = sim;
   let bonus = 0;
@@ -514,14 +515,18 @@ function evaluateContextTerms(
   // Term 3: hazardAnchorProximity (protect live Anchors, sanitize Hazards next to Noise)
   let anchorScore = 0;
   let anyCracked = false;
+  const hpWeight = tacticalMode ? 22.0 : 65.0;
+  const urgWeight = tacticalMode ? 42.0 : 110.0;
+  const softWeight = tacticalMode ? 26.0 : 72.0;
+  const proxPenalty = tacticalMode ? 10.0 : 36.0;
   for (let i = 0; i < 3; i++) {
     const a = anchors[i as 0 | 1 | 2];
-    anchorScore += a.hp * 65.0;
+    anchorScore += a.hp * hpWeight;
     if (a.hp === 1) anyCracked = true;
     if (a.hp > 0 && a.quarantineLocks > 0 && a.quarantineRow >= 0) {
       const hCell = grid[a.quarantineRow * COLS + a.col] ?? 0;
       if (!isCellPrimed(hCell)) {
-        anchorScore -= a.quarantineLocks === 1 ? 110.0 : 72.0;
+        anchorScore -= a.quarantineLocks === 1 ? urgWeight : softWeight;
       } else {
         anchorScore += 28.0;
       }
@@ -533,7 +538,7 @@ function evaluateContextTerms(
     for (let i = 0; i < 3; i++) {
       const a = anchors[i as 0 | 1 | 2];
       if (a.hp > 0 && Math.abs(targetX + 1 - a.col) <= 1) {
-        bonus -= 36.0;
+        bonus -= proxPenalty;
       }
     }
     bonus += primed.enclosedHazards * 18.0;
@@ -614,15 +619,26 @@ function shouldTacticalCompactNow(
     return false;
   }
 
-  // Never fracture a live Anchor holding an un-sanitized Hazard!
+  // Avoid fracturing a live Anchor holding an un-sanitized Hazard unless crisis height
+  // makes passive overflow likely and at most one live Anchor is compromised.
+  let unsafeAnchorCount = 0;
   for (let i = 0; i < 3; i++) {
     const a = state.anchors[i as 0 | 1 | 2];
     if (a.hp > 0) {
       const hRow = findCoupledHazardRow(state.grid, a.col);
       if (hRow >= 0 && !isCellPrimed(state.grid[hRow * COLS + a.col] ?? 0)) {
-        return false;
+        unsafeAnchorCount += 1;
       }
     }
+  }
+  if (unsafeAnchorCount > 0) {
+    if (
+      (visHeight >= 11 && unsafeAnchorCount === 1 && piecesSinceCompact >= 10) ||
+      (visHeight >= 13 && unsafeAnchorCount <= 2)
+    ) {
+      return true;
+    }
+    return false;
   }
 
   if (state.primed.framedCells >= 8 && piecesSinceCompact >= 14) return true;
@@ -649,10 +665,11 @@ function tacticalPerceivesClass(
 ): PieceClass {
   if (actualClass !== 'HAZARD') return actualClass;
   const epoch = patterns.epochs.epochs[state.epochIndex]!;
-  // 12% Hazard-tell miss rate at >= 1G!
+  // High-G Hazard-tell miss rate scales with gravity pressure (12% at 1G, 18% at 3G, 22% at 8G+).
   if (epoch.gravitySub >= patterns.physics.rowSub) {
+    const missRate = epoch.gravitySub >= 524288 ? 22 : epoch.gravitySub >= 196608 ? 18 : 12;
     const h = xmur3Mix(state.seed ^ 0x27d4eb2d, state.piecesLocked * 31 + pieceSalt);
-    if (h % 100 < 12) return 'SIGNAL';
+    if (h % 100 < missRate) return 'SIGNAL';
   }
   return 'HAZARD';
 }
@@ -725,7 +742,7 @@ function pickTacticalMove(
     if (out.dead) continue;
     const s1 =
       scoreDellacherie(computeDellacherie(out.nextState.grid, out.landingHeight, out.erodedCells)) +
-      evaluateContextTerms(out.nextState, perceivedActive, m.targetX, m.landingY, patterns);
+      evaluateContextTerms(out.nextState, perceivedActive, m.targetX, m.landingY, patterns, true);
     scored1.push({ move: m, sim: out.nextState, score1: s1 });
   }
 
@@ -760,7 +777,15 @@ function pickTacticalMove(
       const s2 =
         scoreDellacherie(
           computeDellacherie(out2.nextState.grid, out2.landingHeight, out2.erodedCells),
-        ) + evaluateContextTerms(out2.nextState, perceivedNext, nm.targetX, nm.landingY, patterns);
+        ) +
+        evaluateContextTerms(
+          out2.nextState,
+          perceivedNext,
+          nm.targetX,
+          nm.landingY,
+          patterns,
+          true,
+        );
       if (s2 > bestPly2) bestPly2 = s2;
     }
     const combined =
@@ -941,6 +966,9 @@ function pickOracleMove(state: SimState, patterns: CompactPatterns): CandidateMo
  * to execute each planned placement cleanly.
  */
 export function createBot(name: BotName, patterns: CompactPatterns = DEFAULT_PATTERNS): CompactBot {
+  if (!(BOT_NAMES as readonly string[]).includes(name)) {
+    throw new RangeError(`unknown bot ${String(name)}; expected one of: ${BOT_NAMES.join(', ')}`);
+  }
   if (name === 'idle') {
     return () => 0;
   }

@@ -1,4 +1,6 @@
 dist/
+coverage/
+junit.xml
 node_modules/
 fixtures/
 pnpm-lock.yaml

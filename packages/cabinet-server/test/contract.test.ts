@@ -230,6 +230,12 @@ describe('tools.vibe.json', () => {
     for (const name of ['product', 'ask', 'react'] as const) {
       expect(vibeToolDef(name).annotations.readOnlyHint, name).toBe(false);
     }
+    expect(vibeToolDef('ask').description).toContain('naming the rule it broke');
+    expect(vibeToolDef('ask').description).not.toContain('in one word');
+    expect(vibeToolDef('react').description).toContain('level currently being typed');
+    expect(vibeToolDef('react').inputSchema.properties.about?.description).toContain(
+      'level being typed',
+    );
   });
 
   it("bounds every box at the gate's own ceiling, not at twice it", () => {
@@ -303,6 +309,46 @@ describe('tools.vibe.json', () => {
     drift[0]!.description = 'something else';
     expect(() => assertCatalogTools(drift, VIBE_CONTRACT, 'catalog/tools.vibe.json')).toThrow(
       'catalog/tools.vibe.json: view.description',
+    );
+  });
+
+  it('compares properties and required order-independently and rejects unexpected extra keys', () => {
+    const ghost = JSON.parse(readFileSync(path.join(CATALOG, 'tools.json'), 'utf8')) as {
+      name: string;
+      inputSchema: {
+        properties: Record<string, Record<string, unknown>>;
+        required?: string[];
+      };
+      extra?: unknown;
+    }[];
+    const sayEntry = ghost.find((t) => t.name === 'say')!;
+    // Reorder property entries, keys inside property objects, and required array.
+    const reorderedProps: Record<string, Record<string, unknown>> = {};
+    for (const [k, v] of Object.entries(sayEntry.inputSchema.properties).reverse()) {
+      const reversedProp: Record<string, unknown> = {};
+      for (const [pk, pv] of Object.entries(v).reverse()) reversedProp[pk] = pv;
+      reorderedProps[k] = reversedProp;
+    }
+    sayEntry.inputSchema.properties = reorderedProps;
+    sayEntry.inputSchema.required = [...(sayEntry.inputSchema.required ?? [])].reverse();
+    expect(() => assertCatalogTools(ghost)).not.toThrow();
+
+    const extraEntry = JSON.parse(JSON.stringify(ghost)) as Record<string, unknown>[];
+    extraEntry[0]!.extra = true;
+    expect(() => assertCatalogTools(extraEntry)).toThrow(/fire\.extra/);
+
+    const extraSchema = JSON.parse(JSON.stringify(ghost)) as {
+      inputSchema: Record<string, unknown>;
+    }[];
+    extraSchema[0]!.inputSchema.extra = true;
+    expect(() => assertCatalogTools(extraSchema)).toThrow(/fire\.inputSchema\.extra/);
+
+    const extraProp = JSON.parse(JSON.stringify(ghost)) as {
+      inputSchema: { properties: Record<string, Record<string, unknown>> };
+    }[];
+    extraProp[0]!.inputSchema.properties.verb!.extra = true;
+    expect(() => assertCatalogTools(extraProp)).toThrow(
+      /fire\.inputSchema\.properties\.verb\.extra/,
     );
   });
 });

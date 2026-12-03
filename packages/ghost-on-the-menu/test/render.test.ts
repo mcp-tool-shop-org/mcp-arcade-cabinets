@@ -12,6 +12,7 @@ import {
   SPRITE_FILL,
   SPRITE_KEYS,
 } from '../src/index';
+import { fitLines } from '../src/render';
 import { PARKING_Y } from '../src/types';
 import type { Beat, Boss, DrawContext, Round, SpriteClass } from '../src/types';
 
@@ -133,19 +134,36 @@ describe('renderRound', () => {
     expect(ctx.texts.join('\n')).toMatch(/policy naive/);
   });
 
-  it('draws one lit lamp per life and the rest dark, as rectangles', () => {
+  it('draws one lit lamp per life and the rest dark with WCAG >= 3:1 rim contrast, as rectangles', () => {
     const state = createRoundState(roundOf([]));
     state.lives = 1;
     const ctx = recordingCtx();
     renderRound(ctx, state);
     const lit = ctx.calls.filter((c) => c.startsWith('rect #e8c060')).length;
-    // Lamp rims are at the left of the bezel; power sockets also use #3a3a4a.
+    // Lamp rims are at the left of the bezel; power sockets on the right also use #6e6e86.
     const lampXs = new Set([26, 40]);
     const rims = ctx.calls.filter(
-      (c) => c.startsWith('rect #3a3a4a ') && lampXs.has(Number(c.split(' ')[2])),
+      (c) => c.startsWith('rect #6e6e86 ') && lampXs.has(Number(c.split(' ')[2])),
+    ).length;
+    const powerRims = ctx.calls.filter(
+      (c) => c.startsWith('rect #6e6e86 ') && Number(c.split(' ')[2]) >= 400,
     ).length;
     expect(lit).toBe(1);
     expect(rims).toBe(2);
+    expect(powerRims).toBe(3);
+
+    const luminance = (hex: string) => {
+      const ch = [1, 3, 5].map((i) => {
+        const s = parseInt(hex.slice(i, i + 2), 16) / 255;
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * ch[0]! + 0.7152 * ch[1]! + 0.0722 * ch[2]!;
+    };
+    const contrast = (a: string, b: string) => {
+      const [l1, l2] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+      return (l1! + 0.05) / (l2! + 0.05);
+    };
+    expect(contrast('#6e6e86', '#181822')).toBeGreaterThanOrEqual(3);
   });
 
   it('shake moves the field and the shake-off toggle removes it; the bezel never moves', () => {
@@ -261,6 +279,23 @@ describe('caption paint', () => {
     ).toBe(true);
   });
 
+  it('shifts wrapped two-line low-field captions upward above the player ship (F-b51f0ded)', () => {
+    const state = createRoundState(roundOf([]));
+    state.caption = {
+      text: 'A falling drop settled onto the canopy before the next wave.',
+      t: 1,
+      kind: 'catch',
+    };
+    const ctx = recordingCtx();
+    renderRound(ctx, state);
+    const painted = ctx.calls.filter((c) => c.startsWith('text #e8a04a 16 '));
+    expect(painted).toHaveLength(2);
+    const ys = painted.map((c) => Number(c.split(' ')[3]));
+    expect(ys[0]).toBeLessThan(ys[1]!);
+    expect(ys[1]!).toBeLessThanOrEqual(state.player.y - 12);
+    expect(ys).toEqual([300, 316]);
+  });
+
   it('draws the end-scene voice line above the furniture, never a digit', () => {
     const state = createRoundState(roundOf([]));
     state.scene = {
@@ -306,6 +341,28 @@ describe('caption paint', () => {
     const a = recordingCtx();
     renderRound(a, state);
     expect(a.calls.some((c) => c.startsWith('rect #f0d878 100 80 14 14'))).toBe(true);
+  });
+
+  it('draws distinct second-channel marks per drop kind in rectangle fallback mode (F-66494a6c)', () => {
+    const stripColor = (call: string) => call.replace(/^rect \S+ /, '');
+    const marks = (kind: 'lamp' | 'spread' | 'rapid' | 'pierce') => {
+      const bare = createRoundState(roundOf([]));
+      const withDrop = createRoundState(roundOf([]));
+      withDrop.drops.push({ kind, x: 100, y: 80, w: 14, h: 14, alive: true });
+      const ctx0 = recordingCtx();
+      const ctx1 = recordingCtx();
+      renderRound(ctx0, bare);
+      renderRound(ctx1, withDrop);
+      return ctx1.calls.filter((c) => !ctx0.calls.includes(c)).map(stripColor);
+    };
+    const signatures = (['lamp', 'spread', 'rapid', 'pierce'] as const).map((k) =>
+      marks(k).join('|'),
+    );
+    expect(new Set(signatures).size).toBe(4);
+    expect(marks('rapid')).toHaveLength(1);
+    expect(marks('spread').length).toBeGreaterThan(1);
+    expect(marks('pierce').length).toBeGreaterThan(1);
+    expect(marks('lamp').length).toBeGreaterThan(1);
   });
 });
 
@@ -492,5 +549,33 @@ describe('the bezel says what is live, and the scene says how it ended', () => {
     expect(ending).toBeGreaterThan(closing);
     expect(tape).toBeGreaterThan(ending);
     for (const line of ctx.texts) expect(line).not.toMatch(/\d/);
+  });
+
+  it('never draws negative segment widths for large collapsed grid formations (F-0ffc7e14)', () => {
+    const state = createRoundState(roundOf([beat({ id: 'g0', lie: false, members: 40 })]));
+    const rects: { w: number; h: number }[] = [];
+    const ctx: DrawContext = {
+      fillStyle: '#000000',
+      font: '14px sans-serif',
+      fillRect(_x: number, _y: number, w: number, h: number) {
+        rects.push({ w, h });
+      },
+      fillText() {},
+    };
+    renderRound(ctx, state);
+    expect(rects.length).toBeGreaterThan(0);
+    for (const r of rects) {
+      expect(r.w).toBeGreaterThan(0);
+      expect(r.h).toBeGreaterThan(0);
+    }
+  });
+
+  it('clamps non-positive or NaN fontPx in fitLines so long text still wraps (F-742e5443)', () => {
+    const longText = 'word '.repeat(250).trim();
+    for (const px of [0, -8, Number.NaN]) {
+      const lines = fitLines(longText, px, 2);
+      expect(lines).toHaveLength(2);
+      expect(lines[1]).toMatch(/…$/);
+    }
   });
 });

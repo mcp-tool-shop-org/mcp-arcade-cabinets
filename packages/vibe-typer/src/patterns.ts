@@ -735,12 +735,17 @@ function loadCabinet(raw: unknown): CabinetSet {
   return { name, tagline, agentName, voice, words };
 }
 
+const MAX_LISTED_LEVELS = 32;
+
 function loadLevels(raw: unknown): LevelsSet {
   const file = 'levels.json';
   const obj = asRecord(raw, file, 'levels');
   const rows = asArray(req(obj, file, 'levels'), file, 'levels');
   if (rows.length < 8)
     fail(file, 'levels', `the ladder carries at least 8 levels (${rows.length})`);
+  if (rows.length > MAX_LISTED_LEVELS) {
+    fail(file, 'levels', `the ladder carries at most ${MAX_LISTED_LEVELS} levels (${rows.length})`);
+  }
   const ids = new Set<string>();
   const levels = rows.map((row, i) => {
     const rec = asRecord(row, file, `levels.${i}`);
@@ -947,12 +952,16 @@ function loadScore(raw: unknown): ScoreSet {
     return { name, at: threshold };
   });
   const hardcoreRaw = asRecord(req(obj, file, 'hardcore'), file, 'hardcore');
+  const hypeCap = asPositive(
+    at(hardcoreRaw, 'hypeCap', file, 'hardcore.hypeCap'),
+    file,
+    'hardcore.hypeCap',
+  );
+  if (hypeCap < 1) {
+    fail(file, 'hardcore.hypeCap', 'the hardcore hype cap is 1 or more');
+  }
   const hardcore = {
-    hypeCap: asPositive(
-      at(hardcoreRaw, 'hypeCap', file, 'hardcore.hypeCap'),
-      file,
-      'hardcore.hypeCap',
-    ),
+    hypeCap,
     shipMultiplier: asPositive(
       at(hardcoreRaw, 'shipMultiplier', file, 'hardcore.shipMultiplier'),
       file,
@@ -1167,8 +1176,14 @@ function loadPools(raw: unknown, file: string, key: string): Record<string, stri
   const obj = asRecord(raw, file, key);
   const out: Record<string, string[]> = {};
   for (const name of Object.keys(obj)) {
+    if (name === '__proto__') fail(file, key, 'a pool name cannot be __proto__');
     if (name.trim() === '') fail(file, key, 'a name is a non-empty string');
-    out[name] = loadLines(obj[name], file, `${key}.${name}`, 1);
+    Object.defineProperty(out, name, {
+      value: loadLines(obj[name], file, `${key}.${name}`, 1),
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
   }
   return out;
 }

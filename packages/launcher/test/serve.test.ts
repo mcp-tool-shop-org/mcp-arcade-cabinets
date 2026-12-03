@@ -8,13 +8,16 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
+  ceilingLine,
   checkSeatUrl,
+  CLAUDE_CALL_CEILING,
   createCabinetServer,
   DARK,
   faultLine,
   listenFrom,
   listenLines,
   ListenTrouble,
+  ownFetchSite,
   ownHost,
   ownOrigin,
   parseEndlessView,
@@ -25,6 +28,7 @@ import {
   retiredLine,
   seatHaltLines,
   seatWatch,
+  serveFile,
   troubleLine,
 } from '../src/serve';
 
@@ -646,11 +650,22 @@ describe('a request addressed to somebody else', () => {
 describe('reading a request body', () => {
   function fakeRequest() {
     const handlers = new Map<string, ((value?: unknown) => void)[]>();
-    const state = { destroyed: false };
+    const state = { destroyed: false, paused: false };
     const req = {
+      complete: false,
       on(event: string, handler: (value?: unknown) => void) {
         handlers.set(event, [...(handlers.get(event) ?? []), handler]);
         return req;
+      },
+      off(event: string, handler: (value?: unknown) => void) {
+        handlers.set(
+          event,
+          (handlers.get(event) ?? []).filter((h) => h !== handler),
+        );
+        return req;
+      },
+      pause() {
+        state.paused = true;
       },
       destroy() {
         state.destroyed = true;
@@ -659,7 +674,7 @@ describe('reading a request body', () => {
     return {
       req: req as unknown as Parameters<typeof readBody>[0],
       emit: (event: string, value?: unknown) => {
-        for (const handler of handlers.get(event) ?? []) handler(value);
+        for (const handler of [...(handlers.get(event) ?? [])]) handler(value);
       },
       state,
     };
@@ -674,12 +689,13 @@ describe('reading a request body', () => {
     expect(await read).toEqual({ ok: Buffer.from('half a body') });
   });
 
-  it('says the cap was passed, and stops reading', async () => {
+  it('says the cap was passed, pauses reading, and leaves the socket open for 413', async () => {
     const fake = fakeRequest();
     const read = readBody(fake.req, 4);
     fake.emit('data', Buffer.from('too much'));
     expect(await read).toEqual({ tooLarge: true });
-    expect(fake.state.destroyed).toBe(true);
+    expect(fake.state.paused).toBe(true);
+    expect(fake.state.destroyed).toBe(false);
   });
 
   it('says the request went away, which is not the same as too large', async () => {
@@ -693,6 +709,18 @@ describe('reading a request body', () => {
     const second = readBody(gone.req, 1024);
     gone.emit('aborted');
     expect(await second).toEqual({ broken: true });
+
+    const closed = fakeRequest();
+    const third = readBody(closed.req, 1024);
+    closed.emit('close');
+    expect(await third).toEqual({ broken: true });
+  });
+
+  it('times out a stalled body cleanly', async () => {
+    const slow = fakeRequest();
+    const read = readBody(slow.req, 1024, 25);
+    expect(await read).toEqual({ timedOut: true });
+    expect(slow.state.paused).toBe(true);
   });
 });
 
@@ -1232,5 +1260,562 @@ describe('the shape every halt takes', () => {
       expect(lines[lines.length - 2]).toBe('');
       expect(lines[lines.length - 1]?.startsWith('next: ')).toBe(true);
     }
+  });
+});
+
+describe('CSRF, chunked 413, status probes, file guards, and endless ceiling', () => {
+  it('enforces Sec-Fetch-Site and Content-Type on proxied POSTs', async () => {
+    expect(ownFetchSite(undefined)).toBe(true);
+    expect(ownFetchSite('same-origin')).toBe(true);
+    expect(ownFetchSite('none')).toBe(true);
+    for (const bad of ['cross-site', 'same-site', ['same-origin', 'cross-site']]) {
+      expect(ownFetchSite(bad as string | string[]), String(bad)).toBe(false);
+    }
+
+    seen.length = 0;
+    const crossSite = await fetch(`${base}/cabinet/say`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'sec-fetch-site': 'cross-site' },
+      body: '{}',
+    });
+    expect(crossSite.status).toBe(403);
+    expect(await crossSite.json()).toEqual({ error: 'wrong origin' });
+
+    const formPost = await fetch(`${base}/ollama/api/chat`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: 'model=x',
+    });
+    expect(formPost.status).toBe(415);
+    expect(await formPost.json()).toEqual({ error: 'json only' });
+
+    const voiceForm = await fetch(`${base}/voice/speak`, {
+      method: 'POST',
+      headers: { 'content-type': 'text/plain' },
+      body: 'hi',
+    });
+    expect(voiceForm.status).toBe(415);
+    expect(seen).toEqual([]);
+  });
+
+  it('answers chunked oversized POSTs with 413 JSON rather than dropping the socket', async () => {
+    const moduleDir = await mkdtemp(path.join(os.tmpdir(), 'chunked-413-'));
+    await writeFile(
+      path.join(moduleDir, 'seat.mjs'),
+      'export async function askEndlessFor() { return {}; }\n',
+      'utf8',
+    );
+    const srv = createCabinetServer({
+      playDir: play,
+      sayModule: DARK,
+      endlessModule: path.join(moduleDir, 'seat.mjs'),
+      ollamaUrl: upstreamBase,
+      voiceUrl: null,
+      voiceToken: null,
+      anthropicKey: null,
+    });
+    const port = await listenFrom(srv, 25_461);
+    const body = JSON.stringify({ filler: 'x'.repeat(40 * 1024) });
+    try {
+      const raw = await new Promise<string>((resolve, reject) => {
+        const socket = connect(port, '127.0.0.1', () => {
+          socket.write(
+            `POST /cabinet/endless HTTP/1.1\r\n` +
+              `Host: 127.0.0.1:${port}\r\n` +
+              `Content-Type: application/json\r\n` +
+              `Connection: close\r\n` +
+              `Transfer-Encoding: chunked\r\n\r\n`,
+          );
+          socket.write(`${body.length.toString(16)}\r\n${body}\r\n0\r\n\r\n`);
+        });
+        const chunks: Buffer[] = [];
+        socket.on('data', (c: Buffer) => chunks.push(c));
+        socket.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+        socket.on('error', reject);
+        socket.setTimeout(5000, () => {
+          socket.destroy();
+          reject(new Error('timeout'));
+        });
+      });
+      expect(raw.split('\r\n')[0]).toMatch(/^HTTP\/1\.1 413 /);
+      expect(raw).toContain('"error":"too large"');
+      expect(raw).toContain('"at most 32 KB"');
+    } finally {
+      await new Promise<void>((r) => srv.close(() => r()));
+      await rm(moduleDir, { recursive: true, force: true });
+    }
+  });
+
+  it('checks res.ok in statusRoute probes', async () => {
+    const failing = createServer((_req, res) => {
+      res.statusCode = 500;
+      res.end('nope');
+    });
+    const failPort = await listenFrom(failing, 25_511);
+    const srv = createCabinetServer({
+      playDir: play,
+      sayModule: null,
+      endlessModule: null,
+      ollamaUrl: `http://127.0.0.1:${failPort}`,
+      voiceUrl: `http://127.0.0.1:${failPort}`,
+      voiceToken: null,
+      anthropicKey: null,
+    });
+    const port = await listenFrom(srv, 25_611);
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/status`);
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as {
+        ollama: { ok: boolean; error?: string };
+        voice: { ok: boolean; error?: string };
+      };
+      expect(body.ollama.ok).toBe(false);
+      expect(body.ollama.error).toBe('HTTP 500');
+      expect(body.voice.ok).toBe(false);
+      expect(body.voice.error).toBe('HTTP 500');
+
+      const badHost = await rawGet(port, '/status', ['Host: evil.example.com']);
+      expect(badHost.split('\r\n')[0]).toMatch(/^HTTP\/1\.1 403 /);
+      expect(badHost).toContain('application/json');
+      expect(badHost).toContain('"wrong host"');
+    } finally {
+      await new Promise<void>((r) => srv.close(() => r()));
+      await new Promise<void>((r) => failing.close(() => r()));
+    }
+  });
+
+  it('returns text/plain 404 for a directory without index.html and empty body for HEAD', async () => {
+    const res = await fetch(`${base}/sprites`);
+    expect(res.status).toBe(404);
+    expect(res.headers.get('content-type')).toBe('text/plain; charset=utf-8');
+    expect(await res.text()).toContain('this cabinet has nothing at /sprites');
+
+    const head = await fetch(`${base}/`, { method: 'HEAD' });
+    expect(head.status).toBe(200);
+    expect(head.headers.get('content-type')).toBe('text/html; charset=utf-8');
+    expect(await head.text()).toBe('');
+  });
+
+  it('enforces CLAUDE_CALL_CEILING and passes AbortSignal on endlessRoute', async () => {
+    const moduleDir = await mkdtemp(path.join(os.tmpdir(), 'endless-ceiling-'));
+    const seenKeys: (string | null)[] = [];
+    let sawSignal = false;
+    await writeFile(
+      path.join(moduleDir, 'seat.mjs'),
+      [
+        'export async function askEndlessFor(_view, opts) {',
+        '  globalThis.__endlessCheck?.(opts);',
+        '  return { request: { ask: "ok", code: "x = 1", title: "t", notes: [] }, tier: "local", model: "m", ms: 1, suppressed: false };',
+        '}',
+      ].join('\n'),
+      'utf8',
+    );
+    (globalThis as Record<string, unknown>).__endlessCheck = (o: {
+      anthropicKey: string | null;
+      signal?: AbortSignal;
+    }) => {
+      seenKeys.push(o.anthropicKey);
+      if (o.signal instanceof AbortSignal) sawSignal = true;
+    };
+    const trouble: string[] = [];
+    const srv = createCabinetServer({
+      playDir: play,
+      sayModule: DARK,
+      endlessModule: path.join(moduleDir, 'seat.mjs'),
+      ollamaUrl: upstreamBase,
+      voiceUrl: null,
+      voiceToken: null,
+      anthropicKey: 'sk-test-ceiling',
+      onTrouble: (line) => trouble.push(line),
+    });
+    expect(srv.headersTimeout).toBe(10_000);
+    expect(srv.requestTimeout).toBe(135_000);
+    const port = await listenFrom(srv, 25_711);
+    const view = {
+      product: 'a diary for houseplants',
+      stack: 'python',
+      bandMin: 1,
+      bandMax: 2,
+      recent: [],
+      weak: [],
+      newLevel: false,
+    };
+    try {
+      // Wait out SAY_MIN_INTERVAL_MS between calls using fake timers? No, test a few? Wait: 42 * 400ms = 16.8s!
+      // Use vi.useFakeTimers? Careful with real socket I/O under fake timers!
+      // Instead of sleeping 16.8s, test Date.now spy so we stay fast (<50ms)!
+      let fakeNow = 1_000_000;
+      const origNow = Date.now;
+      Date.now = () => {
+        fakeNow += 500;
+        return fakeNow;
+      };
+      try {
+        for (let i = 0; i < CLAUDE_CALL_CEILING + 2; i += 1) {
+          const r = await fetch(`http://127.0.0.1:${port}/cabinet/endless`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ view }),
+          });
+          expect(r.status).toBe(200);
+        }
+      } finally {
+        Date.now = origNow;
+      }
+      expect(sawSignal).toBe(true);
+      expect(seenKeys.slice(0, CLAUDE_CALL_CEILING).every((k) => k === 'sk-test-ceiling')).toBe(
+        true,
+      );
+      expect(seenKeys.slice(CLAUDE_CALL_CEILING)).toEqual([null, null]);
+      expect(trouble).toEqual([ceilingLine(CLAUDE_CALL_CEILING)]);
+    } finally {
+      delete (globalThis as Record<string, unknown>).__endlessCheck;
+      await new Promise<void>((r) => srv.close(() => r()));
+      await rm(moduleDir, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects credentials, queries, and fragments in checkSeatUrl', () => {
+    expect(checkSeatUrl('OLLAMA_URL', 'http://user:secret@127.0.0.1:11434')).toBe(
+      'OLLAMA_URL must not embed credentials',
+    );
+    expect(checkSeatUrl('VOICE_URL', 'http://127.0.0.1:7788?foo=1')).toContain(
+      'must not include a query or fragment',
+    );
+    expect(checkSeatUrl('VOICE_URL', 'http://127.0.0.1:7788#frag')).toContain(
+      'must not include a query or fragment',
+    );
+  });
+
+  it('fails closed on upstream redirects and reports 401/5xx once instead of healthy', async () => {
+    let mode: 'redirect' | '401' | '500' | '200' = 'redirect';
+    const quirky = createServer((_req, res) => {
+      if (mode === 'redirect') {
+        res.statusCode = 302;
+        res.setHeader('location', 'http://127.0.0.1:1/');
+        res.end();
+        return;
+      }
+      if (mode === '401') {
+        res.statusCode = 401;
+        res.end('unauthorized');
+        return;
+      }
+      if (mode === '500') {
+        res.statusCode = 500;
+        res.end('oops');
+        return;
+      }
+      res.statusCode = 200;
+      res.setHeader('content-type', 'application/json');
+      res.end('{"ok":true}');
+    });
+    const qPort = await listenFrom(quirky, 25_811);
+    const trouble: string[] = [];
+    const srv = createCabinetServer({
+      playDir: play,
+      sayModule: DARK,
+      endlessModule: DARK,
+      ollamaUrl: `http://127.0.0.1:${qPort}`,
+      voiceUrl: `http://127.0.0.1:${qPort}`,
+      voiceToken: 'tok',
+      anthropicKey: null,
+      onTrouble: (line) => trouble.push(line),
+    });
+    const port = await listenFrom(srv, 25_911);
+    try {
+      const rRedir = await fetch(`http://127.0.0.1:${port}/ollama/api/tags`);
+      expect(rRedir.status).toBe(502);
+
+      mode = '401';
+      const r401a = await fetch(`http://127.0.0.1:${port}/voice/stats`);
+      const r401b = await fetch(`http://127.0.0.1:${port}/voice/stats`);
+      expect(r401a.status).toBe(401);
+      expect(r401b.status).toBe(401);
+
+      mode = '200';
+      const r200 = await fetch(`http://127.0.0.1:${port}/voice/stats`);
+      expect(r200.status).toBe(200);
+
+      mode = '500';
+      const r500 = await fetch(`http://127.0.0.1:${port}/voice/stats`);
+      expect(r500.status).toBe(500);
+
+      expect(trouble).toEqual([
+        `the daemon at http://127.0.0.1:${qPort} did not answer`,
+        `the voice worker at http://127.0.0.1:${qPort} refused the bearer token (HTTP 401)`,
+        `the voice worker at http://127.0.0.1:${qPort} is answering again`,
+        `the voice worker at http://127.0.0.1:${qPort} answered HTTP 500`,
+      ]);
+    } finally {
+      await new Promise<void>((r) => srv.close(() => r()));
+      await new Promise<void>((r) => quirky.close(() => r()));
+    }
+  });
+
+  it('rejects malformed cabinet-server bundles missing expected exports', async () => {
+    const moduleDir = await mkdtemp(path.join(os.tmpdir(), 'bad-bundle-'));
+    await writeFile(path.join(moduleDir, 'bad.mjs'), 'export const nope = 1;\n', 'utf8');
+    const trouble: string[] = [];
+    const srv = createCabinetServer({
+      playDir: play,
+      sayModule: path.join(moduleDir, 'bad.mjs'),
+      endlessModule: path.join(moduleDir, 'bad.mjs'),
+      ollamaUrl: upstreamBase,
+      voiceUrl: null,
+      voiceToken: null,
+      anthropicKey: null,
+      onTrouble: (line) => trouble.push(line),
+    });
+    const port = await listenFrom(srv, 26_011);
+    try {
+      const sayRes = await fetch(`http://127.0.0.1:${port}/cabinet/say`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          view: {
+            kind: 'menu',
+            hp: 'mid',
+            column: 'left',
+            stick: 'still',
+            motion: 'x',
+            wave: 'poison',
+          },
+        }),
+      });
+      expect(sayRes.status).toBe(503);
+      expect(await sayRes.json()).toEqual({
+        error: 'malformed cabinet server',
+        hint: 'rebuild dist/cabinet-server.js',
+      });
+
+      const endRes = await fetch(`http://127.0.0.1:${port}/cabinet/endless`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          view: {
+            product: 'houseplants',
+            stack: 'python',
+            bandMin: 1,
+            bandMax: 2,
+            recent: [],
+            weak: [],
+            newLevel: false,
+          },
+        }),
+      });
+      expect(endRes.status).toBe(503);
+      expect(trouble).toEqual([
+        'the bundled cabinet server is malformed (missing askSayFor)',
+        'the bundled cabinet server is malformed (missing askEndlessFor)',
+      ]);
+    } finally {
+      await new Promise<void>((r) => srv.close(() => r()));
+      await rm(moduleDir, { recursive: true, force: true });
+    }
+  });
+
+  it('enforces GET/HEAD on /status, caps listenFrom at 65535, and returns 408 on stalled bodies', async () => {
+    const statusPost = await fetch(`${base}/status`, { method: 'POST', body: '{}' });
+    expect(statusPost.status).toBe(405);
+    const statusHead = await fetch(`${base}/status`, { method: 'HEAD' });
+    expect(statusHead.status).toBe(200);
+    expect(await statusHead.text()).toBe('');
+
+    const held = createServer(() => undefined);
+    await new Promise<void>((resolve, reject) => {
+      held.once('error', reject);
+      held.listen(65_535, '127.0.0.1', () => resolve());
+    }).catch(() => undefined);
+    const walker = createServer(() => undefined);
+    try {
+      await expect(listenFrom(walker, 65_535, 5)).rejects.toBeInstanceOf(ListenTrouble);
+      await expect(listenFrom(walker, 65_536, 1)).rejects.toBeInstanceOf(ListenTrouble);
+    } finally {
+      await new Promise<void>((r) => walker.close(() => r()));
+      await new Promise<void>((r) => held.close(() => r()));
+    }
+
+    const moduleDir = await mkdtemp(path.join(os.tmpdir(), 'body-timeout-'));
+    await writeFile(
+      path.join(moduleDir, 'seat.mjs'),
+      'export async function askEndlessFor() { return {}; }\n',
+      'utf8',
+    );
+    const slowBodySrv = createCabinetServer({
+      playDir: play,
+      sayModule: DARK,
+      endlessModule: path.join(moduleDir, 'seat.mjs'),
+      ollamaUrl: upstreamBase,
+      voiceUrl: null,
+      voiceToken: null,
+      anthropicKey: null,
+      bodyTimeoutMs: 40,
+    });
+    const slowPort = await listenFrom(slowBodySrv, 26_111);
+    try {
+      const raw = await new Promise<string>((resolve, reject) => {
+        const socket = connect(slowPort, '127.0.0.1', () => {
+          socket.write(
+            `POST /cabinet/endless HTTP/1.1\r\n` +
+              `Host: 127.0.0.1:${slowPort}\r\n` +
+              `Content-Type: application/json\r\n` +
+              `Content-Length: 100\r\n\r\n`,
+          );
+        });
+        const chunks: Buffer[] = [];
+        socket.on('data', (c: Buffer) => chunks.push(c));
+        socket.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+        socket.on('error', reject);
+        socket.setTimeout(5000, () => {
+          socket.destroy();
+          reject(new Error('timeout'));
+        });
+      });
+      expect(raw.split('\r\n')[0]).toMatch(/^HTTP\/1\.1 408 /);
+      expect(raw).toContain('"error":"request timeout"');
+    } finally {
+      await new Promise<void>((r) => slowBodySrv.close(() => r()));
+      await rm(moduleDir, { recursive: true, force: true });
+    }
+  });
+
+  it('responds with text/plain notFoundLine when createReadStream emits error before headersSent', async () => {
+    const { EventEmitter } = await import('node:events');
+    const headers = new Map<string, string>();
+    let endedWith = '';
+    const fakeRes = {
+      statusCode: 200,
+      headersSent: false,
+      setHeader(k: string, v: string) {
+        headers.set(k.toLowerCase(), v);
+      },
+      end(chunk?: string) {
+        endedWith = String(chunk ?? '');
+      },
+    };
+    const fakeReq = { method: 'GET' };
+    const failingOpen = () => {
+      const ee = new EventEmitter() as InstanceType<typeof EventEmitter> & {
+        pipe: (dest: unknown) => void;
+      };
+      ee.pipe = () => {
+        queueMicrotask(() =>
+          ee.emit('error', Object.assign(new Error('EACCES'), { code: 'EACCES' })),
+        );
+      };
+      return ee as unknown as ReturnType<typeof import('node:fs').createReadStream>;
+    };
+    await serveFile(
+      fakeReq as Parameters<typeof serveFile>[0],
+      fakeRes as unknown as Parameters<typeof serveFile>[1],
+      play,
+      '/index.html',
+      7777,
+      failingOpen as Parameters<typeof serveFile>[5],
+    );
+    await new Promise((r) => setTimeout(r, 10));
+    expect(fakeRes.statusCode).toBe(404);
+    expect(headers.get('content-type')).toBe('text/plain; charset=utf-8');
+    expect(endedWith).toBe(`${notFoundLine('/index.html', 7777)}\n`);
+  });
+
+  it('sends Content-Length and weak ETag, returning 304 on matching If-None-Match', async () => {
+    const first = await fetch(`${base}/sprites/answer.png`);
+    expect(first.status).toBe(200);
+    const etag = first.headers.get('etag');
+    expect(etag).toMatch(/^W\/"[0-9a-f]+-[0-9a-f]+"$/);
+    expect(first.headers.get('content-length')).toBe('4');
+    expect(first.headers.get('cache-control')).toBe('no-cache');
+    expect((await first.arrayBuffer()).byteLength).toBe(4);
+
+    const head = await fetch(`${base}/sprites/answer.png`, { method: 'HEAD' });
+    expect(head.status).toBe(200);
+    expect(head.headers.get('etag')).toBe(etag);
+    expect(head.headers.get('content-length')).toBe('4');
+    expect(await head.text()).toBe('');
+
+    const revalidated = await fetch(`${base}/sprites/answer.png`, {
+      headers: { 'if-none-match': etag! },
+    });
+    expect(revalidated.status).toBe(304);
+    expect(revalidated.headers.get('etag')).toBe(etag);
+    expect(revalidated.headers.get('cache-control')).toBe('no-cache');
+    expect(await revalidated.text()).toBe('');
+
+    const listed = await fetch(`${base}/sprites/answer.png`, {
+      headers: { 'if-none-match': `"stale", ${etag!}, "other"` },
+    });
+    expect(listed.status).toBe(304);
+    expect(await listed.text()).toBe('');
+
+    const wildcard = await fetch(`${base}/sprites/answer.png`, {
+      method: 'HEAD',
+      headers: { 'if-none-match': '*' },
+    });
+    expect(wildcard.status).toBe(304);
+    expect(await wildcard.text()).toBe('');
+
+    const stale = await fetch(`${base}/sprites/answer.png`, {
+      headers: { 'if-none-match': 'W/"0-0"' },
+    });
+    expect(stale.status).toBe(200);
+    expect(stale.headers.get('content-length')).toBe('4');
+    expect((await stale.arrayBuffer()).byteLength).toBe(4);
+  });
+
+  it('does not open a file stream on 304 Not Modified or HEAD', async () => {
+    let opened = 0;
+    const fakeOpen = () => {
+      opened += 1;
+      throw new Error('openStream should not be called');
+    };
+    const makeRes = () => {
+      const headers = new Map<string, string>();
+      let ended = false;
+      return {
+        headers,
+        get ended() {
+          return ended;
+        },
+        res: {
+          statusCode: 200,
+          headersSent: false,
+          setHeader(k: string, v: string) {
+            headers.set(k.toLowerCase(), v);
+          },
+          end() {
+            ended = true;
+          },
+        },
+      };
+    };
+
+    const headMock = makeRes();
+    await serveFile(
+      { method: 'HEAD', headers: {} } as Parameters<typeof serveFile>[0],
+      headMock.res as unknown as Parameters<typeof serveFile>[1],
+      play,
+      '/index.html',
+      7777,
+      fakeOpen as unknown as Parameters<typeof serveFile>[5],
+    );
+    expect(headMock.res.statusCode).toBe(200);
+    expect(headMock.ended).toBe(true);
+    const etag = headMock.headers.get('etag');
+    expect(etag).toMatch(/^W\/"[0-9a-f]+-[0-9a-f]+"$/);
+
+    const hitMock = makeRes();
+    await serveFile(
+      { method: 'GET', headers: { 'if-none-match': etag } } as Parameters<typeof serveFile>[0],
+      hitMock.res as unknown as Parameters<typeof serveFile>[1],
+      play,
+      '/index.html',
+      7777,
+      fakeOpen as unknown as Parameters<typeof serveFile>[5],
+    );
+    expect(hitMock.res.statusCode).toBe(304);
+    expect(hitMock.ended).toBe(true);
+    expect(opened).toBe(0);
   });
 });

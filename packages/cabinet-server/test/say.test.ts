@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PATTERNS } from '@mcp-arcade-cabinets/ghost-on-the-menu';
 
 import type { SeatView } from '../src/cabinet';
+import { mapTransport } from '../src/client';
 import { FORBIDDEN, gateLine } from '../src/gate';
 import { DEFAULT_PERSONAS } from '../src/personas';
 import { askEndlessFor } from '../src/endless';
@@ -203,5 +204,80 @@ describe('askSay over an Ollama daemon', () => {
         nothing,
       ),
     ).rejects.toThrow(NO_SEAT('endless'));
+  });
+
+  it('rejects null JSON payloads, sanitizes error bodies, validates url, and sets redirect error', async () => {
+    const seenInit: RequestInit[] = [];
+    vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
+      if (init) seenInit.push(init);
+      return { ok: true, json: async () => null };
+    });
+    await expect(
+      askSay(view, DEFAULT_PERSONAS.boss.whisperer, [], [], {
+        anthropicKey: null,
+        ollamaUrl: '/x',
+        models: ['qwen2.5:7b-instruct'],
+      }),
+    ).rejects.toThrow('ollama bad payload');
+    expect(seenInit[0]?.redirect).toBe('error');
+
+    vi.stubGlobal('fetch', async () => ({
+      ok: true,
+      json: async () => ({ error: 'model qwen2.5 failed at C:/secret/123' }),
+    }));
+    let msg = '';
+    try {
+      await askSay(view, DEFAULT_PERSONAS.boss.whisperer, [], [], {
+        anthropicKey: null,
+        ollamaUrl: 'http://127.0.0.1:11434/api/chat',
+        models: ['qwen2.5:7b-instruct'],
+      });
+    } catch (err) {
+      msg = err instanceof Error ? err.message : String(err);
+    }
+    expect(msg).toBe('ollama error');
+    expect(msg).not.toMatch(/secret|123|qwen/);
+
+    await expect(
+      askSay(view, DEFAULT_PERSONAS.boss.whisperer, [], [], {
+        anthropicKey: null,
+        ollamaUrl: 'file:///etc/passwd',
+        models: ['qwen2.5:7b-instruct'],
+      }),
+    ).rejects.toThrow('ollama bad url');
+
+    vi.stubGlobal('fetch', async () => ({
+      ok: true,
+      text: async () => 'x'.repeat(300 * 1024),
+    }));
+    await expect(
+      askSay(view, DEFAULT_PERSONAS.boss.whisperer, [], [], {
+        anthropicKey: null,
+        ollamaUrl: '/x',
+        models: ['qwen2.5:7b-instruct'],
+      }),
+    ).rejects.toThrow('ollama bad payload');
+
+    expect(
+      mapTransport(Object.assign(new Error('401 bad key'), { status: 401 }), 'claude').message,
+    ).toBe('claude refused');
+    expect(
+      mapTransport(Object.assign(new Error('403 forbidden'), { status: 403 }), 'claude').message,
+    ).toBe('claude refused');
+    expect(
+      mapTransport(Object.assign(new Error('404 not found'), { status: 404 }), 'claude').message,
+    ).toBe('claude missing');
+    expect(
+      mapTransport(Object.assign(new Error('429 slow down'), { status: 429 }), 'claude').message,
+    ).toBe('claude rate limited');
+    expect(
+      mapTransport(Object.assign(new Error('500 {"secret":1}'), { status: 500 }), 'claude').message,
+    ).toBe('claude error');
+    expect(
+      mapTransport(
+        Object.assign(new Error('connect failed'), { name: 'APIConnectionError' }),
+        'claude',
+      ).message,
+    ).toBe('claude down');
   });
 });

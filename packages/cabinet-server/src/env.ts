@@ -28,6 +28,19 @@ export function setEnv(raw: string | undefined): raw is string {
   return raw !== undefined && raw.trim() !== '';
 }
 
+/** Trimmed non-empty env value, or null when unset or blank. */
+export function trimmedEnv(raw: string | undefined): string | null {
+  if (raw === undefined) return null;
+  const trimmed = raw.trim();
+  return trimmed === '' ? null : trimmed;
+}
+
+/** Whether a string contains ASCII/C1 control characters or newlines. */
+export function hasControlChars(value: string): boolean {
+  // eslint-disable-next-line no-control-regex -- reject controls/newlines in bearer tokens before HTTP headers
+  return /[\u0000-\u001f\u007f-\u009f]/.test(value);
+}
+
 /**
  * The notes both cabinets say about a value they could not read.
  *

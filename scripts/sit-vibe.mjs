@@ -39,16 +39,18 @@
 // A development tool. Nothing here is a test, nothing here is on screen, and
 // nothing here writes to the repo.
 import path from 'node:path';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
-import { build } from 'esbuild';
 
-import { isMain, runMain } from './lib/cli.mjs';
+import { cliError, die, isMain, parseArgv, requireHttpUrl, runMain } from './lib/cli.mjs';
+import { bundleModule } from './lib/bundle.mjs';
+import { SKIP_MODEL, sitModels, skipSentence } from './lib/models.mjs';
 
-const USAGE = `usage: pnpm sit --cabinet vibe-typer [--seat none|pull|mcp] [--model a:cloud,b:cloud]
-          [--levels 3] [--tier 0|1|2|3] [--bot perfect|typist:wpm[:rate]] [--seed n]
-          [--ollama http://127.0.0.1:11434] [--samples 10]
-          [--voice auto|on|off] [--voice-url http://127.0.0.1:7788]`;
+const USAGE = `usage: pnpm sit --cabinet vibe-typer [--seat none|pull|mcp]
+         [--model a:cloud,b:cloud] [--levels 3] [--tier 0|1|2|3]
+         [--bot perfect|typist:wpm[:rate]] [--seed n]
+         [--ollama http://127.0.0.1:11434] [--samples 10]
+         [--voice auto|on|off] [--voice-url http://127.0.0.1:7788]
+next:  start host voice worker first with pnpm voice (--voice off skips it)
+exit:  0 ok · 1 seat/run failed · 2 usage`;
 
 const FLAGS = new Set([
   'cabinet',
@@ -88,44 +90,7 @@ const TURNS = 4;
 const RECENT = 3;
 /** Weak pairs the seat is told about. */
 const WEAK = 8;
-
-function die(msg, code = 2) {
-  console.error(msg);
-  process.exit(code);
-}
-
-function parseArgv(argv) {
-  const flags = {};
-  const positional = [];
-  for (let i = 0; i < argv.length; i += 1) {
-    const a = argv[i];
-    if (a === '--help' || a === '-h') {
-      flags.help = true;
-      continue;
-    }
-    if (a.startsWith('--')) {
-      let key;
-      let val;
-      const eq = a.indexOf('=');
-      if (eq !== -1) {
-        key = a.slice(2, eq);
-        val = a.slice(eq + 1);
-      } else {
-        key = a.slice(2);
-        const next = argv[i + 1];
-        if (next === undefined || String(next).startsWith('-'))
-          die(`missing value for --${key}\n${USAGE}`);
-        val = next;
-        i += 1;
-      }
-      if (!FLAGS.has(key)) die(`unknown flag --${key}\n${USAGE}`);
-      flags[key] = val;
-    } else {
-      positional.push(a);
-    }
-  }
-  return { flags, positional };
-}
+const MAX_TICKS = 300_000;
 
 /** min / median / max of a list of milliseconds, in whole milliseconds. */
 export function spread(list) {
@@ -147,7 +112,7 @@ export function reasonLine(counts) {
 }
 
 export async function main(argv) {
-  const { flags: args, positional } = parseArgv(argv);
+  const { flags: args, positional } = parseArgv(argv, FLAGS, { usage: USAGE });
   if (args.help) {
     console.log(USAGE);
     return;
@@ -168,33 +133,25 @@ export async function main(argv) {
   if (!['auto', 'on', 'off'].includes(voiceArg)) {
     die(`unknown voice ${voiceArg}; use auto, on or off`);
   }
-  const voiceUrl = (args['voice-url'] ?? DEFAULT_VOICE_URL).replace(/\/$/, '');
+  const voiceUrl = requireHttpUrl(args['voice-url'] ?? DEFAULT_VOICE_URL, '--voice-url');
   const botSpec = args.bot ?? 'perfect';
-  const ollama = (args.ollama ?? 'http://127.0.0.1:11434').replace(/\/$/, '');
-  const models = String(args.model ?? 'qwen3-coder:480b-cloud')
+  const ollama = requireHttpUrl(args.ollama ?? 'http://127.0.0.1:11434', '--ollama');
+  const rawModels = String(args.model ?? 'qwen2.5:7b-instruct')
     .split(',')
     .map((m) => m.trim())
     .filter((m) => m !== '');
-  if (models.length === 0) {
+  if (seatKind !== 'none') {
+    for (const m of rawModels) {
+      if (SKIP_MODEL.test(m)) console.log(skipSentence(m));
+    }
+  }
+  const models = seatKind === 'none' ? [] : sitModels(rawModels);
+  if (seatKind !== 'none' && models.length === 0) {
     console.log('no model named, nothing to sit');
     return;
   }
 
   const out = path.resolve('film');
-  mkdirSync(out, { recursive: true });
-  async function bundle(contents, file) {
-    const r = await build({
-      stdin: { contents, resolveDir: process.cwd(), loader: 'ts' },
-      bundle: true,
-      platform: 'node',
-      format: 'esm',
-      write: false,
-      logLevel: 'warning',
-    });
-    const p = path.resolve(out, file);
-    writeFileSync(p, r.outputFiles[0].text);
-    return import(pathToFileURL(p).href);
-  }
   // ONE bundle for both packages, not two. The sim keeps a run's buffer in a
   // WeakMap beside the state rather than on it, so two bundles are two
   // WeakMaps: the cabinet's `feedRequests` would look up a state that was
@@ -203,12 +160,15 @@ export async function main(argv) {
   // accepted requests, none of them played. Bundling both entries together
   // makes esbuild share the module, and the pull path is unchanged by it —
   // same functions, same numbers.
-  const mod = await bundle(
-    "export * as vt from './packages/vibe-typer/src/index.ts';\n" +
+  const mod = await bundleModule({
+    contents:
+      "export * as vt from './packages/vibe-typer/src/index.ts';\n" +
       "export * as play from './packages/vibe-typer/src/play.ts';\n" +
       "export * as cs from './packages/cabinet-server/src/index.ts';",
-    `.sit.${process.pid}.mjs`,
-  );
+    outDir: out,
+    outFile: `.sit.${process.pid}.mjs`,
+    what: 'vibe-typer',
+  });
   const vt = { ...mod.vt, botFor: mod.play.botFor, parseBot: mod.play.parseBot, DT: mod.play.DT };
   const cs = mod.cs;
 
@@ -219,7 +179,8 @@ export async function main(argv) {
   //
   // The worker is asked once, before anything plays. `auto` is on when it
   // answers and off, said plainly, when it does not.
-  const health = voiceArg === 'off' ? null : await cs.voiceHealth({ url: voiceUrl });
+  const health =
+    voiceArg === 'off' ? null : await cs.voiceHealth({ url: voiceUrl }).catch(() => null);
   const voiceOn = voiceArg === 'on' || (voiceArg === 'auto' && health !== null);
   if (voiceArg !== 'off' && !health) {
     console.log(
@@ -322,8 +283,16 @@ export async function main(argv) {
     const at = state.levelIndex;
     let acc = 0;
     let held = 0;
+    let ticks = 0;
     let last = Date.now();
     while (!state.over && state.levelIndex === at) {
+      if (ticks >= MAX_TICKS) {
+        throw cliError(
+          `the level did not end after ${ticks} frames (clock ${state.clock.toFixed(1)})`,
+          1,
+        );
+      }
+      ticks += 1;
       await new Promise((r) => setTimeout(r, 8));
       const now = Date.now();
       const dt = Math.min(0.1, (now - last) / 1000);
@@ -451,7 +420,7 @@ export async function main(argv) {
       let answer;
       try {
         answer = await cs.askEndlessFor(view, {
-          anthropicKey: process.env.ANTHROPIC_API_KEY ?? null,
+          anthropicKey: process.env.ANTHROPIC_API_KEY?.trim() || null,
           ollamaUrl: `${ollama}/api/chat`,
           models: [model],
         });

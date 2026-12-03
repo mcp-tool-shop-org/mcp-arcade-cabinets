@@ -77,11 +77,49 @@ export function lineFor(voice, kind) {
   return text;
 }
 
+/** Authorization headers from VOICE_TOKEN, refusing control chars before fetch. */
+export function voiceAuthHeaders(token = process.env.VOICE_TOKEN) {
+  if (token === undefined || token === '') return {};
+  // eslint-disable-next-line no-control-regex
+  if (/[\x00-\x08\x0a-\x1f\x7f]/.test(token)) {
+    throw cliError('VOICE_TOKEN contains invalid control characters', 2);
+  }
+  return { authorization: `Bearer ${token}` };
+}
+
+/** Validate parsed /health payload as a non-null object with a non-empty engine string. */
+export function parseHealthPayload(payload) {
+  if (
+    !payload ||
+    typeof payload !== 'object' ||
+    Array.isArray(payload) ||
+    typeof payload.engine !== 'string' ||
+    payload.engine.trim() === ''
+  ) {
+    throw cliError('health did not answer with expected fields', 1);
+  }
+  return payload;
+}
+
+/** Validate parsed /stats payload as a non-null object with a voices array, or null. */
+export function parseStatsPayload(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
+  if (!Array.isArray(payload.voices)) return null;
+  return payload;
+}
+
+/** Validate parsed /speak payload as a non-null non-array object, or null. */
+export function parseSpeakPayload(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
+  return payload;
+}
+
 async function check(url) {
   const HEALTH_MS = 2_000;
   const SPEAK_MS = 20_000;
   const pathFree = (s) =>
     typeof s === 'string' && s.trim() !== '' && !s.includes('/') && !s.includes('\\');
+  const auth = voiceAuthHeaders();
   let res;
   try {
     res = await fetch(`${url}/health`, { signal: AbortSignal.timeout(HEALTH_MS) });
@@ -94,10 +132,7 @@ async function check(url) {
     );
   }
   if (!res.ok) die('no voice worker; start one with pnpm voice', 1);
-  const h = await jsonBody(res, 'health');
-  const auth = process.env.VOICE_TOKEN
-    ? { authorization: `Bearer ${process.env.VOICE_TOKEN}` }
-    : {};
+  const h = parseHealthPayload(await jsonBody(res, 'health'));
   let stats = null;
   let statsNote = '';
   try {
@@ -111,21 +146,32 @@ async function check(url) {
       let errWord = '';
       try {
         const body = await statsRes.json();
-        errWord = pathFree(body.error) ? body.error.trim() : '';
+        errWord = body && typeof body === 'object' && pathFree(body.error) ? body.error.trim() : '';
       } catch {
         errWord = '';
       }
       statsNote = errWord || 'stats did not answer';
     } else {
-      stats = await statsRes.json().catch(() => null);
-      if (!stats) statsNote = 'stats did not answer with json';
+      let rawStats;
+      let badStatsJson = false;
+      try {
+        rawStats = await statsRes.json();
+      } catch {
+        badStatsJson = true;
+      }
+      if (badStatsJson) {
+        statsNote = 'stats did not answer with json';
+      } else {
+        stats = parseStatsPayload(rawStats);
+        if (!stats) statsNote = 'stats returned malformed payload';
+      }
     }
   } catch (err) {
     statsNote = timedOut(err) ? 'the worker did not answer in time' : 'stats did not answer';
   }
   console.log(
     stats
-      ? `${stats.engine} on ${stats.device}, ${stats.voices.length} voices, ${stats.cached} lines cached`
+      ? `${stats.engine ?? h.engine} on ${stats.device ?? 'unknown'}, ${stats.voices.length} voices, ${stats.cached ?? 0} lines cached`
       : `${h.engine} answers; ${statsNote}`,
   );
   // Both pattern files are read through the named reader: a moved or renamed
@@ -144,13 +190,15 @@ async function check(url) {
         body: JSON.stringify({ text, kind, preset: v.preset, rate: v.rate, loudness: v.loudness }),
         signal: AbortSignal.timeout(SPEAK_MS),
       });
-      let r = {};
+      let rawSpeak = null;
+      let badSpeakJson = false;
       try {
-        r = await spoken.json();
+        rawSpeak = await spoken.json();
       } catch {
-        r = {};
+        badSpeakJson = true;
       }
-      const errWord = pathFree(r.error) ? r.error.trim() : '';
+      const r = parseSpeakPayload(rawSpeak);
+      const errWord = r && pathFree(r.error) ? r.error.trim() : '';
       if (spoken.status === 401) {
         failedAny = true;
         console.log(
@@ -158,9 +206,22 @@ async function check(url) {
         );
         continue;
       }
+      if (!r) {
+        failedAny = true;
+        const why = badSpeakJson
+          ? 'speak did not answer with json'
+          : 'speak returned malformed payload';
+        console.log(
+          `  ${kind.padEnd(10)} ${String(v.preset).padEnd(11)} ${String(Date.now() - t0).padStart(5)}ms receipt FAILED  ${why}  "${text}"`,
+        );
+        continue;
+      }
       const ok = spoken.ok && r.ok === true;
       if (!ok) failedAny = true;
-      const failed = (r.checks ?? []).filter((c) => !c.ok).map((c) => `${c.check}: ${c.detail}`);
+      const checks = Array.isArray(r.checks) ? r.checks : [];
+      const failed = checks
+        .filter((c) => c && typeof c === 'object' && !c.ok)
+        .map((c) => `${c.check}: ${c.detail}`);
       const extra = !ok && errWord ? `\n    ${errWord}` : '';
       console.log(
         `  ${kind.padEnd(10)} ${String(v.preset).padEnd(11)} ${String(Date.now() - t0).padStart(5)}ms ${ok ? 'receipt ok ' : 'receipt FAILED'} ${r.cached ? '(cached)' : `tts ${r.tts_s}s asr ${r.asr_s}s`}  "${text}"${failed.length ? '\n    ' + failed.join('\n    ') : ''}${extra}`,
@@ -174,6 +235,12 @@ async function check(url) {
     }
   }
   process.exit(failedAny ? 1 : 0);
+}
+
+/** Path to the repo virtualenv interpreter for the current platform. */
+export function venvPython(platform = process.platform, root = '.') {
+  const rel = platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python';
+  return path.resolve(root, rel);
 }
 
 async function main() {
@@ -197,8 +264,8 @@ async function main() {
     return;
   }
 
-  const venv = path.resolve('.venv/Scripts/python.exe');
-  const py = process.env.VOICE_PYTHON ?? (existsSync(venv) ? venv : 'python');
+  const venv = venvPython();
+  const py = process.env.VOICE_PYTHON?.trim() || (existsSync(venv) ? venv : 'python');
   if (!process.env.KOKORO_DIR) {
     die(
       'set KOKORO_DIR to the folder holding kokoro-v1.0.onnx and voices-v1.0.bin (the Kokoro ONNX weights)',

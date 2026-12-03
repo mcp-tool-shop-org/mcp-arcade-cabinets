@@ -5,7 +5,20 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { beforeAll, describe, expect, it } from 'vitest';
 
-import { createBot, createSim, encodeCompactCode, runBotEpisode, stepSim } from '../src/index';
+import {
+  COLS,
+  CellKind,
+  DEFAULT_PATTERNS,
+  FLOOR_ROW,
+  INPUT_COMPACT,
+  createBot,
+  createSim,
+  encodeCompactCode,
+  packCell,
+  refreshPrimedState,
+  runBotEpisode,
+  stepSim,
+} from '../src/index';
 import { SCREEN_FORBIDDEN, play } from '../src/play';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -158,4 +171,42 @@ describe('COMPACT! fast deterministic bot band & CLI transcript gate', () => {
     expect(play({ bot: 'martian' }).ok).toBe(false);
     expect(play({ code: 'bad-word-code' }).ok).toBe(false);
   }, 15_000);
+
+  it('preserves C5/C6 Anchor lock invariants and triggers tactical crisis Compact override only under high stack pressure', () => {
+    expect(DEFAULT_PATTERNS.physics.anchorShieldAirRows).toBe(2);
+    expect(DEFAULT_PATTERNS.physics.quarantineLocks).toBe(2);
+    expect(DEFAULT_PATTERNS.compaction.repairMinChain).toBe(2);
+
+    const setupUnsafeAnchorBoard = (highStack: boolean) => {
+      const s = createSim({ seed: 11, tier: 0 });
+      s.grid.fill(0);
+      for (const a of s.anchors) {
+        s.grid[FLOOR_ROW * COLS + a.col] = packCell(CellKind.ANCHOR, 2);
+      }
+      // Primed 2x2 chamber at cols 5..6 (rows 17..18, roofed at row 16) + un-sanitized Hazard atop col 1 Anchor
+      for (const r of [17, 18]) {
+        for (const c of [5, 6]) s.grid[r * COLS + c] = packCell(CellKind.NOISE);
+      }
+      s.grid[16 * COLS + 5] = packCell(CellKind.SIGNAL);
+      s.grid[16 * COLS + 6] = packCell(CellKind.SIGNAL);
+      s.grid[18 * COLS + 1] = packCell(CellKind.HAZARD);
+      if (highStack) {
+        for (let r = 7; r <= 18; r++) {
+          s.grid[r * COLS + 9] = packCell(CellKind.SIGNAL);
+        }
+      }
+      s.piecesLocked = 10;
+      refreshPrimedState(s, DEFAULT_PATTERNS);
+      expect(s.primed.chamberCount).toBe(1);
+      return s;
+    };
+
+    const lowSim = setupUnsafeAnchorBoard(false);
+    const lowMask = createBot('tactical')(lowSim);
+    expect(lowMask & INPUT_COMPACT).toBe(0);
+
+    const highSim = setupUnsafeAnchorBoard(true);
+    const highMask = createBot('tactical')(highSim);
+    expect(highMask & INPUT_COMPACT).toBe(INPUT_COMPACT);
+  });
 });

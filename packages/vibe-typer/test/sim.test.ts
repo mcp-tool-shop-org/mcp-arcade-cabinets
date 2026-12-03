@@ -1195,6 +1195,33 @@ describe('the step', () => {
     expect(() => step(state)).not.toThrow();
   });
 
+  it('refuses a foreign or cloned RunState without mutating it, and validates tier in createRun', () => {
+    const state = createRun({ seed: 4, tier: 0, endless: false });
+    const cloned = JSON.parse(JSON.stringify(state)) as RunState;
+    const clockBefore = cloned.clock;
+    const eventsBefore = [...cloned.events];
+    expect(() => stepRun(cloned, {}, DT)).toThrow('stepRun: unknown run state');
+    expect(cloned.clock).toBe(clockBefore);
+    expect(cloned.events).toEqual(eventsBefore);
+
+    for (const badTier of [9, -1, 1.5, Number.NaN] as unknown as Tier[]) {
+      expect(() => createRun({ seed: 4, tier: badTier, endless: false })).toThrow(
+        /tier must be 0\.\.3/,
+      );
+    }
+    for (const badLevel of [-1, 1.5, Number.NaN]) {
+      expect(() => createRun({ seed: 4, tier: 0, endless: false, levelIndex: badLevel })).toThrow(
+        /levelIndex must be a non-negative integer/,
+      );
+    }
+
+    state.clock = Number.MAX_VALUE;
+    expect(() => stepRun(state, {}, Number.MAX_VALUE)).toThrow(
+      'stepRun: dt overflows the run clock',
+    );
+    expect(state.clock).toBe(Number.MAX_VALUE);
+  });
+
   // `built` grew one entry per request for as long as a client stayed
   // connected, and the stdio cabinet server serializes RunState for `view`
   // on a session with no natural end. The supplied buffer was capped for
@@ -1593,6 +1620,42 @@ describe('what a fed call answers', () => {
     expect(feedProduct(state, 'a diary for houseplants')).toBe('set');
     expect(feedProduct(state, 'a hat rental for crows')).toBe('already set');
   });
+
+  it('ignores whitespace product and drops blank-code snippets in feedRequests', () => {
+    const state = createRun({ seed: 5, tier: 0, endless: true });
+    const feed = seatFeed(5, 0, 1, 2);
+    const blank = { ...feed[0]!, id: 'blank-1', code: '   \n  ' };
+    const result = feedRequests(state, [blank, feed[0]!], '   ');
+    expect(result).toEqual({ taken: 1, dropped: 1 });
+    expect(suppliedCount(state)).toBe(1);
+    expect(suppliedProductOf(state)).toBeNull();
+    expect(feedProduct(state, 'a diary for houseplants')).toBe('set');
+  });
+
+  it('drops snippets with untypeable characters or malformed metadata in feedRequests', () => {
+    const state = createRun({ seed: 5, tier: 0, endless: true });
+    const good = seatFeed(5, 0, 1, 1)[0]!;
+    const badTab = { ...good, id: 'tab-1', code: 'x = 1\t' };
+    const badAscii = { ...good, id: 'ascii-1', code: 'x = "caf\u00e9"' };
+    const badTitle = { ...good, id: 'title-1', title: 42 as unknown as string };
+    const badTopics = { ...good, id: 'topics-1', topics: null as unknown as string[] };
+    const badNotes = { ...good, id: 'notes-1', notes: [123] as unknown as string[] };
+    const res = feedRequests(state, [badTab, badAscii, badTitle, badTopics, badNotes, good]);
+    expect(res).toEqual({ taken: 1, dropped: 5 });
+    expect(suppliedCount(state)).toBe(1);
+  });
+
+  it('ignores feed calls once the run is over', () => {
+    const state = createRun({ seed: 5, tier: 0, endless: true });
+    const good = seatFeed(5, 0, 1, 1);
+    state.over = true;
+    expect(feedRequests(state, good, 'late product')).toEqual({ taken: 0, dropped: 1 });
+    expect(suppliedCount(state)).toBe(0);
+    expect(suppliedProductOf(state)).toBeNull();
+    expect(feedProduct(state, 'late product')).toBe('already set');
+    expect(feedReaction(state, 'late reaction')).toBe('dropped');
+    expect(reactionWaiting(state)).toBe(false);
+  });
 });
 
 // ——— the halt names the right file ————————————————————————————————————
@@ -1613,7 +1676,7 @@ describe('a level with nothing to plan from', () => {
     ).toThrow(`no integration snippets for levels.${integrationLevel}`);
     // A level index that is not in the file is still a lever fault.
     expect(() => createRun({ seed: 4, tier: 0, endless: false, levelIndex: 99 })).toThrow(
-      'patterns/levels.json: levels.99',
+      'patterns/levels.json: levels.99 — no level at index 99',
     );
   });
 });
@@ -1737,9 +1800,9 @@ describe('the run code', () => {
     const again = createRun({ seed: 4, tier: 0, endless: false, levelIndex: 7, code });
     expect(JSON.stringify(again.plan)).toBe(JSON.stringify(made.plan));
     expect(again.levelIndex).toBe(7);
-    // A mismatch between the code and the options is a halt.
+    // A mismatch between the code and the options is a halt naming the field.
     expect(() => createRun({ seed: 4, tier: 0, endless: false, levelIndex: 3, code })).toThrow(
-      'the run code and the options beside it name two runs',
+      /the run code and the options beside it name two runs \(mismatched levelIndex\)/,
     );
     // A plain v2 code carries levelIndex 0 explicitly.
     const plain = mintRunCode({ seed: 1, tier: 0, endless: false, weak: 0, corpus: 0 });
@@ -1772,10 +1835,10 @@ describe('the run code', () => {
   it('halts on a code that names another run, another corpus or nothing at all', () => {
     const code = runCodeOf(createRun({ seed: 4, tier: 0, endless: false }));
     expect(() => createRun({ seed: 5, tier: 0, endless: false, code })).toThrow(
-      'the run code and the options beside it name two runs',
+      /the run code and the options beside it name two runs \(mismatched seed\)/,
     );
     expect(() => createRun({ seed: 4, tier: 1, endless: false, code })).toThrow(
-      'the run code and the options beside it name two runs',
+      /the run code and the options beside it name two runs \(mismatched tier\)/,
     );
     expect(() => createRun({ seed: 4, tier: 0, endless: false, code: 'ZZZZ-ZZZZ' })).toThrow(
       'the run code does not parse',

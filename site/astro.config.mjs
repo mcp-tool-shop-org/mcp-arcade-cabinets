@@ -7,11 +7,37 @@ import tailwindcss from '@tailwindcss/vite';
 export default defineConfig({
   site: 'https://mcp-tool-shop-org.github.io',
   base: '/mcp-arcade-cabinets',
+  trailingSlash: 'always',
   integrations: [
     starlight({
-      title: 'Ghost on the Menu',
-      description: 'An arcade shooter that replays what your MCP server said on the wire.',
+      title: 'MCP Arcade Cabinets',
+      description:
+        'Three deterministic arcade cabinets on one wire-driven chassis: Ghost on the Menu, Vibe Typer, and COMPACT!.',
       disable404Route: true,
+      favicon: '/favicon.svg',
+      head: [
+        {
+          tag: 'meta',
+          attrs: {
+            property: 'og:image',
+            content: 'https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/og-card.svg',
+          },
+        },
+        {
+          tag: 'meta',
+          attrs: {
+            name: 'twitter:card',
+            content: 'summary_large_image',
+          },
+        },
+        {
+          tag: 'meta',
+          attrs: {
+            name: 'twitter:image',
+            content: 'https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/og-card.svg',
+          },
+        },
+      ],
       social: [
         { icon: 'github', label: 'GitHub', href: 'https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets' },
       ],

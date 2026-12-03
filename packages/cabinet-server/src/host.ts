@@ -119,7 +119,7 @@ export interface HostOpts {
   personas?: Personas;
   tapes?: () => TapeCard[];
   /** The voicer (the shell's player or the server's cache). Absent means silent. */
-  voice?: (job: VoiceJob) => void;
+  voice?: (job: VoiceJob, onFail?: () => void) => void;
   /**
    * Whether the worker behind the voicer will speak now (authenticated
    * probe, not open GET /health, not a 15s-old bit). False makes `speak`
@@ -220,6 +220,11 @@ export function hostForRound(
     },
     speak() {
       if (!opts.voice) return 'silent';
+      const { state } = get();
+      const say = state.bossSay;
+      const boss = state.boss;
+      if (state.scene) return 'scene';
+      if (!say || !boss || !boss.alive) return 'no line';
       // Before the liveness bit, because a refused bearer drops the worker
       // and would otherwise read as no worker at all — which is the sentence
       // that sent an operator with a running worker looking for a process.
@@ -229,21 +234,21 @@ export function hostForRound(
         if (ready === 'checking') return 'checking';
         if (!ready) return 'no worker';
       }
-      const { state } = get();
-      const say = state.bossSay;
-      const boss = state.boss;
-      if (state.scene) return 'scene';
-      if (!say || !boss || !boss.alive) return 'no line';
       const key = `${say.at}\0${say.text}`;
       if (spokenKey === key) return 'queued';
       spokenKey = key;
-      opts.voice({
-        text: say.text,
-        kind: boss.kind,
-        voice: personas.boss[boss.kind].voice,
-        maxGap: personas.voice.maxGap,
-        at: say.at,
-      });
+      opts.voice(
+        {
+          text: say.text,
+          kind: boss.kind,
+          voice: personas.boss[boss.kind].voice,
+          maxGap: personas.voice.maxGap,
+          at: say.at,
+        },
+        () => {
+          if (spokenKey === key) spokenKey = null;
+        },
+      );
       return 'queued';
     },
     tapes: () => (opts.tapes ? opts.tapes() : []),

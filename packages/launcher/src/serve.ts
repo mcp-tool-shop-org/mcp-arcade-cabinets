@@ -10,7 +10,7 @@
 // path to the player's Ollama daemon and voice worker; a bind on any other
 // interface would hand it to their network too.
 
-import { createReadStream } from 'node:fs';
+import { createReadStream, type Stats } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
@@ -66,6 +66,7 @@ export function ceilingLine(ceiling: number): string {
 const SAY_MAX_RECENT = 16;
 const SAY_MAX_MODELS = 32;
 const SAY_STR = 200;
+const BODY_TIMEOUT_MS = 10_000;
 const PROXY_TIMEOUT_MS = 120_000;
 
 // The endless seat writes a whole snippet, not a line, so it is given
@@ -146,6 +147,8 @@ export interface ServeOpts {
    * retired. The launcher points this at stderr; a test points it at an array.
    */
   onTrouble?: (line: string) => void;
+  /** Optional upload-body timeout override (defaults to BODY_TIMEOUT_MS). */
+  bodyTimeoutMs?: number;
 }
 
 /** A network seat a cabinet reaches out to, in the words a player would use. */
@@ -235,6 +238,12 @@ export function checkSeatUrl(name: string, raw: string): string | null {
     return `${name} wants an http:// or https:// address, got ${raw}`;
   }
   if (parsed.hostname === '') return `${name} names no host, got ${raw}`;
+  if (parsed.username !== '' || parsed.password !== '') {
+    return `${name} must not embed credentials`;
+  }
+  if (parsed.search !== '' || parsed.hash !== '') {
+    return `${name} must not include a query or fragment, got ${raw}`;
+  }
   return null;
 }
 
@@ -358,6 +367,36 @@ function sendTooLarge(res: ServerResponse, cap: number): void {
   sendJson(res, 413, { error: 'too large', hint: `at most ${Math.floor(cap / 1024)} KB` });
 }
 
+function rejectTooLarge(req: IncomingMessage, res: ServerResponse, cap: number): void {
+  res.setHeader('connection', 'close');
+  res.statusCode = 413;
+  res.setHeader('content-type', 'application/json');
+  res.end(
+    JSON.stringify({ error: 'too large', hint: `at most ${Math.floor(cap / 1024)} KB` }),
+    () => {
+      if (!res.socket?.destroyed) res.socket?.end();
+      setTimeout(() => {
+        if (!req.destroyed) req.destroy();
+      }, 50).unref();
+    },
+  );
+}
+
+function rejectTimedOut(req: IncomingMessage, res: ServerResponse): void {
+  res.setHeader('connection', 'close');
+  res.statusCode = 408;
+  res.setHeader('content-type', 'application/json');
+  res.end(
+    JSON.stringify({ error: 'request timeout', hint: 'the request body took too long' }),
+    () => {
+      if (!res.socket?.destroyed) res.socket?.end();
+      setTimeout(() => {
+        if (!req.destroyed) req.destroy();
+      }, 50).unref();
+    },
+  );
+}
+
 /**
  * The two refusals that used to share `slow down`. One is an interval and one
  * is a call already in flight, and a client with nothing but the word has to
@@ -431,6 +470,18 @@ export function seatWatch(onTrouble?: (line: string) => void) {
       state.set(seat, 'quiet');
       onTrouble?.(troubleLine(seat, url, err));
     },
+    /** An HTTP response arrived; 401 and 5xx surface once instead of marking healthy. */
+    httpStatus(seat: TroubleSeat, url: string, status: number): void {
+      if (status === 401 || status >= 500) {
+        if (state.get(seat) === 'quiet') return;
+        state.set(seat, 'quiet');
+        const detail =
+          status === 401 ? 'refused the bearer token (HTTP 401)' : `answered HTTP ${status}`;
+        onTrouble?.(`${SEAT_WORD[seat]} at ${url} ${detail}`);
+        return;
+      }
+      this.answering(seat, url);
+    },
     /** A call to this seat came back. Says so only when it had gone quiet. */
     answering(seat: TroubleSeat, url: string): void {
       if (state.get(seat) !== 'quiet') {
@@ -462,32 +513,63 @@ const PROXY_SLOW_MS = 10_000;
  * so a connection reset mid-upload was reported to the page as a size refusal
  * and sent anyone debugging it at the wrong constant.
  */
-export type BodyRead = { ok: Buffer } | { tooLarge: true } | { broken: true };
+export type BodyRead = { ok: Buffer } | { tooLarge: true } | { broken: true } | { timedOut: true };
 
 /** Read a request body, or say which way it did not arrive. */
-export function readBody(req: IncomingMessage, cap: number): Promise<BodyRead> {
+export function readBody(
+  req: IncomingMessage,
+  cap: number,
+  timeoutMs = BODY_TIMEOUT_MS,
+): Promise<BodyRead> {
   return new Promise((resolve) => {
     const chunks: Buffer[] = [];
     let size = 0;
     let done = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const cleanup = () => {
+      if (timer !== undefined) clearTimeout(timer);
+      if (typeof req.off === 'function') {
+        req.off('data', onData);
+        req.off('end', onEnd);
+        req.off('error', onBroken);
+        req.off('aborted', onBroken);
+        req.off('close', onClose);
+      }
+    };
     const finish = (value: BodyRead) => {
       if (done) return;
       done = true;
+      cleanup();
       resolve(value);
     };
-    req.on('data', (chunk: Buffer) => {
+    const onData = (chunk: Buffer) => {
       if (done) return;
       size += chunk.length;
       if (size > cap) {
+        chunks.length = 0;
+        if (typeof req.pause === 'function') req.pause();
         finish({ tooLarge: true });
-        req.destroy();
         return;
       }
       chunks.push(chunk);
-    });
-    req.on('end', () => finish({ ok: Buffer.concat(chunks) }));
-    req.on('error', () => finish({ broken: true }));
-    req.on('aborted', () => finish({ broken: true }));
+    };
+    const onEnd = () => finish({ ok: Buffer.concat(chunks) });
+    const onBroken = () => finish({ broken: true });
+    const onClose = () => {
+      if (!req.complete) finish({ broken: true });
+    };
+    if (timeoutMs > 0) {
+      timer = setTimeout(() => {
+        if (typeof req.pause === 'function') req.pause();
+        finish({ timedOut: true });
+      }, timeoutMs);
+      timer.unref?.();
+    }
+    req.on('data', onData);
+    req.on('end', onEnd);
+    req.on('error', onBroken);
+    req.on('aborted', onBroken);
+    req.on('close', onClose);
   });
 }
 
@@ -502,12 +584,34 @@ export function notFoundLine(urlPath: string, port: number): string {
   return `this cabinet has nothing at ${urlPath}; the game is at http://${HOST}:${port}/`;
 }
 
+/** Format a weak ETag from file size and mtime so unchanged assets revalidate cleanly. */
+function weakEtag(info: Stats): string {
+  return `W/"${info.size.toString(16)}-${Math.trunc(info.mtimeMs).toString(16)}"`;
+}
+
+/** Match an If-None-Match header against an entity tag using weak comparison. */
+function matchesIfNoneMatch(header: string | string[] | undefined, etag: string): boolean {
+  if (!header) return false;
+  const raw = Array.isArray(header) ? header.join(',') : header;
+  const target = etag.startsWith('W/') ? etag.slice(2) : etag;
+  for (const part of raw.split(',')) {
+    const token = part.trim();
+    if (!token) continue;
+    if (token === '*') return true;
+    const candidate = token.startsWith('W/') ? token.slice(2) : token;
+    if (candidate === target) return true;
+  }
+  return false;
+}
+
 /** Serve one file out of the shell, or say where the game is. */
-async function serveFile(
+export async function serveFile(
+  req: IncomingMessage,
   res: ServerResponse,
   playDir: string,
   urlPath: string,
   port: number,
+  openStream: typeof createReadStream = createReadStream,
 ): Promise<void> {
   const miss = () => sendText(res, 404, notFoundLine(urlPath, port));
   const file = resolveUnder(playDir, urlPath);
@@ -516,8 +620,9 @@ async function serveFile(
     return;
   }
   let target = file;
+  let info: Stats;
   try {
-    const info = await stat(target);
+    info = await stat(target);
     if (info.isDirectory()) {
       const index = resolveUnder(playDir, `${urlPath.replace(/\/+$/, '')}/index.html`);
       if (!index) {
@@ -525,20 +630,40 @@ async function serveFile(
         return;
       }
       target = index;
-      await stat(target);
+      info = await stat(target);
+    }
+    if (!info.isFile()) {
+      miss();
+      return;
     }
   } catch {
     miss();
     return;
   }
-  res.statusCode = 200;
-  res.setHeader('content-type', typeFor(target));
+  const etag = weakEtag(info);
+  res.setHeader('etag', etag);
   // The shell is rebuilt under the same names on every release; a player
   // who upgrades must not be served yesterday's bundle out of the cache.
   res.setHeader('cache-control', 'no-cache');
-  createReadStream(target)
+  const method = req.method ?? 'GET';
+  if (
+    (method === 'GET' || method === 'HEAD') &&
+    matchesIfNoneMatch(req.headers?.['if-none-match'], etag)
+  ) {
+    res.statusCode = 304;
+    res.end();
+    return;
+  }
+  res.statusCode = 200;
+  res.setHeader('content-type', typeFor(target));
+  res.setHeader('content-length', String(info.size));
+  if (method === 'HEAD') {
+    res.end();
+    return;
+  }
+  openStream(target)
     .on('error', () => {
-      if (!res.headersSent) sendJson(res, 404, { error: 'not found' });
+      if (!res.headersSent) miss();
       else res.end();
     })
     .pipe(res);
@@ -554,6 +679,7 @@ async function proxy(
   seat: TroubleSeat,
   watch: SeatWatch,
   onTrouble?: (line: string) => void,
+  bodyTimeoutMs?: number,
 ): Promise<void> {
   const raw = req.url ?? '';
   const cut = raw.indexOf('?');
@@ -565,6 +691,11 @@ async function proxy(
   const method = req.method ?? 'GET';
   let body: Buffer | null = null;
   if (method === 'POST') {
+    if (!jsonType(req.headers['content-type'])) {
+      sendJson(res, 415, { error: 'json only' });
+      req.resume();
+      return;
+    }
     // Answered off the declared length where there is one, the way the say
     // and endless routes do: the cap is reachable in the middle of a body,
     // and a refusal that arrives after the socket has been torn down reads
@@ -575,9 +706,13 @@ async function proxy(
       req.resume();
       return;
     }
-    const read = await readBody(req, PROXY_MAX_BYTES);
+    const read = await readBody(req, PROXY_MAX_BYTES, bodyTimeoutMs);
     if ('tooLarge' in read) {
-      sendTooLarge(res, PROXY_MAX_BYTES);
+      rejectTooLarge(req, res, PROXY_MAX_BYTES);
+      return;
+    }
+    if ('timedOut' in read) {
+      rejectTimedOut(req, res);
       return;
     }
     // The request went away before it finished. There is nobody left to
@@ -600,11 +735,12 @@ async function proxy(
     const upstream = await fetch(target, {
       method,
       headers,
+      redirect: 'error',
       signal: ctl.signal,
       ...(body ? { body: new Uint8Array(body) } : {}),
     });
     clearTimeout(slow);
-    watch.answering(seat, base);
+    watch.httpStatus(seat, base, upstream.status);
     res.statusCode = upstream.status;
     const type = upstream.headers.get('content-type');
     if (type) res.setHeader('content-type', type);
@@ -619,6 +755,7 @@ async function proxy(
         resolve();
       });
       res.on('close', () => {
+        if (res.writableFinished) return;
         // The browser hung up. Nothing will read the rest of this, so stop
         // pulling it: without the abort the socket to the daemon (or the
         // voice worker) stays open streaming a completion into nowhere until
@@ -650,6 +787,29 @@ async function proxy(
 }
 
 /**
+ * The hosted tier's budget for this run. Counted here rather than in the
+ * seat because this is the last place the key is ours to withhold, and
+ * withholding it is the whole mechanism: the tier order lives in
+ * cabinet-server and a null key simply falls to the local tier there.
+ */
+function hostedBudget(opts: Pick<ServeOpts, 'anthropicKey' | 'onTrouble'>): () => string | null {
+  let hostedCalls = 0;
+  let saidCeiling = false;
+  return () => {
+    if (opts.anthropicKey === null) return null;
+    if (hostedCalls < CLAUDE_CALL_CEILING) {
+      hostedCalls += 1;
+      return opts.anthropicKey;
+    }
+    if (!saidCeiling) {
+      saidCeiling = true;
+      opts.onTrouble?.(ceilingLine(CLAUDE_CALL_CEILING));
+    }
+    return null;
+  };
+}
+
+/**
  * The say seat's node side (G14), as the dev server runs it.
  *
  * A failed ask answers 200 on purpose: the page wants the scripted fallback
@@ -660,15 +820,9 @@ async function proxy(
  * body is everyone else's: `ok` is true on the good path and false on the
  * two failures, beside the `error` word the page already reads.
  */
-function sayRoute(opts: ServeOpts) {
+function sayRoute(opts: ServeOpts, takeHostedKey = hostedBudget(opts)) {
   let lastAt = 0;
   let busy = false;
-  // The hosted tier's budget for this run. Counted here rather than in the
-  // seat because this is the last place the key is ours to withhold, and
-  // withholding it is the whole mechanism: the tier order lives in
-  // cabinet-server and a null key simply falls to the local tier there.
-  let hostedCalls = 0;
-  let saidCeiling = false;
   return async function handleSay(req: IncomingMessage, res: ServerResponse): Promise<void> {
     if (req.method !== 'POST') {
       sendJson(res, 405, { error: 'post only' });
@@ -701,24 +855,36 @@ function sayRoute(opts: ServeOpts) {
       req.resume();
       return;
     }
+    if (Date.now() - lastAt < SAY_MIN_INTERVAL_MS) {
+      sendSlowDown(res);
+      req.resume();
+      return;
+    }
+    const read = await readBody(req, SAY_MAX_BYTES, opts.bodyTimeoutMs);
+    if ('tooLarge' in read) {
+      rejectTooLarge(req, res, SAY_MAX_BYTES);
+      return;
+    }
+    if ('timedOut' in read) {
+      rejectTimedOut(req, res);
+      return;
+    }
+    // The request went away mid-upload; nobody is left to be told, and
+    // 413 would name a cap that was never reached.
+    if ('broken' in read) return;
+    if (busy) {
+      sendBusy(res);
+      return;
+    }
     const now = Date.now();
     if (now - lastAt < SAY_MIN_INTERVAL_MS) {
       sendSlowDown(res);
-      req.resume();
       return;
     }
     busy = true;
     lastAt = now;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const read = await readBody(req, SAY_MAX_BYTES);
-      if ('tooLarge' in read) {
-        sendTooLarge(res, SAY_MAX_BYTES);
-        return;
-      }
-      // The request went away mid-upload; nobody is left to be told, and
-      // 413 would name a cap that was never reached.
-      if ('broken' in read) return;
       let parsed: unknown;
       try {
         parsed = JSON.parse(read.ok.toString('utf8') || '{}');
@@ -733,38 +899,47 @@ function sayRoute(opts: ServeOpts) {
         return;
       }
       const cs = (await import(pathToFileURL(opts.sayModule).href)) as {
-        askSayFor: (
+        askSayFor?: (
           view: unknown,
           recent: readonly string[],
           says: number,
-          o: { anthropicKey: string | null; ollamaUrl: string; models: readonly string[] },
+          o: {
+            anthropicKey: string | null;
+            ollamaUrl: string;
+            models: readonly string[];
+            signal: AbortSignal;
+          },
         ) => Promise<unknown>;
       };
-      const says = Number(body.says ?? 0);
-      let hostedKey: string | null = null;
-      if (opts.anthropicKey !== null) {
-        if (hostedCalls < CLAUDE_CALL_CEILING) {
-          hostedCalls += 1;
-          hostedKey = opts.anthropicKey;
-        } else if (!saidCeiling) {
-          saidCeiling = true;
-          opts.onTrouble?.(ceilingLine(CLAUDE_CALL_CEILING));
-        }
+      if (typeof cs.askSayFor !== 'function') {
+        opts.onTrouble?.('the bundled cabinet server is malformed (missing askSayFor)');
+        sendJson(res, 503, {
+          error: 'malformed cabinet server',
+          hint: 'rebuild dist/cabinet-server.js',
+        });
+        return;
       }
+      const says = Number(body.says ?? 0);
+      const ctl = new AbortController();
       const work = cs.askSayFor(
         view,
         parseStrings(body.recent, SAY_MAX_RECENT, SAY_STR),
         Number.isFinite(says) ? Math.max(0, Math.min(10_000, Math.floor(says))) : 0,
         {
-          anthropicKey: hostedKey,
+          anthropicKey: takeHostedKey(),
           ollamaUrl: `${opts.ollamaUrl.replace(/\/$/, '')}/api/chat`,
           models: parseStrings(body.models, SAY_MAX_MODELS, 128),
+          signal: ctl.signal,
         },
       );
+      void work.catch(() => undefined);
       const answer = await Promise.race([
         work,
         new Promise<never>((_, rej) => {
-          timer = setTimeout(() => rej(new Error('no answer')), SAY_TIMEOUT_MS);
+          timer = setTimeout(() => {
+            ctl.abort();
+            rej(new Error('no answer'));
+          }, SAY_TIMEOUT_MS);
         }),
       ]);
       sendJson(res, 200, { ok: true, ...(answer as Record<string, unknown>) });
@@ -792,7 +967,7 @@ function sayRoute(opts: ServeOpts) {
  * and carries the same `ok` in the body: the status line is what the page
  * reads, and the body is what anything else on loopback reads.
  */
-function endlessRoute(opts: ServeOpts) {
+function endlessRoute(opts: ServeOpts, takeHostedKey = hostedBudget(opts)) {
   let lastAt = 0;
   let busy = false;
   const module = opts.endlessModule === undefined ? opts.sayModule : opts.endlessModule;
@@ -828,24 +1003,36 @@ function endlessRoute(opts: ServeOpts) {
       req.resume();
       return;
     }
+    if (Date.now() - lastAt < SAY_MIN_INTERVAL_MS) {
+      sendSlowDown(res);
+      req.resume();
+      return;
+    }
+    const read = await readBody(req, SAY_MAX_BYTES, opts.bodyTimeoutMs);
+    if ('tooLarge' in read) {
+      rejectTooLarge(req, res, SAY_MAX_BYTES);
+      return;
+    }
+    if ('timedOut' in read) {
+      rejectTimedOut(req, res);
+      return;
+    }
+    // The request went away mid-upload; nobody is left to be told, and
+    // 413 would name a cap that was never reached.
+    if ('broken' in read) return;
+    if (busy) {
+      sendBusy(res);
+      return;
+    }
     const now = Date.now();
     if (now - lastAt < SAY_MIN_INTERVAL_MS) {
       sendSlowDown(res);
-      req.resume();
       return;
     }
     busy = true;
     lastAt = now;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const read = await readBody(req, SAY_MAX_BYTES);
-      if ('tooLarge' in read) {
-        sendTooLarge(res, SAY_MAX_BYTES);
-        return;
-      }
-      // The request went away mid-upload; nobody is left to be told, and
-      // 413 would name a cap that was never reached.
-      if ('broken' in read) return;
       let parsed: unknown;
       try {
         parsed = JSON.parse(read.ok.toString('utf8') || '{}');
@@ -860,20 +1047,39 @@ function endlessRoute(opts: ServeOpts) {
         return;
       }
       const cs = (await import(pathToFileURL(module).href)) as {
-        askEndlessFor: (
+        askEndlessFor?: (
           view: unknown,
-          o: { anthropicKey: string | null; ollamaUrl: string; models: readonly string[] },
+          o: {
+            anthropicKey: string | null;
+            ollamaUrl: string;
+            models: readonly string[];
+            signal: AbortSignal;
+          },
         ) => Promise<unknown>;
       };
+      if (typeof cs.askEndlessFor !== 'function') {
+        opts.onTrouble?.('the bundled cabinet server is malformed (missing askEndlessFor)');
+        sendJson(res, 503, {
+          error: 'malformed cabinet server',
+          hint: 'rebuild dist/cabinet-server.js',
+        });
+        return;
+      }
+      const ctl = new AbortController();
       const work = cs.askEndlessFor(view, {
-        anthropicKey: opts.anthropicKey,
+        anthropicKey: takeHostedKey(),
         ollamaUrl: `${opts.ollamaUrl.replace(/\/$/, '')}/api/chat`,
         models: parseStrings(body.models, SAY_MAX_MODELS, 128),
+        signal: ctl.signal,
       });
+      void work.catch(() => undefined);
       const answer = await Promise.race([
         work,
         new Promise<never>((_, rej) => {
-          timer = setTimeout(() => rej(new Error('no answer')), ENDLESS_TIMEOUT_MS);
+          timer = setTimeout(() => {
+            ctl.abort();
+            rej(new Error('no answer'));
+          }, ENDLESS_TIMEOUT_MS);
         }),
       ]);
       sendJson(res, 200, { ok: true, ...(answer as Record<string, unknown>) });
@@ -896,7 +1102,18 @@ function endlessRoute(opts: ServeOpts) {
 
 /** The status route: which seats are lit and why a seat is dark. */
 function statusRoute(opts: ServeOpts) {
-  return async (_req: IncomingMessage, res: ServerResponse): Promise<void> => {
+  return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      sendJson(res, 405, { error: 'get only' });
+      req.resume();
+      return;
+    }
+    if (req.method === 'HEAD') {
+      res.statusCode = 200;
+      res.setHeader('content-type', 'application/json');
+      res.end();
+      return;
+    }
     const [voice, ollama] = await Promise.all([
       opts.voiceUrl
         ? probeUp(opts.voiceUrl, opts.voiceToken)
@@ -916,16 +1133,16 @@ function statusRoute(opts: ServeOpts) {
 
 const STATUS_PROBE_MS = 2000;
 
-async function probeUp(
-  url: string,
-  token: string | null,
+async function probeEndpoint(
+  targetUrl: string,
+  headers: Record<string, string>,
 ): Promise<{ ok: boolean; error?: string }> {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), STATUS_PROBE_MS);
   try {
-    const headers: Record<string, string> = { accept: 'application/json' };
-    if (token) headers.authorization = `Bearer ${token}`;
-    await fetch(`${url.replace(/\/$/, '')}/health`, { headers, signal: ctl.signal });
+    const res = await fetch(targetUrl, { headers, signal: ctl.signal });
+    await res.body?.cancel().catch(() => undefined);
+    if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
     return { ok: true };
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -936,22 +1153,17 @@ async function probeUp(
   }
 }
 
+async function probeUp(
+  url: string,
+  token: string | null,
+): Promise<{ ok: boolean; error?: string }> {
+  const headers: Record<string, string> = { accept: 'application/json' };
+  if (token) headers.authorization = `Bearer ${token}`;
+  return probeEndpoint(`${url.replace(/\/$/, '')}/health`, headers);
+}
+
 async function probeOllama(url: string): Promise<{ ok: boolean; error?: string }> {
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), STATUS_PROBE_MS);
-  try {
-    await fetch(`${url.replace(/\/$/, '')}/api/tags`, {
-      headers: { accept: 'application/json' },
-      signal: ctl.signal,
-    });
-    return { ok: true };
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err);
-    if (msg.includes('abort')) return { ok: false, error: 'timed out' };
-    return { ok: false, error: msg };
-  } finally {
-    clearTimeout(timer);
-  }
+  return probeEndpoint(`${url.replace(/\/$/, '')}/api/tags`, { accept: 'application/json' });
 }
 
 /**
@@ -965,7 +1177,7 @@ async function probeOllama(url: string): Promise<{ ok: boolean; error?: string }
  * which spends `ANTHROPIC_API_KEY`. The rebound page cannot forge the `Host`
  * header, so the header is the check.
  */
-const OWN_NAMES = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
+const OWN_NAMES = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
 /** An authority split into its name and port; brackets stay on an IPv6 name. */
 function splitAuthority(raw: string): { name: string; port: string } | null {
@@ -1011,10 +1223,23 @@ export function ownOrigin(raw: string | string[] | undefined, port: number): boo
   return ownHost(match[1], port);
 }
 
+/**
+ * Is this `Sec-Fetch-Site` header safe for this cabinet? Absent (non-browser
+ * CLI/test callers) or `'same-origin'` / `'none'` is ours; `'cross-site'` and
+ * `'same-site'` (another loopback port/subdomain) are refused.
+ */
+export function ownFetchSite(raw: string | string[] | undefined): boolean {
+  if (raw === undefined) return true;
+  if (typeof raw !== 'string') return false;
+  const v = raw.trim().toLowerCase();
+  return v === 'same-origin' || v === 'none';
+}
+
 /** Build the cabinet's server. Nothing listens until `listen` is called. */
 export function createCabinetServer(opts: ServeOpts): Server {
-  const handleSay = sayRoute(opts);
-  const handleEndless = endlessRoute(opts);
+  const takeHostedKey = hostedBudget(opts);
+  const handleSay = sayRoute(opts, takeHostedKey);
+  const handleEndless = endlessRoute(opts, takeHostedKey);
   const handleStatus = statusRoute(opts);
   const watch = seatWatch(opts.onTrouble);
   // The rebinding refusals are said in the terminal once and then not again:
@@ -1022,21 +1247,20 @@ export function createCabinetServer(opts: ServeOpts): Server {
   // operator needs to know it happened rather than to watch it happen.
   let saidHost = false;
   let saidOrigin = false;
-  return createServer((req, res) => {
+  const server = createServer((req, res) => {
     void (async () => {
       // Before routing, and so before any socket is opened towards the
       // daemon or the worker: a request that is not addressed to this
       // cabinet by name is not answered at all.
       const port = req.socket.localPort ?? 0;
-      // Who the refusal is written for. A script calling the proxies or the
-      // seats parses JSON; a player who typed their machine's name or a VPN
-      // address into the bar is looking at a browser window, and two words
-      // of JSON rendered as source tells them nothing about what to type
-      // instead.
+      const p = pathOnly(req.url);
+      // Who the refusal is written for. A script calling the proxies, the
+      // seats, or /status parses JSON; a player who typed their machine's
+      // name or a VPN address into the bar is looking at a browser window,
+      // and two words of JSON rendered as source tells them nothing about
+      // what to type instead.
       const forScript =
-        upstreamFor(req.url) !== null ||
-        pathOnly(req.url) === SAY_PATH ||
-        pathOnly(req.url) === ENDLESS_PATH;
+        upstreamFor(req.url) !== null || p === SAY_PATH || p === ENDLESS_PATH || p === STATUS_PATH;
       if (!ownHost(req.headers.host, port)) {
         const name = typeof req.headers.host === 'string' ? req.headers.host : '(no Host header)';
         if (!saidHost) {
@@ -1054,9 +1278,13 @@ export function createCabinetServer(opts: ServeOpts): Server {
         req.resume();
         return;
       }
-      if (!ownOrigin(req.headers.origin, port)) {
+      if (!ownOrigin(req.headers.origin, port) || !ownFetchSite(req.headers['sec-fetch-site'])) {
         const from =
-          typeof req.headers.origin === 'string' ? req.headers.origin : '(no Origin header)';
+          typeof req.headers.origin === 'string'
+            ? req.headers.origin
+            : typeof req.headers['sec-fetch-site'] === 'string'
+              ? `Sec-Fetch-Site: ${req.headers['sec-fetch-site']}`
+              : '(no Origin header)';
         if (!saidOrigin) {
           saidOrigin = true;
           opts.onTrouble?.(
@@ -1068,7 +1296,6 @@ export function createCabinetServer(opts: ServeOpts): Server {
         req.resume();
         return;
       }
-      const p = pathOnly(req.url);
       if (p === SAY_PATH) {
         await handleSay(req, res);
         return;
@@ -1117,6 +1344,7 @@ export function createCabinetServer(opts: ServeOpts): Server {
           up === 'voice' ? 'worker' : 'daemon',
           watch,
           opts.onTrouble,
+          opts.bodyTimeoutMs,
         );
         return;
       }
@@ -1127,7 +1355,7 @@ export function createCabinetServer(opts: ServeOpts): Server {
         req.resume();
         return;
       }
-      await serveFile(res, opts.playDir, p, port);
+      await serveFile(req, res, opts.playDir, p, port);
     })().catch((err: unknown) => {
       // The one failure the operator could not see: every other failure in
       // this file reaches `onTrouble`, and this one wrote nothing anywhere
@@ -1137,6 +1365,9 @@ export function createCabinetServer(opts: ServeOpts): Server {
       else res.end();
     });
   });
+  server.headersTimeout = 10_000;
+  server.requestTimeout = 135_000;
+  return server;
 }
 
 /**
@@ -1200,6 +1431,16 @@ export function listenLines(err: unknown, from: number): string[] {
  */
 export function listenFrom(server: Server, from: number, tries = 20): Promise<number> {
   return new Promise((resolve, reject) => {
+    if (!Number.isInteger(from) || from < 1 || from > 65_535) {
+      reject(
+        new ListenTrouble(
+          Object.assign(new Error(`invalid port ${from}`), { code: 'EINVAL' }),
+          from,
+          from,
+        ),
+      );
+      return;
+    }
     let port = from;
     let left = tries;
     const attempt = () => {
@@ -1209,7 +1450,7 @@ export function listenFrom(server: Server, from: number, tries = 20): Promise<nu
       function onError(err: NodeJS.ErrnoException): void {
         server.removeListener('error', onError);
         server.removeListener('listening', onListen);
-        if (err.code === 'EADDRINUSE' && left > 0) {
+        if (err.code === 'EADDRINUSE' && left > 0 && port < 65_535) {
           left -= 1;
           port += 1;
           attempt();

@@ -3,7 +3,7 @@
 // snippets into `patterns/corpus/<stack>.json`. The prototype is read-only:
 // this script never writes outside this package.
 //
-//   node packages/vibe-typer/scripts/port-corpus.mjs [--src <dir>]
+//   node packages/vibe-typer/scripts/port-corpus.mjs [--src <dir>] [--help]
 //
 // Source shapes:
 //   <src>/Calibration/<lang>.json  PascalCase: Id Language Difficulty Title Code Topics Explain
@@ -50,10 +50,35 @@ const DEFAULT_SRC = path.resolve(
   'Assets',
 );
 
-function srcDir(argv) {
-  const i = argv.indexOf('--src');
-  if (i !== -1 && argv[i + 1]) return argv[i + 1];
-  return process.env.VIBE_TYPER_CORPUS_SRC ?? DEFAULT_SRC;
+const USAGE = `usage: node packages/vibe-typer/scripts/port-corpus.mjs [flags]
+
+  --src <dir>   path to dev-op-typer Assets (default VIBE_TYPER_CORPUS_SRC
+                or sibling prototypes/packages/dev-op-typer/DevOpTyper/Assets)
+  --help, -h    this`;
+
+function die(why) {
+  console.error(`${why}\n${USAGE}`);
+  process.exit(2);
+}
+
+function parseArgv(argv) {
+  let src;
+  for (let i = 0; i < argv.length; i += 1) {
+    const a = argv[i];
+    if (a === '--help' || a === '-h') return { help: true };
+    if (a === '--src') {
+      const next = argv[i + 1];
+      if (next === undefined || next === '' || String(next).startsWith('--')) {
+        die('missing value for --src');
+      }
+      src = next;
+      i += 1;
+      continue;
+    }
+    if (!a.startsWith('-')) die(`unexpected argument ${a}`);
+    die(`unknown flag ${a}`);
+  }
+  return { help: false, src: src ?? process.env.VIBE_TYPER_CORPUS_SRC ?? DEFAULT_SRC };
 }
 
 /** The prototype is not where we looked: say where, and say what to pass. */
@@ -197,6 +222,10 @@ function port(src) {
   console.log(`total kept ${totals.kept} rejected ${totals.rejected} asks ${totals.asks}`);
 }
 
-const SRC = srcDir(process.argv.slice(2));
-requireSrc(SRC);
-port(SRC);
+const parsed = parseArgv(process.argv.slice(2));
+if (parsed.help) {
+  console.log(USAGE);
+  process.exit(0);
+}
+requireSrc(parsed.src);
+port(parsed.src);

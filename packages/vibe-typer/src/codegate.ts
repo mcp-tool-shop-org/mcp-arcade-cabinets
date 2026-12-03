@@ -46,6 +46,14 @@ export const MAX_COLS = 80;
 export const MAX_NOTES = 3;
 /** Words the product may run to. */
 export const MAX_PRODUCT_WORDS = 8;
+/** Total lines (including blank lines) a seated request may carry. */
+export const MAX_TOTAL_LINES = MAX_LINES * 2;
+/** Upfront raw character caps enforced before any regex or split runs. */
+export const MAX_CODE_CHARS = 2048;
+export const MAX_ASK_CHARS = 240;
+export const MAX_TITLE_CHARS = 120;
+export const MAX_NOTE_CHARS = 240;
+export const MAX_PRODUCT_CHARS = 120;
 /**
  * How far outside the band's own corpus range a seated snippet's value may
  * sit. The band is the game's ground (G24): a request worth twice what the
@@ -112,6 +120,8 @@ export interface CodeGateCtx {
   tolerance: number;
   /** The id the accepted snippet carries. Derived from the code when absent. */
   id?: string;
+  /** The active level's product, carried across requests 2..N after request 1 sets it. */
+  product?: string;
 }
 
 export type CodeGateResult =
@@ -227,8 +237,12 @@ export const LANGUAGE_HINTS: Record<Stack, LanguageHint> = {
   // (G30): the corpus builds exactly those three shapes, so the seat is
   // held to them too.
   integration: {
-    must: [/tools\/call/, /"method"\s*:/, /^\s*\{/m, /^[a-z][a-z0-9_.]{1,40}$/im],
-    mustNot: [/(^|\n)\s*(def |function |const |echo |SELECT )/i],
+    must: [/tools\/call/, /"method"\s*:/, /^[a-z][a-z0-9_.]{1,40}$/im],
+    mustNot: [
+      /(^|\n)\s*(def |function |const |echo |SELECT )/i,
+      /^\s*\{(?![\s\S]*"method"\s*:)/,
+      /^\s*\{(?![\s\S]*tools\/call)/,
+    ],
   },
 };
 
@@ -286,7 +300,7 @@ export interface BandRange {
   max: number;
 }
 
-const rangeCache = new WeakMap<Corpus, Map<string, BandRange | null>>();
+const rangeCache = new WeakMap<Corpus, WeakMap<DifficultySet, Map<string, BandRange | null>>>();
 
 /**
  * What a request of this band is worth in this stack, by the same formula
@@ -306,10 +320,15 @@ export function bandRange(
   bandMin: Band,
   bandMax: Band,
 ): BandRange | null {
-  let byKey = rangeCache.get(corpus);
+  let bySet = rangeCache.get(corpus);
+  if (!bySet) {
+    bySet = new WeakMap();
+    rangeCache.set(corpus, bySet);
+  }
+  let byKey = bySet.get(set);
   if (!byKey) {
     byKey = new Map();
-    rangeCache.set(corpus, byKey);
+    bySet.set(set, byKey);
   }
   const key = `${stack}:${bandMin}:${bandMax}`;
   const hit = byKey.get(key);
@@ -334,14 +353,34 @@ function refuse(reason: CodeGateReason, detail?: string, tolerance?: number): Co
   return out;
 }
 
-/** Trailing whitespace off every line, trailing blank lines off the block. */
-function tidy(code: string): string {
-  return code
-    .split('\n')
-    .map((line) => line.replace(/\s+$/, ''))
-    .join('\n')
-    .replace(/\n+$/, '')
-    .replace(/^\n+/, '');
+/**
+ * Trailing ASCII spaces and CRLF endings off every line, leading and trailing
+ * blank lines off the block. Index-based and linear (never strips tabs, control
+ * whitespace, or non-ASCII spaces, which are refused before this runs).
+ */
+function tidy(raw: string): string {
+  const rawLines = raw.split('\n');
+  const trimmed: string[] = [];
+  for (const line of rawLines) {
+    let end = line.length;
+    if (end > 0 && line.charCodeAt(end - 1) === 13) end -= 1;
+    while (end > 0 && line.charCodeAt(end - 1) === 32) end -= 1;
+    trimmed.push(line.slice(0, end));
+  }
+  let first = 0;
+  while (first < trimmed.length && trimmed[first] === '') first += 1;
+  let last = trimmed.length;
+  while (last > first && trimmed[last - 1] === '') last -= 1;
+  return trimmed.slice(first, last).join('\n');
+}
+
+function hasDisallowedControl(raw: string): boolean {
+  for (let i = 0; i < raw.length; i += 1) {
+    const ch = raw.charCodeAt(i);
+    if (ch === 9) return true;
+    if (ch === 13 && raw.charCodeAt(i + 1) !== 10) return true;
+  }
+  return false;
 }
 
 function words(line: string): number {
@@ -379,6 +418,7 @@ function textFault(line: string): string | null {
  * found, so a caller that shows a reason to a model maps that one.
  */
 export function productFault(product: string): string | null {
+  if (product.length > MAX_PRODUCT_CHARS) return 'too long';
   if (TEXT_NOT_ASCII.test(product)) return 'not ascii';
   const fault = textFault(product);
   if (fault !== null) return fault;
@@ -400,7 +440,12 @@ function shapeOf(candidate: unknown): SeatRequest | null {
     title: o.title,
     notes: o.notes as string[],
   };
-  if (typeof o.product === 'string' && o.product.trim() !== '') out.product = o.product;
+  if (
+    typeof o.product === 'string' &&
+    (o.product.length > MAX_PRODUCT_CHARS || o.product.trim() !== '')
+  ) {
+    out.product = o.product;
+  }
   return out;
 }
 
@@ -421,11 +466,17 @@ export function gateCode(candidate: unknown, ctx: CodeGateCtx): CodeGateResult {
   }
   const seat = shapeOf(candidate);
   if (!seat) return refuse('empty', 'shape');
+  if (seat.code.length > MAX_CODE_CHARS) {
+    return refuse('too-wide', `${seat.code.length} chars of ${MAX_CODE_CHARS}`);
+  }
+  if (NOT_ASCII.test(seat.code)) return refuse('not-ascii');
+  if (hasDisallowedControl(seat.code)) return refuse('tab');
   const code = tidy(seat.code);
-  if (code.trim() === '') return refuse('empty', 'code');
-  if (NOT_ASCII.test(code)) return refuse('not-ascii');
-  if (code.includes('\t') || code.includes('\r')) return refuse('tab');
+  if (code === '') return refuse('empty', 'code');
   const lines = code.split('\n');
+  if (lines.length > MAX_TOTAL_LINES) {
+    return refuse('too-many-lines', `${lines.length} of ${MAX_TOTAL_LINES}`);
+  }
   const live = lines.filter((line) => line.trim() !== '');
   // The bound goes beside the measurement. A seat, or the operator reading a
   // container refusal, cannot correct the next attempt from a number with no
@@ -480,6 +531,7 @@ export function gateCode(candidate: unknown, ctx: CodeGateCtx): CodeGateResult {
     );
   }
 
+  if (seat.ask.length > MAX_ASK_CHARS) return refuse('bad-ask', 'too long');
   // The chat gate, the existing one. `{product}` is the one hole the ask
   // may keep, because the level fills it; `{title}` cannot, because a
   // seated snippet's title is the seat's own and the ask already knows it.
@@ -491,24 +543,22 @@ export function gateCode(candidate: unknown, ctx: CodeGateCtx): CodeGateResult {
   if (/[{}]/.test(askText)) return refuse('bad-ask', 'stray brace');
   // The other door into the same field. `loadStack` refuses an authored ask
   // that names a story level's noun without saying which level it is for,
-  // and `askFor` drops a bound ask outside its level — but a seated snippet
-  // carries no `for` (it is written for the level in hand and minted below
-  // without one), so a seat could put "reverse the line of waiting ducks"
-  // into an app for lost socks: the defect the corpus closed, on the path
-  // nobody proofreads. A seat writes for the level in hand, so the answer
-  // here is to refuse rather than to bind.
-  if (askIsBound(askText)) return refuse('bad-ask', 'story noun');
+  // and `askFor` drops a bound ask outside its level — so a seated snippet
+  // may only carry a story noun when the level's active product matches it.
+  if (askIsBound(askText, seat.product ?? ctx.product)) return refuse('bad-ask', 'story noun');
   // `lineFault` refuses a non-ASCII line too, since sub-slice B part two;
   // these run first only so the reason is the specific one rather than
   // whichever word rule the line also happens to break.
   if (TEXT_NOT_ASCII.test(seat.ask)) return refuse('bad-ask', 'not ascii');
   const askFault = textFault(askText);
   if (askFault !== null) return refuse('bad-ask', askFault);
+  if (seat.title.length > MAX_TITLE_CHARS) return refuse('bad-title', 'too long');
   if (TEXT_NOT_ASCII.test(seat.title)) return refuse('bad-title', 'not ascii');
   const titleFault = textFault(seat.title);
   if (titleFault !== null) return refuse('bad-title', titleFault);
   if (seat.notes.length > MAX_NOTES) return refuse('bad-notes', 'too many');
   for (const note of seat.notes) {
+    if (note.length > MAX_NOTE_CHARS) return refuse('bad-notes', 'too long');
     if (TEXT_NOT_ASCII.test(note)) return refuse('bad-notes', 'not ascii');
     const fault = textFault(note);
     if (fault !== null) return refuse('bad-notes', fault);
@@ -537,15 +587,21 @@ export function reasonText(result: CodeGateResult): string {
   const detail = result.detail === undefined ? '' : ` (${result.detail})`;
   switch (result.reason) {
     case 'empty':
-      return 'there is no code in it';
+      return result.detail === 'shape'
+        ? 'the request is missing required fields (expected ask, code, title, and notes)'
+        : 'there is no code in it';
     case 'not-ascii':
       return 'the code has a character the field cannot show; plain ascii only';
     case 'tab':
       return 'the code has a tab or a carriage return in it; spaces and newlines only';
     case 'too-many-lines':
-      return `a seated request may run to ${MAX_LINES} lines${detail}`;
+      return result.detail?.endsWith(` of ${MAX_TOTAL_LINES}`)
+        ? `a seated request may run to ${MAX_TOTAL_LINES} total lines including blanks${detail}`
+        : `a seated request may run to ${MAX_LINES} lines${detail}`;
     case 'too-wide':
-      return `a seated line may reach ${MAX_COLS} columns${detail}`;
+      return result.detail?.includes(`chars of ${MAX_CODE_CHARS}`)
+        ? `the seated code may reach ${MAX_CODE_CHARS} characters${detail}`
+        : `a seated line may reach ${MAX_COLS} columns${detail}`;
     case 'unbalanced':
       return 'a bracket or a quote in the code is never closed';
     case 'wrong-language':

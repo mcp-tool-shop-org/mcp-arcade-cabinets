@@ -179,6 +179,7 @@ export interface TrackBed {
   play(): Promise<void> | void;
   pause(): void;
   addEventListener(type: string, fn: () => void, options?: { once?: boolean }): void;
+  removeAttribute?: (name: string) => void;
 }
 
 /**
@@ -358,6 +359,7 @@ export function createTyperAudio(
   let loading = '';
   let variant = 0;
   let voices: Voice[] = [];
+  let bedVoices: Voice[] = [];
   let noiseBuffer: AudioBuffer | null = null;
   let duckUntil = 0;
   /** True while a spoken take is playing. Outlives the cue duck's timer. */
@@ -367,6 +369,7 @@ export function createTyperAudio(
   let tempo = BED_MODES[DEFAULT_MUSIC].bpm;
   let beats: number[] = [];
   let ended = false;
+  let closed = false;
   /** True while the tab is away: no frames are coming, so nothing may drift. */
   let hidden = false;
   // The recorded beds: the ones that loaded, the ones that asked, the stack
@@ -374,6 +377,7 @@ export function createTyperAudio(
   // stack's file is both asked for and ready, which is why a Pages build with
   // no `vibe/tracks/` never notices — the procedural bed simply keeps the bar.
   const tracks = new Map<VibeTrackKey, TrackBed>();
+  const allTracks = new Set<TrackBed>();
   const asked = new Set<VibeTrackKey>();
   let stack: VibeTrackKey | null = null;
   let playing: VibeTrackKey | null = null;
@@ -388,6 +392,12 @@ export function createTyperAudio(
       oldest?.stop();
     }
     voices.push(voice);
+  };
+
+  const keepBed = (voice: Voice) => {
+    const t = now();
+    bedVoices = bedVoices.filter((v) => v.stopAt > t);
+    bedVoices.push(voice);
   };
 
   const noise = (): AudioBuffer => {
@@ -455,7 +465,7 @@ export function createTyperAudio(
   /** The set in flight, so a theme change and `close()` both drop it. */
   let keysCtl: AbortController | null = null;
   const load = (next: Theme) => {
-    if (loading === next) return;
+    if (closed || loading === next) return;
     loading = next;
     buffers = [];
     keysCtl?.abort();
@@ -471,7 +481,7 @@ export function createTyperAudio(
       }),
     )
       .then((decoded) => {
-        if (loading !== next) return;
+        if (closed || ctl.signal.aborted || keysCtl !== ctl) return;
         buffers = decoded;
         onSamples?.('ok');
       })
@@ -480,10 +490,8 @@ export function createTyperAudio(
         // It is no longer a silent one either — the cabinet's product is the
         // keyboard under the player's hands, so the chrome gets a word for it,
         // and a hang is reported as a hang rather than as an absence.
-        if (loading !== next) return;
+        if (closed || ctl.signal.aborted || keysCtl !== ctl) return;
         buffers = [];
-        // A theme change or a closed cabinet dropped this set on purpose.
-        if (ctl.signal.aborted) return;
         const name = err instanceof Error ? err.name : '';
         onSamples?.(name === 'TimeoutError' ? 'timeout' : 'missing');
       });
@@ -559,23 +567,32 @@ export function createTyperAudio(
    * takes the level whenever it gets here.
    */
   const askTrack = (key: VibeTrackKey) => {
-    if (asked.has(key)) return;
+    if (closed || asked.has(key)) return;
     asked.add(key);
     const el = makeBed(key, `${base}vibe/tracks/${key}.mp3`);
     if (!el) return;
+    allTracks.add(el);
     el.loop = true;
     el.volume = 0;
     el.preservesPitch = true;
     el.addEventListener(
       'canplay',
       () => {
+        if (closed) return;
         tracks.set(key, el);
         pickTrack();
       },
       { once: true },
     );
     // A broken or absent file drops out of the run silently. Nothing yells.
-    el.addEventListener('error', () => tracks.delete(key), { once: true });
+    el.addEventListener(
+      'error',
+      () => {
+        allTracks.delete(el);
+        tracks.delete(key);
+      },
+      { once: true },
+    );
     el.src = `${base}vibe/tracks/${key}.mp3`;
   };
 
@@ -729,7 +746,9 @@ export function createTyperAudio(
         osc.connect(g);
         g.connect(bed);
         osc.start(beatAt);
-        osc.stop(beatAt + spb * 0.85);
+        const stopAt = beatAt + spb * 0.85;
+        osc.stop(stopAt);
+        keepBed({ stopAt, stop: () => stopQuietly(osc) });
       }
       const hat = ctx.createBufferSource();
       hat.buffer = noise();
@@ -744,7 +763,9 @@ export function createTyperAudio(
       hp.connect(hg);
       hg.connect(bed);
       hat.start(hatAt);
-      hat.stop(hatAt + 0.06);
+      const hatStop = hatAt + 0.06;
+      hat.stop(hatStop);
+      keepBed({ stopAt: hatStop, stop: () => stopQuietly(hat) });
     }
     if (beats.length > 16) beats = beats.slice(-16);
   };
@@ -766,17 +787,29 @@ export function createTyperAudio(
     osc.connect(g);
     g.connect(bed);
     osc.start(at);
-    osc.stop(at + 0.2);
+    const stopAt = at + 0.2;
+    osc.stop(stopAt);
+    keepBed({ stopAt, stop: () => stopQuietly(osc) });
   };
+
+  const isDead = (): boolean => closed || (ctx.state as string) === 'closed';
 
   load(theme);
 
   return {
     resume() {
-      if (ctx.state === 'suspended') void ctx.resume();
+      if (isDead()) return;
+      const state = ctx.state as string;
+      if (state === 'suspended' || state === 'interrupted') {
+        try {
+          void Promise.resolve(ctx.resume()).catch(() => undefined);
+        } catch {
+          /* ignore synchronous resume failure */
+        }
+      }
     },
     setMuted(next: boolean) {
-      if (next === muted) return;
+      if (isDead() || next === muted) return;
       muted = next;
       master.gain.value = muted ? 0 : MASTER;
       // `master` cannot reach a media element, so the recordings are muted by
@@ -786,13 +819,14 @@ export function createTyperAudio(
       else if (playing !== null) startTrack(playing);
     },
     setTheme(next: Theme) {
-      if (next === theme && loading === next) return;
+      if (isDead() || (next === theme && loading === next)) return;
       theme = next;
       load(next);
     },
     setMusic(next: MusicMode) {
-      if (next === music) return;
+      if (isDead() || next === music) return;
       music = next;
+      if (next === 'off') duckUntil = 0;
       // The bar already scheduled plays out; the next one is the new mode's.
       // The tempo scale changed with it, so the climb starts again from base.
       tempo = BED_MODES[next].bpm;
@@ -807,7 +841,7 @@ export function createTyperAudio(
       return music;
     },
     setStack(next: string) {
-      if (!isVibeTrackKey(next) || next === stack) return;
+      if (isDead() || !isVibeTrackKey(next) || next === stack) return;
       stack = next;
       askTrack(next);
       pickTrack();
@@ -816,7 +850,7 @@ export function createTyperAudio(
       return playing;
     },
     play(cue: Cue) {
-      if (muted) return;
+      if (isDead() || muted) return;
       switch (cue.name) {
         case 'key':
           keystroke(rateFor(cue.pitch), 0.9);
@@ -980,7 +1014,7 @@ export function createTyperAudio(
     tick(dt: number, hype: number, hold: boolean) {
       // A frame that arrives while the tab is away (a test's own clock, a
       // stray timer) may not move a bed that is paused where it stands.
-      if (muted || ended || hidden) return;
+      if (isDead() || muted || ended || hidden) return;
       // `off` schedules nothing at all. The cues are untouched by this.
       if (music === 'off') return;
       const mode = BED_MODES[music];
@@ -1012,7 +1046,7 @@ export function createTyperAudio(
       }
     },
     setHidden(next: boolean) {
-      if (next === hidden) return;
+      if (isDead() || next === hidden) return;
       hidden = next;
       if (next) {
         // The cross is finished where it was headed before everything stops,
@@ -1028,28 +1062,50 @@ export function createTyperAudio(
       startTrack(playing);
     },
     setBedDuck(on: boolean) {
-      if (voiceDuck === on) return;
+      if (isDead() || voiceDuck === on) return;
       voiceDuck = on;
       if (music === 'off' || ended) return;
       setBed(bedLevel());
     },
     end() {
+      if (isDead() || ended) return;
       ended = true;
       playing = null;
       stopTracks();
       setBed(0);
     },
     close() {
+      if (closed) return;
+      closed = true;
       ended = true;
       playing = null;
+      loading = '';
       // Nothing the cabinet asked for outlives it: a sample set still in the
       // air is dropped here rather than decoding into a closed context.
       keysCtl?.abort();
-      stopTracks();
+      keysCtl = null;
+      buffers = [];
+      for (const el of allTracks) {
+        el.volume = 0;
+        try {
+          el.pause();
+        } catch {
+          /* an element with nothing in it has nothing to pause */
+        }
+        try {
+          el.removeAttribute?.('src');
+        } catch {
+          /* ignore */
+        }
+      }
+      tracks.clear();
+      allTracks.clear();
       for (const v of voices) v.stop();
+      for (const v of bedVoices) v.stop();
       voices = [];
+      bedVoices = [];
       try {
-        void ctx.close();
+        void Promise.resolve(ctx.close()).catch(() => undefined);
       } catch {
         /* a context the test stubbed: nothing to close */
       }

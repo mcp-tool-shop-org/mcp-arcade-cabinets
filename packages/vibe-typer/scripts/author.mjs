@@ -41,13 +41,22 @@
 
 import path from 'node:path';
 import os from 'node:os';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+  rmSync,
+} from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 
 import {
   BRAND_NAMES,
+  callModelWith,
   chunk,
   chunkEven,
   citedLines,
@@ -62,11 +71,13 @@ import {
   mapLimit,
   mergeDropped,
   modelFamily,
+  numberFlag,
   parseArgv,
   parseCandidates,
   poolFilter,
   productPhrase,
   promptHash,
+  readOllamaNdjson,
   runOpts,
   sampleSnippets,
   settleDrop,
@@ -350,31 +361,32 @@ function readOpts(args, temperature = DEFAULT_TEMPERATURE) {
  * `britishHit` are the game's own and not a copy that drifts from them.
  */
 async function loadPackage() {
-  const dir = path.join(os.tmpdir(), `vibe-author-${process.pid}`);
-  mkdirSync(dir, { recursive: true });
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'vibe-author-'));
   const entry = "export * from './packages/vibe-typer/src/index.ts';\n";
-  let out;
   try {
-    const r = await build({
-      stdin: { contents: entry, resolveDir: ROOT, loader: 'ts' },
-      bundle: true,
-      platform: 'node',
-      format: 'esm',
-      write: false,
-      logLevel: 'warning',
-    });
-    out = path.join(dir, 'gate.mjs');
-    writeFileSync(out, r.outputFiles[0].text);
-  } catch (err) {
-    throw new Fail('bundle', `could not bundle the package gate: ${err.message}`);
+    let out;
+    try {
+      const r = await build({
+        stdin: { contents: entry, resolveDir: ROOT, loader: 'ts' },
+        bundle: true,
+        platform: 'node',
+        format: 'esm',
+        write: false,
+        logLevel: 'warning',
+      });
+      out = path.join(dir, 'gate.mjs');
+      writeFileSync(out, r.outputFiles[0].text);
+    } catch (err) {
+      throw new Fail('bundle', `could not bundle the package gate: ${err.message}`);
+    }
+    return await import(pathToFileURL(out).href);
+  } finally {
+    try {
+      rmSync(dir, { recursive: true, force: true });
+    } catch {
+      // A left-over temp file is not worth a halt.
+    }
   }
-  const mod = await import(pathToFileURL(out).href);
-  try {
-    rmSync(dir, { recursive: true, force: true });
-  } catch {
-    // A left-over temp file is not worth a halt.
-  }
-  return mod;
 }
 
 // ---------------------------------------------------------------------------
@@ -468,7 +480,11 @@ async function callOllama(model, system, user, opts) {
       signal: AbortSignal.timeout(opts.timeoutMs),
     });
   } catch (err) {
-    throw new Fail('daemon down', `ollama at ${opts.ollama} did not answer: ${err.message}`);
+    throw new Fail(
+      err?.name === 'TimeoutError' ? 'timeout' : 'daemon down',
+      `ollama at ${opts.ollama} did not answer: ${err.message}`,
+      { cause: err },
+    );
   }
   if (!res.ok || !res.body) {
     // The body says why: a retired tag answers 410 with the date it went. The
@@ -492,36 +508,10 @@ async function callOllama(model, system, user, opts) {
     throw new Fail(
       res.status === 429 ? 'busy' : 'model refused',
       `ollama ${model}: HTTP ${res.status}${why === '' ? '' : ` — ${why}`}`,
+      { status: res.status },
     );
   }
-  let text = '';
-  let tokens = { in: 0, out: 0 };
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    let nl;
-    while ((nl = buffer.indexOf('\n')) !== -1) {
-      const line = buffer.slice(0, nl).trim();
-      buffer = buffer.slice(nl + 1);
-      if (line === '') continue;
-      let obj;
-      try {
-        obj = JSON.parse(line);
-      } catch {
-        continue;
-      }
-      if (obj.error) throw new Fail('model refused', `ollama ${model}: ${obj.error}`);
-      const part = obj.message && obj.message.content;
-      if (typeof part === 'string') text += part;
-      if (obj.done) {
-        tokens = { in: obj.prompt_eval_count ?? 0, out: obj.eval_count ?? 0 };
-      }
-    }
-  }
+  const { text, tokens } = await readOllamaNdjson(res.body, model);
   if (text.trim() === '') throw new Fail('model refused', `ollama ${model}: the answer was empty`);
   return { text, tokens, cost: null };
 }
@@ -550,13 +540,18 @@ async function callOpenRouter(model, system, user, opts) {
       signal: AbortSignal.timeout(opts.timeoutMs),
     });
   } catch (err) {
-    throw new Fail('route down', `openrouter did not answer: ${err.message}`);
+    throw new Fail(
+      err?.name === 'TimeoutError' ? 'timeout' : 'route down',
+      `openrouter did not answer: ${err.message}`,
+      { cause: err },
+    );
   }
   const body = await res.text();
   if (!res.ok) {
     throw new Fail(
       'model refused',
       `openrouter ${model}: HTTP ${res.status} ${body.slice(0, 200)}`,
+      { status: res.status },
     );
   }
   let json;
@@ -580,47 +575,13 @@ async function callOpenRouter(model, system, user, opts) {
   };
 }
 
-/** How long a call waits out a busy queue before asking again, and how often. */
-const BUSY_TRIES = 6;
-const BUSY_BACKOFF_MS = 20_000;
-const BUSY_CAP_MS = 180_000;
-
-function sleep(ms) {
-  return new Promise((done) => setTimeout(done, ms));
-}
-
 /**
- * One call, with the wall time it took. A failure is retried once, as it always
- * was. A **busy** queue is not a failure and does not spend that retry: the
- * call waits, twice as long each time with a little jitter so a slot's worth of
- * workers do not all come back at the same instant, and asks again. The receipt
- * carries how many times it waited, because a run of a hundred and seventy
- * calls against a tag with a handful of slots is mostly waiting.
+ * One call, with the wall time it took. A transient failure is retried once,
+ * while permanent errors fail immediately; a busy queue backs off and waits.
  */
 async function callModel(target, system, user, opts) {
   const fn = target.route === 'ollama' ? callOllama : callOpenRouter;
-  const started = Date.now();
-  let waits = 0;
-  let first = null;
-  for (let attempt = 1; ; attempt += 1) {
-    try {
-      const r = await fn(target.id, system, user, opts);
-      return { ...r, ms: Date.now() - started, attempts: attempt, waits };
-    } catch (err) {
-      if (err instanceof Fail && err.code === 'busy' && waits < BUSY_TRIES) {
-        const back = Math.min(BUSY_CAP_MS, BUSY_BACKOFF_MS * 2 ** waits);
-        waits += 1;
-        await sleep(back / 2 + Math.random() * back);
-        continue;
-      }
-      if (first === null) {
-        first = err;
-        continue;
-      }
-      const also = err.message === first.message ? 'twice' : `first try: ${first.message}`;
-      throw new Fail(err instanceof Fail ? err.code : 'call failed', `${err.message} (${also})`);
-    }
-  }
+  return callModelWith(fn, target.id, system, user, opts);
 }
 
 // ---------------------------------------------------------------------------
@@ -1228,8 +1189,8 @@ async function commandSample(args, gates) {
       };
 
   const opts = {
-    temperature: Number(args.flags.temperature ?? DEFAULT_TEMPERATURE),
-    timeoutMs: Number(args.flags.timeout ?? DEFAULT_TIMEOUT_MS),
+    temperature: numberFlag('temperature', args.flags.temperature, DEFAULT_TEMPERATURE),
+    timeoutMs: numberFlag('timeout', args.flags.timeout, DEFAULT_TIMEOUT_MS),
     ollama: args.flags.ollama ?? DEFAULT_OLLAMA,
   };
   const ids = snippets.map((s) => s.id);
@@ -1650,49 +1611,65 @@ async function commandRun(args, gates) {
     slots: {},
   };
   const startedAt = Date.now();
-  for (const name of only) {
-    process.stderr.write(`${target.spec}: ${name}\n`);
-    const slotStarted = Date.now();
-    const result = await runners[name](ctx);
-    result.report.wallMs = Date.now() - slotStarted;
-    receipt.slots[name] = result.report;
-    receipt.calls = Object.values(receipt.slots).reduce((a, s) => a + (s.calls ?? 0), 0);
-    receipt.wallMs = Date.now() - startedAt;
-    if (apply) {
-      result.apply();
-      // Saved a slot at a time, not once at the end: a run of fifty calls that
-      // dies in its third hour must not throw away the four slots that landed.
-      saveLevers(ctx);
+  const written = new Set();
+  const runReceiptFile = path.join(AUTHORING, `${stamp}-run.json`);
+  let failed = false;
+  try {
+    for (const name of only) {
+      process.stderr.write(`${target.spec}: ${name}\n`);
+      const slotStarted = Date.now();
+      const result = await runners[name](ctx);
+      result.report.wallMs = Date.now() - slotStarted;
+      receipt.slots[name] = result.report;
+      receipt.calls = Object.values(receipt.slots).reduce((a, s) => a + (s.calls ?? 0), 0);
+      receipt.wallMs = Date.now() - startedAt;
+      if (apply) {
+        result.apply();
+        // Saved a slot at a time, not once at the end: a run of fifty calls that
+        // dies in its third hour must not throw away the four slots that landed.
+        saveLevers(ctx);
+      }
+      // The candidates are written whether or not the run applies: a line the
+      // gate kept and a line it dropped are both evidence, and an applied run
+      // that kept no record of what it did not take would be the one run
+      // nobody could read afterwards.
+      const candFile = path.join(AUTHORING, `${stamp}-${name}.json`);
+      writeJson(candFile, {
+        model: target.spec,
+        date: today(),
+        stamp,
+        applied: apply,
+        report: result.report,
+        candidates: result.candidates,
+      });
+      written.add(candFile);
+      // Written after every slot, so a run that dies late still leaves the
+      // receipt for the slots that landed.
+      writeJson(runReceiptFile, receipt);
+      written.add(runReceiptFile);
     }
-    // The candidates are written whether or not the run applies: a line the
-    // gate kept and a line it dropped are both evidence, and an applied run
-    // that kept no record of what it did not take would be the one run
-    // nobody could read afterwards.
-    writeJson(path.join(AUTHORING, `${stamp}-${name}.json`), {
-      model: target.spec,
-      date: today(),
-      stamp,
-      applied: apply,
-      report: result.report,
-      candidates: result.candidates,
-    });
-    // Written after every slot, so a run that dies late still leaves the
-    // receipt for the slots that landed.
-    writeJson(path.join(AUTHORING, `${stamp}-run.json`), receipt);
+    writeJson(runReceiptFile, receipt);
+    written.add(runReceiptFile);
+    if (apply) saveLevers(ctx);
+  } catch (err) {
+    failed = true;
+    throw err;
+  } finally {
+    // Format touched levers and written receipts even when a later slot throws,
+    // so partial outputs do not leave the repo failing `pnpm lint`.
+    const toFormat = apply ? [...ctx.touched, ...written] : [...written];
+    if (toFormat.length > 0) {
+      if (failed) {
+        try {
+          prettier(toFormat);
+        } catch {
+          // Do not mask the slot failure with a secondary formatting failure.
+        }
+      } else {
+        prettier(toFormat);
+      }
+    }
   }
-  writeJson(path.join(AUTHORING, `${stamp}-run.json`), receipt);
-  if (apply) {
-    saveLevers(ctx);
-    prettier([...ctx.touched]);
-  }
-  // The receipts too, applied or not. `authoring/` is committed and it is not
-  // prettier-ignored, so a run that leaves its own evidence unformatted leaves
-  // the repo failing `pnpm lint` — which the reactions run found the hard way,
-  // a candidates file at a time.
-  prettier([
-    path.join(AUTHORING, `${stamp}-run.json`),
-    ...only.map((name) => path.join(AUTHORING, `${stamp}-${name}.json`)),
-  ]);
   // The same closing shape `edit` prints, read off the receipt already in
   // hand. `run` is the command that rewrites whole pools across six slots and
   // costs the most, and it used to close with no kept count, no dropped count
@@ -1816,7 +1793,16 @@ function prettier(files) {
   if (files.length === 0) return;
   const bin = path.join(ROOT, 'node_modules', 'prettier', 'bin', 'prettier.cjs');
   if (!existsSync(bin)) return;
-  spawnSync(process.execPath, [bin, '--write', ...files], { cwd: ROOT, stdio: 'inherit' });
+  const res = spawnSync(process.execPath, [bin, '--write', ...files], {
+    cwd: ROOT,
+    stdio: 'inherit',
+  });
+  if (res.error) {
+    throw new Fail('prettier failed', `prettier could not run: ${res.error.message}`);
+  }
+  if (res.status !== 0) {
+    throw new Fail('prettier failed', `prettier exited with status ${res.status}`);
+  }
 }
 
 function emptyReport(target, opts) {

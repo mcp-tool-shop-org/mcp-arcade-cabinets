@@ -11,6 +11,7 @@ import {
   AUDIO_URL,
   BAD_PAYLOAD,
   createVoicer,
+  probeVoiceHealth,
   speakLine,
   voiceHealth,
   voiceOutcomes,
@@ -483,5 +484,114 @@ describe('a live worker that answers with something else', () => {
     expect(s.speakFailed).toBe(1);
     expect(s.refused).toBe(2);
     expect(voiceOutcomes(s)).toBe(s.asked);
+  });
+
+  it('rejects null/primitive JSON payloads as receipt failed and enforces redirect and size limits', async () => {
+    for (const payload of [null, 123, 'str', []]) {
+      const fetchImpl = (async () => ({
+        ok: true,
+        status: 200,
+        json: async () => payload,
+      })) as unknown as typeof fetch;
+      const a = await speakLine(JOB, { url: '/voice', fetchImpl });
+      expect(a.status).toBe('receipt failed');
+      expect(a.error).toBe(BAD_PAYLOAD);
+      expect(a.receipt).toBeNull();
+    }
+
+    const seenInit: RequestInit[] = [];
+    const seenUrls: string[] = [];
+    const fetchImpl = (async (url: string, init?: RequestInit) => {
+      seenUrls.push(url);
+      if (init) seenInit.push(init);
+      if (url.endsWith('/stats')) {
+        return { ok: true, json: async () => ({ ok: true, engine: 'kokoro' }) };
+      }
+      return {
+        ok: true,
+        status: 200,
+        text: async () => 'x'.repeat(70 * 1024),
+      };
+    }) as unknown as typeof fetch;
+    const h = await voiceHealth({ url: 'http://127.0.0.1:7788///', fetchImpl });
+    expect(h?.engine).toBe('kokoro');
+    expect(seenUrls[0]).toBe('http://127.0.0.1:7788/stats');
+    expect(seenInit[0]?.redirect).toBe('error');
+
+    const big = await speakLine(JOB, { url: 'http://127.0.0.1:7788/', fetchImpl });
+    expect(seenUrls[1]).toBe('http://127.0.0.1:7788/speak');
+    expect(seenInit[1]?.redirect).toBe('error');
+    expect(big.status).toBe('receipt failed');
+    expect(big.error).toBe(BAD_PAYLOAD);
+
+    for (const nonTrueOk of ['false', 1, 'true']) {
+      const truthyFetch = (async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({ ...receipt(true).receipt, ok: nonTrueOk, url: TAKE_URL }),
+      })) as unknown as typeof fetch;
+      const res = await speakLine(JOB, { url: '/voice', fetchImpl: truthyFetch });
+      expect(res.status, String(nonTrueOk)).toBe('receipt failed');
+    }
+
+    const rejected = createVoicer({
+      speak: () => Promise.reject(new Error('unexpected throw')),
+      play: () => expect.unreachable('nothing plays on rejection'),
+      captionSeconds: 2.4,
+    });
+    rejected.job(JOB);
+    await flush();
+    expect(rejected.stats().noWorker).toBe(1);
+    expect(rejected.status()).toBe(VOICE_WORDS.noAnswer);
+  });
+
+  it('probeVoiceHealth distinguishes ready, 401 refused, and unreachable/bad-payload workers', async () => {
+    const ready = await probeVoiceHealth({
+      url: '/voice',
+      fetchImpl: (async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({ ok: true, engine: 'kokoro-onnx' }),
+      })) as unknown as typeof fetch,
+    });
+    expect(ready).toEqual({ status: 'ready', engine: 'kokoro-onnx' });
+
+    const refused = await probeVoiceHealth({
+      url: '/voice',
+      fetchImpl: (async () => ({
+        ok: false,
+        status: 401,
+        json: async () => ({ error: 'unauthorized' }),
+      })) as unknown as typeof fetch,
+    });
+    expect(refused).toEqual({ status: 'refused' });
+    expect(
+      await voiceHealth({
+        url: '/voice',
+        fetchImpl: (async () => ({
+          ok: false,
+          status: 401,
+          json: async () => ({ error: 'unauthorized' }),
+        })) as unknown as typeof fetch,
+      }),
+    ).toBeNull();
+
+    const down = await probeVoiceHealth({
+      url: '/voice',
+      fetchImpl: (async () => {
+        throw new Error('ECONNREFUSED');
+      }) as unknown as typeof fetch,
+    });
+    expect(down).toEqual({ status: 'no-worker' });
+
+    const badPayload = await probeVoiceHealth({
+      url: '/voice',
+      fetchImpl: (async () => ({
+        ok: true,
+        status: 200,
+        json: async () => null,
+      })) as unknown as typeof fetch,
+    });
+    expect(badPayload).toEqual({ status: 'no-worker' });
   });
 });

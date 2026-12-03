@@ -14,9 +14,10 @@ const SENTENCE: Record<Fact, string> = {
 
 /** The one narrative sentence a cabinet may read aloud for a fact. No numbers. */
 export function formatFactForReveal(fact: Fact): string {
-  const sentence = SENTENCE[fact];
-  if (!sentence) throw new TapeError(`unknown fact ${String(fact)}`);
-  return sentence;
+  if (typeof fact !== 'string' || !Object.hasOwn(SENTENCE, fact)) {
+    throw new TapeError(`unknown fact ${String(fact)}`);
+  }
+  return SENTENCE[fact];
 }
 
 export function allFactSentences(): readonly string[] {

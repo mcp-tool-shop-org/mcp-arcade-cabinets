@@ -70,29 +70,64 @@ export const STORY_NOUNS: readonly string[] = [
   'opinion',
   'stroke',
   'toy',
+  'plant',
+  'houseplant',
+  'soil',
+  'handwriting',
+  'swirl',
+  'fridge',
+  'yogurt',
+  'praise',
+  'coffee',
+  'loyalty',
+  'book',
+  'newsletter',
 ];
 
-const STORY_NOUN = new RegExp(`\\b(${STORY_NOUNS.join('|')})(?:s|es)?\\b`, 'i');
+const STORY_NOUN_SOURCE = `\\b(${STORY_NOUNS.join('|')})(?:s|es)?\\b`;
 
-/** True when an ask leans on a story level's premise and must name its level. */
-export function askIsBound(ask: string): boolean {
-  return STORY_NOUN.test(ask);
+/**
+ * True when an ask leans on a story level's premise without matching `product`.
+ * Static corpus loading passes no `product`, so every story noun requires `for`;
+ * a live seated request whose own `product` already names that whole-word stem
+ * (e.g. `a diary for houseplants` asking about `plants`) matches its premise
+ * without false-matching substrings inside unrelated words like `catalog` or
+ * `socket`.
+ */
+export function askIsBound(ask: string, product?: string): boolean {
+  const prodStems = new Set<string>();
+  if (product) {
+    for (const m of product.matchAll(new RegExp(STORY_NOUN_SOURCE, 'gi'))) {
+      const stem = (m[1] ?? '').toLowerCase();
+      if (stem === '') continue;
+      prodStems.add(stem);
+      if (stem === 'houseplant') prodStems.add('plant');
+    }
+  }
+  for (const m of ask.matchAll(new RegExp(STORY_NOUN_SOURCE, 'gi'))) {
+    const stem = (m[1] ?? '').toLowerCase();
+    if (stem !== '' && !prodStems.has(stem)) {
+      return true;
+    }
+  }
+  return false;
 }
 
-function loadStack(raw: unknown, stack: Stack): Snippet[] {
+function loadStack(raw: unknown, stack: Stack, seenIds: Set<string> = new Set()): Snippet[] {
   const file = `${stack}.json`;
   if (!Array.isArray(raw)) fail(file, 'root', 'a corpus file is a list of snippets');
   if (raw.length < 20) fail(file, 'root', 'a stack carries at least 20 snippets');
-  const ids = new Set<string>();
   return raw.map((row, i) => {
-    if (typeof row !== 'object' || row === null) fail(file, String(i), 'a snippet is an object');
+    if (typeof row !== 'object' || row === null || Array.isArray(row)) {
+      fail(file, String(i), 'a snippet is an object');
+    }
     const rec = row as Record<string, unknown>;
     const key = (k: string) => `${i}.${k}`;
     const id = rec.id;
-    if (typeof id !== 'string' || id.trim() === '' || ids.has(id)) {
+    if (typeof id !== 'string' || id.trim() === '' || seenIds.has(id)) {
       fail(file, key('id'), 'an id is a non-empty string and no two snippets share one');
     }
-    ids.add(id);
+    seenIds.add(id);
     if (rec.stack !== stack) fail(file, key('stack'), `a snippet in this file says it is ${stack}`);
     const band = rec.band;
     if (typeof band !== 'number' || !Number.isInteger(band) || band < 1 || band > 7) {
@@ -127,7 +162,7 @@ function loadStack(raw: unknown, stack: Stack): Snippet[] {
     // The snippet's own ask, when it has one (slice 3): the user's words for
     // the job this code does. It goes through the same gate as every authored
     // line, with `{product}` read as the one word it is, and it may not carry
-    // `{title}` — a snippet that describes itself has no use for its title.
+    // `{title}` or stray braces — nothing ever fills another hole.
     // The level a bound ask belongs to. A non-empty string or nothing; the
     // loader cannot check it against levels.json (that file's loader lives
     // next door and does not import this one), so a test holds the ids.
@@ -135,59 +170,54 @@ function loadStack(raw: unknown, stack: Stack): Snippet[] {
     if (boundTo !== undefined && (typeof boundTo !== 'string' || boundTo.trim() === '')) {
       fail(file, key('for'), 'a level binding is a non-empty level id');
     }
+    const validateProse = (
+      fieldKey: string,
+      typeLabel: string,
+      holeLabel: string,
+      noun: string,
+      value: unknown,
+    ): string => {
+      if (typeof value !== 'string') fail(file, key(fieldKey), `${typeLabel} is a string`);
+      if (value.includes('{title}')) {
+        fail(
+          file,
+          key(fieldKey),
+          `${holeLabel} cannot carry a {title} hole; nothing ever fills one`,
+        );
+      }
+      if (/[{}]/.test(value.split('{product}').join(''))) {
+        fail(
+          file,
+          key(fieldKey),
+          `${holeLabel} carries only the {product} hole, with no stray braces`,
+        );
+      }
+      const fault = lineFault(value);
+      if (fault !== null) {
+        fail(file, key(fieldKey), `the ${noun} cannot be said on the field: ${fault}`);
+      }
+      if (askIsBound(value) && boundTo === undefined) {
+        fail(
+          file,
+          key(fieldKey),
+          `the ${noun} names a story noun, so it says which level it is for`,
+        );
+      }
+      return value;
+    };
     const ask = rec.ask;
-    if (ask !== undefined) {
-      if (typeof ask !== 'string') fail(file, key('ask'), 'an ask is a string');
-      if (ask.includes('{title}')) {
-        fail(file, key('ask'), 'an ask cannot carry a {title} hole; nothing ever fills one');
-      }
-      const askFault = lineFault(ask);
-      if (askFault !== null)
-        fail(file, key('ask'), `the ask cannot be said on the field: ${askFault}`);
-      // An ask that names a story noun is a request only inside the story
-      // that supplies it. Say which one, or the ask is a halt — the same
-      // shape as the `{title}` refusal above it.
-      if (askIsBound(ask) && boundTo === undefined) {
-        fail(file, key('ask'), 'the ask names a story noun, so it says which level it is for');
-      }
-    }
+    if (ask !== undefined) validateProse('ask', 'an ask', 'an ask', 'ask', ask);
     // The snippet's own reaction: the line the user says when this piece
     // ships. The same gate as the ask one row up, verbatim — a string, no
-    // `{title}`, the chat's own line scan, and a reaction that leans on a
-    // story level's premise must say which level through the SAME `for`.
-    // Mirroring rather than widening is the point: nonsense cannot reach the
-    // disk on the reaction row that could not reach it on the ask row.
+    // `{title}`, no stray braces, the chat's own line scan, and a reaction
+    // that leans on a story level's premise must say which level through the
+    // SAME `for`.
     const reaction = rec.reaction;
     if (reaction !== undefined) {
-      if (typeof reaction !== 'string') fail(file, key('reaction'), 'a reaction is a string');
-      if (reaction.includes('{title}')) {
-        fail(
-          file,
-          key('reaction'),
-          'a reaction cannot carry a {title} hole; nothing ever fills one',
-        );
-      }
-      const reactionFault = lineFault(reaction);
-      if (reactionFault !== null) {
-        fail(file, key('reaction'), `the reaction cannot be said on the field: ${reactionFault}`);
-      }
-      if (askIsBound(reaction) && boundTo === undefined) {
-        fail(
-          file,
-          key('reaction'),
-          'the reaction names a story noun, so it says which level it is for',
-        );
-      }
+      validateProse('reaction', 'a reaction', 'a reaction', 'reaction', reaction);
     }
     // The creep this snippet carries in its own words: the extra line and
-    // the "oh also" that describes it, written together. Without one the
-    // creep beat is two unrelated draws — a row lifted out of some other
-    // snippet in the band and an ask drawn blind from the pool — so the
-    // follow-up request and the code the player types about it are about
-    // nothing in particular. The ask goes through the gate every authored
-    // line goes through, verbatim as the ask row above; the line goes
-    // through the code rules the `code` row goes through, because it IS a
-    // code line the player will type.
+    // the "oh also" that describes it, written together.
     const creepRaw = rec.creep;
     let creep: { line: string; ask: string } | undefined;
     if (creepRaw !== undefined) {
@@ -199,30 +229,18 @@ function loadStack(raw: unknown, stack: Stack): Snippet[] {
       if (typeof line !== 'string' || line.trim() === '') {
         fail(file, key('creep.line'), 'a creep line is a non-empty string');
       }
-      if (/[^\x20-\x7e]/.test(line as string)) {
+      if (/[^\x20-\x7e]/.test(line)) {
         fail(
           file,
           key('creep.line'),
           'the code has a character the field cannot show; plain ascii only',
         );
       }
-      const creepAsk = creepRec.ask;
-      if (typeof creepAsk !== 'string') fail(file, key('creep.ask'), 'a creep ask is a string');
-      if ((creepAsk as string).includes('{title}')) {
-        fail(file, key('creep.ask'), 'an ask cannot carry a {title} hole; nothing ever fills one');
+      if (line.endsWith(' ')) {
+        fail(file, key('creep.line'), 'a code line ends in a space');
       }
-      const creepFault = lineFault(creepAsk as string);
-      if (creepFault !== null) {
-        fail(file, key('creep.ask'), `the ask cannot be said on the field: ${creepFault}`);
-      }
-      if (askIsBound(creepAsk as string) && boundTo === undefined) {
-        fail(
-          file,
-          key('creep.ask'),
-          'the ask names a story noun, so it says which level it is for',
-        );
-      }
-      creep = { line: line as string, ask: creepAsk as string };
+      const creepAsk = validateProse('creep.ask', 'a creep ask', 'an ask', 'ask', creepRec.ask);
+      creep = { line, ask: creepAsk };
     }
     return {
       id,
@@ -288,10 +306,14 @@ export function codeLines(snippet: Snippet): string[] {
 }
 
 export function loadCorpus(raw: Record<string, unknown>): Corpus {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    fail('corpus', 'root', 'a corpus pack is an object keyed by stack');
+  }
   const byStack: Record<string, Snippet[]> = {};
   const snippets: Snippet[] = [];
+  const seenIds = new Set<string>();
   for (const stack of CORPUS_STACKS) {
-    const list = loadStack(raw[stack], stack);
+    const list = loadStack(raw[stack], stack, seenIds);
     byStack[stack] = list;
     snippets.push(...list);
   }
@@ -435,7 +457,9 @@ export function withIntegration(corpus: Corpus, snippets: readonly Snippet[]): C
   if (snippets.length === 0) return corpus;
   // The model is rebuilt over the seasoned corpus so an integration snippet is
   // valued by a model that has seen its envelopes (the review's second change).
-  const all = [...corpus.snippets, ...snippets];
+  // Strip any prior integration snippets so re-seasoning stays idempotent.
+  const base = corpus.snippets.filter((s) => s.stack !== 'integration');
+  const all = [...base, ...snippets];
   return {
     snippets: all,
     byStack: { ...corpus.byStack, integration: [...snippets] },

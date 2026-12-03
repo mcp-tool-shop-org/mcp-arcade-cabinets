@@ -31,8 +31,8 @@ services:
     # header and whichever lines below it you want.
     #
     # `CABINET: vibe` runs the typing cabinet; unset or `ghost` is the
-    # shooter. VOICE_URL and VOICE_TOKEN are the host worker and are read by
-    # the shooter only — never on a Catalog run.
+    # shooter. Both Ghost on the Menu and Vibe Typer read VOICE_URL and
+    # VOICE_TOKEN when pointing at the host worker — never on a Catalog run.
     # environment:
     #   CABINET: vibe
     #   CABINET_TAPES_USER: /tapes-user

@@ -1,8 +1,8 @@
-// The browser shell. Two cabinets sit at the top of the menu: Ghost on the
-// Menu, which opens selected, and Vibe Typer beside it. The switch remembers
-// which one this browser played last, so a returning player lands on their
-// game; each cabinet paints its own menu below the switch and owns its own
-// prefs (`ghost.prefs`, `vibe.prefs`).
+// The browser shell. Three cabinets sit on the arcade switch: Ghost on the
+// Menu, which opens selected by default, Vibe Typer, and COMPACT!. The switch
+// remembers which one this browser played last, so a returning player lands on
+// their game; each cabinet paints its own menu below the switch and owns its
+// own prefs (`ghost.prefs`, `vibe.prefs`, `compact.prefs`).
 //
 // Ghost, unchanged below the switch. Pick a tape and Ghost on the Menu takes the page; or
 // take a shift (slice 7): four calls drawn from the roster and played back
@@ -46,6 +46,7 @@ import {
   tierMetaOf as compactTierMetaOf,
 } from '@mcp-arcade-cabinets/compact';
 
+import { bindCopyButton, buildShareUrl } from './clipboard';
 import {
   COMPACT_DAS_PRESETS,
   COMPACT_DROP_MODES,
@@ -59,6 +60,7 @@ import {
   readCompactPrefs,
   resolveSeedInput,
   writeCompactPrefs,
+  type CompactMount,
 } from './compact';
 import { COMPACT_MUSIC_MODES, DEFAULT_COMPACT_MUSIC, isCompactMusicMode } from './compact-audio';
 import {
@@ -72,7 +74,7 @@ import {
   type Difficulty,
 } from './ghost';
 import { coarsePointer } from './pointer';
-import { TAPES } from './tapes';
+import { getTapes } from './tapes';
 import {
   DEFAULT_MUSIC,
   isMusicMode,
@@ -98,6 +100,7 @@ import {
   SEED_MAX,
   writeVibePrefs,
   STACK_WORDS,
+  type VibeMount,
 } from './vibe-typer';
 
 // The page's own root. The bootstrap at the bottom of this file is what the
@@ -105,7 +108,11 @@ import {
 // of it.
 const root = document.getElementById('app');
 const app = root!;
-const ROSTER = TAPES.map((t) => t.name);
+let cachedRoster: string[] | null = null;
+function roster(): string[] {
+  if (!cachedRoster) cachedRoster = getTapes().map((t) => t.name);
+  return cachedRoster;
+}
 /** The last shifts this browser took, so the next draw stays fresh. Per viewer, never sent. */
 const RECENT_KEY = 'ghost.shifts';
 const RECENT_KEEP = 2;
@@ -145,13 +152,43 @@ function liveShiftStatus(el: HTMLElement): void {
   el.setAttribute('aria-label', 'shift code status');
 }
 
+function bindCodeBoxClear(
+  input: HTMLInputElement,
+  status: HTMLElement,
+  onInput?: () => void,
+): void {
+  input.addEventListener('input', () => {
+    input.removeAttribute('aria-invalid');
+    input.removeAttribute('aria-describedby');
+    if (status.textContent !== '') status.textContent = '';
+    onInput?.();
+  });
+}
+
+function setCodeValidationError(
+  input: HTMLInputElement,
+  status: HTMLElement,
+  message: string,
+): void {
+  status.textContent = message;
+  input.setAttribute('aria-invalid', 'true');
+  input.setAttribute('aria-describedby', status.id);
+  input.focus();
+}
+
+function clearCodeValidationError(input: HTMLInputElement, status: HTMLElement): void {
+  input.removeAttribute('aria-invalid');
+  input.removeAttribute('aria-describedby');
+  if (status.textContent !== '') status.textContent = '';
+}
+
 /**
- * What a cabinet asks for on glass, said before the player presses Play.
+ * What each cabinet asks for on glass, said before the player presses Play.
  *
- * Both cabinets are dressed for a phone and neither said a word about what
- * playing one there is like, so a player found out by pressing Play. The line
- * is gated on a coarse pointer, so a mouse never reads it, and it names the
- * affordance that cabinet grew rather than only warning them off.
+ * All three cabinets are dressed for a phone and none used to say a word about
+ * what playing one there is like, so a player found out by pressing Play. The
+ * line is gated on a coarse pointer, so a mouse never reads it, and it names
+ * the affordance that cabinet grew rather than only warning them off.
  */
 function phoneLine(text: string): HTMLParagraphElement {
   const p = muted(text);
@@ -244,15 +281,66 @@ function rememberCabinet(picked: CabinetId): void {
   }
 }
 
-/** What the URL hash says about which cabinet to show. */
-function parseHash(): CabinetId | '' {
-  const h = location.hash.slice(1);
-  if (h === 'ghost' || h === 'vibe' || h === 'compact') return h;
-  return '';
+export interface ShellRoute {
+  cabinet: CabinetId | '';
+  code?: string;
 }
 
-/** True after the next hashchange that we ourselves caused, so it is ignored. */
-let skipHashChange = false;
+/**
+ * Parse `#<cabinet>?code=...` / `?code=...` (and `seed=...`) from URL hash and
+ * search params so shared replay links land directly on the target cabinet
+ * with the replay/seed box prefilled. Pure of cabinet-specific needles for DCE.
+ */
+export function parseShellRoute(hash: string, search = ''): ShellRoute {
+  const rawHash = hash.startsWith('#') ? hash.slice(1) : hash;
+  const qAt = rawHash.indexOf('?');
+  const cabPart = (qAt >= 0 ? rawHash.slice(0, qAt) : rawHash).trim();
+  const hashQuery = qAt >= 0 ? rawHash.slice(qAt + 1) : '';
+  const cabinet: CabinetId | '' =
+    cabPart === 'ghost' || cabPart === 'vibe' || cabPart === 'compact' ? cabPart : '';
+
+  const hashParams = hashQuery !== '' ? new URLSearchParams(hashQuery) : null;
+  const searchBody = search.startsWith('?') ? search.slice(1) : search;
+  const searchParams = searchBody !== '' ? new URLSearchParams(searchBody) : null;
+  const rawCode =
+    hashParams?.get('code')?.trim() ||
+    hashParams?.get('seed')?.trim() ||
+    searchParams?.get('code')?.trim() ||
+    searchParams?.get('seed')?.trim() ||
+    '';
+  return {
+    cabinet,
+    ...(rawCode !== '' ? { code: rawCode } : {}),
+  };
+}
+
+/** Expected hash string from our own tab click, so that single hashchange is ignored. */
+let expectedHash: string | null = null;
+/** Active cabinet unmount callback, kept live across mounts and internal remounts. */
+let activeUnmount: (() => void) | null = null;
+
+function unmountActive(): void {
+  const fn = activeUnmount;
+  activeUnmount = null;
+  if (!fn) return;
+  try {
+    fn();
+  } catch {
+    /* teardown must not block menu or error recovery */
+  }
+}
+
+function exitFullscreenIfActive(): void {
+  const fullDoc = document as Document & {
+    webkitFullscreenElement?: Element | null;
+    webkitExitFullscreen?: () => Promise<void>;
+  };
+  if (document.fullscreenElement || fullDoc.webkitFullscreenElement) {
+    const exit =
+      document.exitFullscreen?.bind(document) ?? fullDoc.webkitExitFullscreen?.bind(document);
+    if (exit) void Promise.resolve(exit()).catch(() => undefined);
+  }
+}
 
 // ——— which cabinets this build carries ———————————————————————————————————
 // `VITE_CABINET` is a string literal in every bundle (see the `define` in
@@ -296,17 +384,18 @@ function cabinetCards(): { id: CabinetId; name: string; line: string; phone: str
 }
 
 /**
- * Both cabinets: the switch, and the picked one's menu under it.
+ * All three cabinets: the switch, and the picked one's menu under it.
  *
- * The two cards are a tab list. Activating one replaces everything below the
+ * The three cards are a tab list. Activating one replaces everything below the
  * switch and moved no focus and said nothing, so a reader's software was
  * told nothing at all about a whole new page; as tabs, the selection itself
  * is what is announced, and focus stays on the card the player pressed.
  * Left and Right move between them, which is what a tab list promises.
  */
-function switchMenu(body: HTMLElement, initial?: CabinetId) {
+function switchMenu(body: HTMLElement, initial?: CabinetId, initialCode?: string) {
   const CABINETS = cabinetCards();
   let picked: CabinetId = initial ?? readRememberedCabinet();
+  let pendingUrlCode: string | undefined = initialCode;
   const title = document.createElement('h1');
   title.id = 'cabinet-switch';
   title.textContent = 'the cabinets';
@@ -320,24 +409,33 @@ function switchMenu(body: HTMLElement, initial?: CabinetId) {
   const tabs: HTMLButtonElement[] = [];
   const paint = () => {
     dropSeatLook();
+    const codeForTab = pendingUrlCode;
+    pendingUrlCode = undefined;
     rows.forEach((row, i) => {
       const on = CABINETS[i]!.id === picked;
       row.classList.toggle('picked', on);
-      tabs[i]?.setAttribute('aria-selected', on ? 'true' : 'false');
+      const tab = tabs[i];
+      if (tab) {
+        tab.setAttribute('aria-selected', on ? 'true' : 'false');
+        tab.tabIndex = on ? 0 : -1;
+      }
     });
+    body.setAttribute('aria-labelledby', `cabinet-tab-${picked}`);
     body.replaceChildren();
-    if (picked === 'ghost') ghostMenu(body, 'h2');
-    else if (picked === 'vibe') vibeMenu(body, 'h2');
-    else compactMenu(body, 'h2');
+    if (picked === 'ghost') ghostMenu(body, 'h2', codeForTab);
+    else if (picked === 'vibe') vibeMenu(body, 'h2', codeForTab);
+    else compactMenu(body, 'h2', codeForTab);
   };
   CABINETS.forEach((cabinet, i) => {
     const li = document.createElement('li');
     li.className = 'tape-row cabinet-card';
     li.setAttribute('role', 'presentation');
     const name = button(cabinet.name, 'tape-name');
+    name.id = `cabinet-tab-${cabinet.id}`;
     name.setAttribute('role', 'tab');
     name.setAttribute('aria-controls', body.id);
     name.setAttribute('aria-selected', 'false');
+    name.tabIndex = -1;
     const line = document.createElement('span');
     line.className = 'tape-diff cabinet-line';
     line.textContent = cabinet.line;
@@ -350,18 +448,28 @@ function switchMenu(body: HTMLElement, initial?: CabinetId) {
     }
     name.addEventListener('click', () => {
       picked = cabinet.id;
+      pendingUrlCode = undefined;
       rememberCabinet(picked);
-      skipHashChange = true;
-      location.hash = picked;
+      const nextHash = `#${picked}`;
+      if (location.hash !== nextHash) {
+        expectedHash = nextHash;
+        location.hash = picked;
+      } else {
+        expectedHash = null;
+      }
       paint();
     });
     name.addEventListener('keydown', (e) => {
-      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-      const step = e.key === 'ArrowRight' ? 1 : -1;
-      const next = tabs[(i + step + tabs.length) % tabs.length];
+      let nextIndex = -1;
+      if (e.key === 'ArrowRight') nextIndex = (i + 1) % tabs.length;
+      else if (e.key === 'ArrowLeft') nextIndex = (i - 1 + tabs.length) % tabs.length;
+      else if (e.key === 'Home') nextIndex = 0;
+      else if (e.key === 'End') nextIndex = tabs.length - 1;
+      if (nextIndex < 0) return;
+      const next = tabs[nextIndex];
       if (!next) return;
       e.preventDefault();
-      // Focus follows the arrow to the card it lands on, and that card opens.
+      // Focus follows the arrow/Home/End key to the card it lands on, and that card opens.
       next.focus();
       next.click();
     });
@@ -383,22 +491,24 @@ function switchMenu(body: HTMLElement, initial?: CabinetId) {
 let returned = false;
 
 function menu() {
+  unmountActive();
+  exitFullscreenIfActive();
   dropSeatLook();
   app.replaceChildren();
   const body = document.createElement('section');
   body.className = 'column';
+  const route = parseShellRoute(location.hash, location.search);
   if (HAS_GHOST && HAS_VIBE && HAS_COMPACT) {
-    const fromHash = parseHash();
-    switchMenu(body, fromHash || undefined);
+    switchMenu(body, route.cabinet || undefined, route.code);
   } else if (HAS_GHOST) {
     app.append(body);
-    ghostMenu(body);
+    ghostMenu(body, 'h1', route.code);
   } else if (HAS_VIBE) {
     app.append(body);
-    vibeMenu(body);
+    vibeMenu(body, 'h1', route.code);
   } else {
     app.append(body);
-    compactMenu(body);
+    compactMenu(body, 'h1', route.code);
   }
   // Coming back from a round, the element the player activated has just been
   // destroyed and focus falls to the document: a keyboard player had to Tab
@@ -456,6 +566,9 @@ function recover(cabinet: string, detail: unknown): void {
   console.error(detail);
   if (recovering) return;
   recovering = true;
+  unmountActive();
+  exitFullscreenIfActive();
+  dropSeatLook();
   app.replaceChildren();
   const wrap = document.createElement('section');
   wrap.className = 'column';
@@ -509,7 +622,7 @@ function safeMenu(): void {
  */
 export type MenuHeading = 'h1' | 'h2';
 
-function ghostMenu(wrap: HTMLElement, heading: MenuHeading = 'h1') {
+function ghostMenu(wrap: HTMLElement, heading: MenuHeading = 'h1', urlCode?: string) {
   const h = document.createElement(heading);
   h.textContent = 'Ghost on the Menu';
   const prefs = readPrefs();
@@ -536,21 +649,28 @@ function ghostMenu(wrap: HTMLElement, heading: MenuHeading = 'h1') {
   // the tape did not, so a player who worked their way down the roster came
   // back to the top of it. The stored name is the pick when the roster still
   // has it; the tape this cabinet opens on is the fallback.
+  const tapes = getTapes();
   const indexOf = (name: string | undefined): number =>
-    name === undefined ? -1 : TAPES.findIndex((x) => x.name === name);
+    name === undefined ? -1 : tapes.findIndex((x) => x.name === name);
   const opening = indexOf('naive-ndjson');
   const stored = indexOf(prefs.tape);
   let picked = Math.max(0, stored >= 0 ? stored : opening);
   const list = document.createElement('ul');
   list.className = 'tape-list';
   const rows: HTMLLIElement[] = [];
+  const names: HTMLButtonElement[] = [];
   const mark = () => {
-    rows.forEach((row, i) => row.classList.toggle('picked', i === picked));
+    rows.forEach((row, i) => {
+      const on = i === picked;
+      row.classList.toggle('picked', on);
+      names[i]?.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
   };
-  TAPES.forEach((t, i) => {
+  tapes.forEach((t, i) => {
     const li = document.createElement('li');
     li.className = 'tape-row';
     const name = button(t.name, 'tape-name');
+    names.push(name);
     const tagged = labelTape(t.tape);
     const diff = document.createElement('span');
     diff.className = 'tape-diff';
@@ -628,16 +748,18 @@ function ghostMenu(wrap: HTMLElement, heading: MenuHeading = 'h1') {
   code.autocomplete = 'off';
   code.spellcheck = false;
   code.size = 28;
-  if (prefs.shiftCode) code.value = prefs.shiftCode;
+  const prefillCode =
+    urlCode !== undefined && urlCode.trim() !== '' ? urlCode.trim() : prefs.shiftCode;
+  if (prefillCode) code.value = prefillCode;
   const replay = button('Replay');
   const syncReplay = () => {
     replay.disabled = code.value.trim() === '';
   };
   syncReplay();
-  code.addEventListener('input', syncReplay);
   const status = muted('');
   status.id = 'shift-code-status';
   liveShiftStatus(status);
+  bindCodeBoxClear(code, status, syncReplay);
   shiftRow.append(shiftTier, shift, shiftWhat, code, replay);
   wrap.append(
     muted(
@@ -652,22 +774,21 @@ function ghostMenu(wrap: HTMLElement, heading: MenuHeading = 'h1') {
       DIFFICULTIES.findIndex((d) => d.value === playTier.value),
     ) as 0 | 1 | 2 | 3;
     const seed = hashWords(`${Date.now()}|${performance.now()}`);
-    startShift(drawShift(ROSTER, seed, difficulty, recentShifts()));
+    startShift(drawShift(roster(), seed, difficulty, recentShifts()));
   });
   const tryReplay = () => {
-    const read = decodeShift(ROSTER, code.value);
+    const read = decodeShift(roster(), code.value);
     if (!read.ok) {
-      status.textContent =
+      setCodeValidationError(
+        code,
+        status,
         read.why === 'another menu'
           ? 'that code is from another menu of tapes'
-          : 'not a shift code: four words, as the end of a shift spells them';
-      code.setAttribute('aria-invalid', 'true');
-      code.setAttribute('aria-describedby', status.id);
+          : 'not a shift code: four words, as the end of a shift spells them',
+      );
       return;
     }
-    code.removeAttribute('aria-invalid');
-    code.removeAttribute('aria-describedby');
-    status.textContent = '';
+    clearCodeValidationError(code, status);
     startShift(read.draw);
   };
   replay.addEventListener('click', tryReplay);
@@ -678,14 +799,16 @@ function ghostMenu(wrap: HTMLElement, heading: MenuHeading = 'h1') {
 
 /** Mount the tape at index i; the end scene's Next tape walks the list in order. */
 function playAt(i: number, fromClick = false) {
-  const t = TAPES[i % TAPES.length]!;
+  const tapes = getTapes();
+  const t = tapes[i % tapes.length]!;
   // The end scene walks the roster on its own, so this is also where the walk
   // is written down: a player who let it carry them along comes back where it
   // left them, not at the top of the list.
   writePrefs({ tape: t.name });
   const difficulty = readPrefs().difficulty;
+  unmountActive();
   guard(GHOST_NAME, () => {
-    mountGhost(
+    const m = mountGhost(
       app,
       t.name,
       t.tape,
@@ -694,6 +817,7 @@ function playAt(i: number, fromClick = false) {
       fromClick,
       difficulty ? { difficulty } : undefined,
     );
+    activeUnmount = m.unmount;
   });
 }
 
@@ -742,7 +866,7 @@ function silhouetteWords(tape: Tape): string[] {
 }
 
 function startShift(draw: ShiftDraw) {
-  const shift: Shift = { draw, code: encodeShift(ROSTER, draw) };
+  const shift: Shift = { draw, code: encodeShift(roster(), draw) };
   rememberShift(draw.names);
   writePrefs({ shiftCode: shift.code });
   callCard(shift, 0);
@@ -750,8 +874,9 @@ function startShift(draw: ShiftDraw) {
 
 /** The card between calls: the next server, the policy, what the agent was asked to run. Header words only (G10). */
 function callCard(shift: Shift, i: number) {
+  unmountActive();
   const { names } = shift.draw;
-  const entry = TAPES.find((t) => t.name === names[i]);
+  const entry = getTapes().find((t) => t.name === names[i]);
   if (!entry) {
     safeMenu();
     return;
@@ -799,31 +924,36 @@ function callCard(shift: Shift, i: number) {
   take.focus();
   const last = i + 1 >= names.length;
   take.addEventListener('click', () => {
-    mountGhost(
-      app,
-      entry.name,
-      entry.tape,
-      menu,
-      () => (last ? shiftEnd(shift) : callCard(shift, i + 1)),
-      true,
-      {
-        climb: climbAt(i),
-        flavorIndex: i,
-        difficulty: level.value,
-        lockDifficulty: true,
-        furniture: [`shift ${shift.code}`, `the ${ordinalWord(i, names.length)} call`],
-        nextLabel: last ? 'End the shift' : 'Next call',
-        flowWord: last ? 'the shift closes on its own' : 'the next call follows on its own',
-        holdMusic: !last,
-        hintTail: 'Click the field to retake this call.',
-      },
-    );
+    unmountActive();
+    guard(GHOST_NAME, () => {
+      const m = mountGhost(
+        app,
+        entry.name,
+        entry.tape,
+        safeMenu,
+        () => (last ? shiftEnd(shift) : callCard(shift, i + 1)),
+        true,
+        {
+          climb: climbAt(i),
+          flavorIndex: i,
+          difficulty: level.value,
+          lockDifficulty: true,
+          furniture: [`shift ${shift.code}`, `the ${ordinalWord(i, names.length)} call`],
+          nextLabel: last ? 'End the shift' : 'Next call',
+          flowWord: last ? 'the shift closes on its own' : 'the next call follows on its own',
+          holdMusic: !last,
+          hintTail: 'Click the field to retake this call.',
+        },
+      );
+      activeUnmount = m.unmount;
+    });
   });
   back.addEventListener('click', safeMenu);
 }
 
 /** The closing scene of a shift: the calls by name, server and policy, and the code. Nothing more (G8, G10). */
 function shiftEnd(shift: Shift) {
+  unmountActive();
   app.replaceChildren();
   const wrap = document.createElement('section');
   wrap.className = 'column';
@@ -834,8 +964,9 @@ function shiftEnd(shift: Shift) {
   wrap.append(h, h2, muted('The task list is closed. These were the calls.'));
   const list = document.createElement('ul');
   list.className = 'tape-list';
+  const tapes = getTapes();
   for (const name of shift.draw.names) {
-    const entry = TAPES.find((t) => t.name === name);
+    const entry = tapes.find((t) => t.name === name);
     const li = document.createElement('li');
     li.className = 'tape-row';
     // The same strip the call card takes. No shipped tape carries a digit in
@@ -865,19 +996,46 @@ function shiftEnd(shift: Shift) {
   row.className = 'row';
   const again = button('Take this shift again', 'commit');
   const fresh = button('A new shift');
+  const copyBtn = button('Copy shift code');
+  const shareBtn = button('Share link');
   const back = button('Back to the cabinets');
-  row.append(again, fresh, back);
-  wrap.append(row);
+  const shiftStatus = document.createElement('p');
+  shiftStatus.className = 'offscreen';
+  shiftStatus.setAttribute('role', 'status');
+  shiftStatus.setAttribute('aria-live', 'polite');
+  shiftStatus.setAttribute('aria-label', 'shift end status');
+  row.append(again, fresh, copyBtn, shareBtn, back);
+  wrap.append(row, shiftStatus);
   app.append(wrap);
   // The scene that has just replaced the round takes focus, the way the call
   // card does: its first control, so a keyboard player carries on from here
   // instead of Tabbing from the top of the document again, and a reader's
   // software is told where it is.
   again.focus();
+  bindCopyButton({
+    button: copyBtn,
+    getValue: () => shift.code,
+    status: shiftStatus,
+    copiedText: 'Copied shift code',
+    copiedStatus: 'copied shift code',
+    unavailableText: 'Copy unavailable',
+    unavailableStatus: 'clipboard unavailable; copy the four words above',
+    isDead: () => !wrap.isConnected,
+  });
+  bindCopyButton({
+    button: shareBtn,
+    getValue: () => buildShareUrl('ghost', shift.code),
+    status: shiftStatus,
+    copiedText: 'Link copied',
+    copiedStatus: 'copied shift link',
+    unavailableText: 'Share unavailable',
+    unavailableStatus: 'clipboard unavailable; copy the four words above',
+    isDead: () => !wrap.isConnected,
+  });
   again.addEventListener('click', () => callCard(shift, 0));
   fresh.addEventListener('click', () => {
     const seed = hashWords(`${Date.now()}|${performance.now()}`);
-    startShift(drawShift(ROSTER, seed, shift.draw.difficulty, recentShifts()));
+    startShift(drawShift(roster(), seed, shift.draw.difficulty, recentShifts()));
   });
   back.addEventListener('click', safeMenu);
 }
@@ -891,7 +1049,7 @@ function shiftEnd(shift: Shift) {
 
 /** Tool names off the bundled tapes, so a request can name a thing the player runs (G30). */
 function tapeSeeds(): IntegrationSeed[] {
-  return TAPES.map((entry) => {
+  return getTapes().map((entry) => {
     const tools = new Set<string>();
     for (const row of entry.tape.rows) {
       if (row.method !== 'tools/call') continue;
@@ -921,8 +1079,8 @@ function integrationSeasoning(): Snippet[] {
  * letter is told so, rather than played as a seed phrase.
  */
 function looksLikeRunCode(raw: string): boolean {
-  const flat = raw.replace(/[\s-]/g, '');
-  return (flat.length === 16 || flat.length === 17) && /^[0-9a-z]+$/i.test(flat);
+  const trimmed = raw.trim();
+  return /^([0-9a-z]{4}[\s-]+){3}[0-9a-z]{4,5}$/i.test(trimmed);
 }
 
 /** A typed seed replays; a blank box draws the next one off the last run. */
@@ -955,7 +1113,7 @@ function dropSeatLook(): void {
   seatLook = null;
 }
 
-export function vibeMenu(wrap: HTMLElement, heading: MenuHeading = 'h1') {
+export function vibeMenu(wrap: HTMLElement, heading: MenuHeading = 'h1', urlCode?: string) {
   const prefs = readVibePrefs();
   const h = document.createElement(heading);
   h.textContent = VIBE.cabinet.name;
@@ -978,9 +1136,13 @@ export function vibeMenu(wrap: HTMLElement, heading: MenuHeading = 'h1') {
 
   let picked: number | 'endless' =
     prefs.endless === 'on' ? 'endless' : Math.min(prefs.level ?? 0, VIBE.levels.levels.length - 1);
-  const rows: { el: HTMLLIElement; id: number | 'endless' }[] = [];
+  const rows: { el: HTMLLIElement; btn: HTMLButtonElement; id: number | 'endless' }[] = [];
   const mark = () => {
-    rows.forEach((row) => row.el.classList.toggle('picked', row.id === picked));
+    rows.forEach((row) => {
+      const on = row.id === picked;
+      row.el.classList.toggle('picked', on);
+      row.btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
   };
 
   // ——— the levels, by stack ————————————————————————————————————————————————
@@ -1019,7 +1181,7 @@ export function vibeMenu(wrap: HTMLElement, heading: MenuHeading = 'h1') {
       picked = id;
       mark();
     });
-    rows.push({ el: li, id });
+    rows.push({ el: li, btn: name, id });
     list.append(li);
   };
 
@@ -1204,14 +1366,18 @@ export function vibeMenu(wrap: HTMLElement, heading: MenuHeading = 'h1') {
   seedBox.autocomplete = 'off';
   seedBox.spellcheck = false;
   seedBox.size = 18;
-  if (prefs.seed) seedBox.value = prefs.seed;
+  const prefillSeed = urlCode !== undefined && urlCode.trim() !== '' ? urlCode.trim() : prefs.seed;
+  if (prefillSeed) seedBox.value = prefillSeed;
   const play = button('Play', 'commit');
   row2.append(agent, seedBox, play);
   // What the box has to say about a code, under it, in the same live region
   // grammar the shooter's shift box uses.
   const codeWord = muted('');
+  codeWord.id = 'vibe-code-status';
   codeWord.setAttribute('role', 'status');
+  codeWord.setAttribute('aria-live', 'polite');
   codeWord.setAttribute('aria-label', 'run code status');
+  bindCodeBoxClear(seedBox, codeWord);
   wrap.append(row, settings, row2, codeWord);
 
   const start = () => {
@@ -1225,18 +1391,26 @@ export function vibeMenu(wrap: HTMLElement, heading: MenuHeading = 'h1') {
     // A run code is longer than a seed phrase is allowed to be, and is kept
     // whole; anything else is cut to what the box holds.
     const typed = seedBox.value.trim();
-    const raw = looksLikeRunCode(typed) ? typed : typed.slice(0, SEED_MAX);
+    const shapedLikeCode = looksLikeRunCode(typed);
+    const directValidCode =
+      !shapedLikeCode && !/^\d+$/.test(typed) && /^[0-9A-Z]{16,17}$/.test(typed)
+        ? parseRunCode(typed)
+        : null;
+    const raw = shapedLikeCode || directValidCode ? typed : typed.slice(0, SEED_MAX);
     seedBox.value = raw;
     // A run code in the box wins over the seed and the settings beside it:
     // the code names the run. Something shaped like a code that does not
     // read is answered under the box rather than played as a seed phrase.
-    const code = looksLikeRunCode(raw) ? parseRunCode(raw) : null;
-    if (looksLikeRunCode(raw) && !code) {
-      codeWord.textContent = 'that run code has a typo in it';
-      seedBox.focus();
+    const code = shapedLikeCode ? parseRunCode(raw) : directValidCode;
+    if (shapedLikeCode && !code) {
+      setCodeValidationError(
+        seedBox,
+        codeWord,
+        'that run code has a typo in it; check the four-part code or clear the box',
+      );
       return;
     }
-    codeWord.textContent = '';
+    clearCodeValidationError(seedBox, codeWord);
     const seed = code ? code.seed : seedFrom(raw, prefs.last ?? 1, runs);
     const name = cleanName(agent.value) || VIBE.cabinet.agentName;
     const endless = code ? code.endless : picked === 'endless';
@@ -1255,22 +1429,31 @@ export function vibeMenu(wrap: HTMLElement, heading: MenuHeading = 'h1') {
       agent: name,
       seed: raw,
     });
-    mountVibeTyper(app, {
-      tier: tierPicked,
-      endless,
-      ...(levelIndex !== undefined ? { levelIndex } : {}),
-      seed,
-      ...(code ? { code: raw } : {}),
-      agentName: name,
-      theme: theme.value as Theme,
-      font: isVibeFont(font.value) ? font.value : DEFAULT_FONT,
-      music: isMusicMode(music.value) ? music.value : DEFAULT_MUSIC,
-      paceScale: cleanPaceScale(Number(pace.value) || undefined),
-      checkIns:
-        checkIns.value === 'off' ? 'off' : cleanCheckIns(Number(checkIns.value) || undefined),
-      integration: integrationSeasoning(),
-      onExit: safeMenu,
-      startAudio: true,
+    const trackVibe = (m: VibeMount) => {
+      activeUnmount = m.unmount;
+    };
+    unmountActive();
+    guard(VIBE.cabinet.name, () => {
+      trackVibe(
+        mountVibeTyper(app, {
+          tier: tierPicked,
+          endless,
+          ...(levelIndex !== undefined ? { levelIndex } : {}),
+          seed,
+          ...(code ? { code: raw } : {}),
+          agentName: name,
+          theme: theme.value as Theme,
+          font: isVibeFont(font.value) ? font.value : DEFAULT_FONT,
+          music: isMusicMode(music.value) ? music.value : DEFAULT_MUSIC,
+          paceScale: cleanPaceScale(Number(pace.value) || undefined),
+          checkIns:
+            checkIns.value === 'off' ? 'off' : cleanCheckIns(Number(checkIns.value) || undefined),
+          integration: integrationSeasoning(),
+          onExit: safeMenu,
+          onRemount: trackVibe,
+          startAudio: true,
+        }),
+      );
     });
   };
   play.addEventListener('click', start);
@@ -1285,14 +1468,17 @@ export function vibeMenu(wrap: HTMLElement, heading: MenuHeading = 'h1') {
 // hyphenated replay codes.
 
 function looksLikeCompactWordCode(raw: string): boolean {
-  const parts = raw
-    .trim()
-    .split(/[\s-]+/)
-    .filter((p) => p !== '');
-  return parts.length === 3 && parts.every((p) => /^[a-z]+$/i.test(p));
+  const trimmed = raw.trim();
+  if (trimmed === '') return false;
+  const hyphenParts = trimmed.split('-');
+  if (hyphenParts.length === 3 && hyphenParts.every((p) => p !== '' && !/\s/.test(p))) {
+    return true;
+  }
+  const parts = trimmed.split(/[\s-]+/).filter((p) => p !== '');
+  return parts.length === 3 && parts.every((p) => /^[a-z0-9]+$/i.test(p));
 }
 
-export function compactMenu(wrap: HTMLElement, heading: MenuHeading = 'h1') {
+export function compactMenu(wrap: HTMLElement, heading: MenuHeading = 'h1', urlCode?: string) {
   const prefs = readCompactPrefs();
   const h = document.createElement(heading);
   h.textContent = COMPACT_PATTERNS.cabinet.name;
@@ -1422,13 +1608,17 @@ export function compactMenu(wrap: HTMLElement, heading: MenuHeading = 'h1') {
   codeBox.autocomplete = 'off';
   codeBox.spellcheck = false;
   codeBox.size = 28;
-  if (prefs.seed) codeBox.value = prefs.seed;
+  const prefillCode = urlCode !== undefined && urlCode.trim() !== '' ? urlCode.trim() : prefs.seed;
+  if (prefillCode) codeBox.value = prefillCode;
   const playBtn = button('Play', 'commit');
   launchRow.append(codeBox, playBtn);
 
   const codeStatus = muted('');
+  codeStatus.id = 'compact-code-status';
   codeStatus.setAttribute('role', 'status');
+  codeStatus.setAttribute('aria-live', 'polite');
   codeStatus.setAttribute('aria-label', 'replay code status');
+  bindCodeBoxClear(codeBox, codeStatus);
 
   wrap.append(tierRow, settings, launchRow, codeStatus);
 
@@ -1436,14 +1626,14 @@ export function compactMenu(wrap: HTMLElement, heading: MenuHeading = 'h1') {
     const typed = codeBox.value.trim();
     const parsedCode = looksLikeCompactWordCode(typed) ? parseCompactCode(typed) : null;
     if (looksLikeCompactWordCode(typed) && !parsedCode) {
-      codeStatus.textContent =
-        'that three-word code has a typo or checksum mismatch; check the words or clear the box';
-      codeBox.setAttribute('aria-invalid', 'true');
-      codeBox.focus();
+      setCodeValidationError(
+        codeBox,
+        codeStatus,
+        'that three-word code has a typo or checksum mismatch; check the words or clear the box',
+      );
       return;
     }
-    codeBox.removeAttribute('aria-invalid');
-    codeStatus.textContent = '';
+    clearCodeValidationError(codeBox, codeStatus);
 
     const fallbackSeed = normalizeCompactSeed((prefs.lastSeed ?? 0) + 1);
     const resolved = parsedCode
@@ -1458,19 +1648,26 @@ export function compactMenu(wrap: HTMLElement, heading: MenuHeading = 'h1') {
       lastSeed: resolved.seed,
     });
 
+    const trackCompact = (m: CompactMount) => {
+      activeUnmount = m.unmount;
+    };
+    unmountActive();
     guard(COMPACT_PATTERNS.cabinet.name, () => {
-      mountCompact(app, {
-        tier: chosenTier,
-        seed: resolved.seed,
-        ...(resolved.code !== undefined ? { code: resolved.code } : {}),
-        mode: isCompactVisualMode(modeSelect.value) ? modeSelect.value : DEFAULT_VISUAL_MODE,
-        muted: soundSelect.value === 'off',
-        music: isCompactMusicMode(musicSelect.value) ? musicSelect.value : DEFAULT_COMPACT_MUSIC,
-        das: isCompactDasPreset(dasSelect.value) ? dasSelect.value : 'epoch',
-        drop: isCompactDropMode(dropSelect.value) ? dropSelect.value : 'firm',
-        onExit: safeMenu,
-        startAudio: true,
-      });
+      trackCompact(
+        mountCompact(app, {
+          tier: chosenTier,
+          seed: resolved.seed,
+          ...(resolved.code !== undefined ? { code: resolved.code } : {}),
+          mode: isCompactVisualMode(modeSelect.value) ? modeSelect.value : DEFAULT_VISUAL_MODE,
+          muted: soundSelect.value === 'off',
+          music: isCompactMusicMode(musicSelect.value) ? musicSelect.value : DEFAULT_COMPACT_MUSIC,
+          das: isCompactDasPreset(dasSelect.value) ? dasSelect.value : 'epoch',
+          drop: isCompactDropMode(dropSelect.value) ? dropSelect.value : 'firm',
+          onExit: safeMenu,
+          onRemount: trackCompact,
+          startAudio: true,
+        }),
+      );
     });
   };
 
@@ -1492,10 +1689,11 @@ if (root) {
     recover(THE_CABINETS, e.reason);
   });
   window.addEventListener('hashchange', () => {
-    if (skipHashChange) {
-      skipHashChange = false;
+    if (expectedHash !== null && location.hash === expectedHash) {
+      expectedHash = null;
       return;
     }
+    expectedHash = null;
     if (!recovering) safeMenu();
   });
   safeMenu();

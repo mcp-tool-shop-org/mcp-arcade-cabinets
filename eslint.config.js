@@ -2,10 +2,52 @@ import js from '@eslint/js';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
+const BANNED_MATH_FLOAT_PROPS = [
+  'sin',
+  'cos',
+  'tan',
+  'atan2',
+  'pow',
+  'sqrt',
+  'hypot',
+  'fround',
+  'floor',
+  'ceil',
+  'round',
+  'log',
+  'log2',
+  'log10',
+  'log1p',
+  'exp',
+  'expm1',
+  'cbrt',
+  'trunc',
+  'asin',
+  'acos',
+  'atan',
+  'asinh',
+  'acosh',
+  'atanh',
+  'sinh',
+  'cosh',
+  'tanh',
+  'sign',
+  'PI',
+  'E',
+  'LN2',
+  'LN10',
+  'LOG2E',
+  'LOG10E',
+  'SQRT1_2',
+  'SQRT2',
+];
+
 export default tseslint.config(
   {
     ignores: [
       '**/dist/**',
+      '**/coverage/**',
+      'junit.xml',
       '**/node_modules/**',
       '**/.venv/**',
       'fixtures/**',
@@ -37,69 +79,51 @@ export default tseslint.config(
             'Float division (/=) is banned in compact/src/sim; use integer shifts or subtraction.',
         },
         {
+          selector: "BinaryExpression[operator='**']",
+          message:
+            'Exponentiation (**) is banned in compact/src/sim; use integer multiplication or bit shifts.',
+        },
+        {
+          selector: "AssignmentExpression[operator='**=']",
+          message:
+            'Exponentiation (**=) is banned in compact/src/sim; use integer multiplication or bit shifts.',
+        },
+        {
           selector: "CallExpression[callee.property.name='sort']",
           message:
             'Array/TypedArray .sort() is banned in compact/src/sim for deterministic execution.',
+        },
+        {
+          selector: "CallExpression[callee.name='parseFloat']",
+          message: 'parseFloat is banned in compact/src/sim; use integer arithmetic only.',
+        },
+        {
+          selector: "Identifier[name='Float32Array']",
+          message: 'Float32Array is banned in compact/src/sim; use integer typed arrays.',
+        },
+        {
+          selector: "Identifier[name='Float64Array']",
+          message: 'Float64Array is banned in compact/src/sim; use integer typed arrays.',
+        },
+        {
+          selector:
+            'Literal[raw=/^(?!0[xXbBoO])(?:[0-9_]*\\.[0-9_]*(?:[eE][+-]?[0-9_]+)?|[0-9_]+[eE]-[0-9_]+)$/]',
+          message: 'Non-integer numeric literals are banned in compact/src/sim.',
         },
       ],
       'no-restricted-properties': [
         'error',
         { object: 'Math', property: 'random', message: 'Use SimState integer mulberry32 PRNG.' },
         {
-          object: 'Math',
-          property: 'sin',
-          message: 'Floating-point Math.sin is banned in compact/src/sim.',
+          object: 'Number',
+          property: 'parseFloat',
+          message: 'Number.parseFloat is banned in compact/src/sim; use integer arithmetic only.',
         },
-        {
+        ...BANNED_MATH_FLOAT_PROPS.map((property) => ({
           object: 'Math',
-          property: 'cos',
-          message: 'Floating-point Math.cos is banned in compact/src/sim.',
-        },
-        {
-          object: 'Math',
-          property: 'tan',
-          message: 'Floating-point Math.tan is banned in compact/src/sim.',
-        },
-        {
-          object: 'Math',
-          property: 'atan2',
-          message: 'Floating-point Math.atan2 is banned in compact/src/sim.',
-        },
-        {
-          object: 'Math',
-          property: 'pow',
-          message: 'Floating-point Math.pow is banned in compact/src/sim.',
-        },
-        {
-          object: 'Math',
-          property: 'sqrt',
-          message: 'Floating-point Math.sqrt is banned in compact/src/sim.',
-        },
-        {
-          object: 'Math',
-          property: 'hypot',
-          message: 'Floating-point Math.hypot is banned in compact/src/sim.',
-        },
-        {
-          object: 'Math',
-          property: 'fround',
-          message: 'Floating-point Math.fround is banned in compact/src/sim.',
-        },
-        {
-          object: 'Math',
-          property: 'floor',
-          message: 'Floating-point Math.floor is banned in compact/src/sim.',
-        },
-        {
-          object: 'Math',
-          property: 'ceil',
-          message: 'Floating-point Math.ceil is banned in compact/src/sim.',
-        },
-        {
-          object: 'Math',
-          property: 'round',
-          message: 'Floating-point Math.round is banned in compact/src/sim.',
-        },
+          property,
+          message: `Floating-point Math.${property} is banned in compact/src/sim.`,
+        })),
       ],
     },
   },

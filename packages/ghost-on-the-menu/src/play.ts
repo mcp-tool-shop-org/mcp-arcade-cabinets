@@ -6,7 +6,7 @@
 // reader reads order, class and member count from the Round, which is what
 // a player can see. The reader is the acceptance bot: winning is a scene.
 
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -67,6 +67,8 @@ export interface PlayArgs {
   climb?: number;
   /** Index into shift.json flavors. Absent is picker-alone: no extras. */
   flavorIndex?: number;
+  /** Optional directory of `.tape.json` files overlaid over the repo's `fixtures/tapes`. */
+  tapes?: string;
 }
 
 /**
@@ -371,16 +373,64 @@ const TAPES_DIR = path.resolve(
  */
 const TAPES_LABEL = "the repo's fixtures/tapes";
 
-/** Every tape on disk, by name. The endless roster; a load failure names the file. */
-export function loadRoster(dir = TAPES_DIR): EndlessTape[] {
-  const root = path.resolve(dir);
-  const out: EndlessTape[] = [];
-  for (const f of readdirSync(root).sort()) {
-    if (!f.endsWith('.tape.json')) continue;
-    const name = f.replace(/\.tape\.json$/, '');
-    out.push({ name, tape: loadTape(JSON.parse(readFileSync(path.join(root, f), 'utf8'))) });
+function resolveFixtureFile(fixture: string, tapes?: string): string {
+  const overlay = tapes?.trim();
+  if (overlay) {
+    const candidate = path.resolve(overlay, `${fixture}.tape.json`);
+    if (existsSync(candidate)) return candidate;
   }
-  return out;
+  return path.resolve(TAPES_DIR, `${fixture}.tape.json`);
+}
+
+function verifyTapesDir(tapes?: string): string | null {
+  const dir = tapes?.trim();
+  if (!dir) return null;
+  let st;
+  try {
+    st = statSync(path.resolve(dir));
+  } catch (err) {
+    const code = errCode(err);
+    if (code === 'ENOENT') return 'the tapes directory is missing';
+    if (code === 'ENOTDIR') return 'the tapes path is not a directory';
+    return 'the tapes directory is unreadable';
+  }
+  if (!st.isDirectory()) return 'the tapes path is not a directory';
+  try {
+    readdirSync(path.resolve(dir));
+  } catch {
+    return 'the tapes directory is unreadable';
+  }
+  return null;
+}
+
+/** Every tape on disk, by name. The endless roster; a load failure names the file. */
+export function loadRoster(dir = TAPES_DIR, overlay?: string): EndlessTape[] {
+  const byName = new Map<string, EndlessTape>();
+  const readDir = (target: string, required: boolean) => {
+    const root = path.resolve(target);
+    let files: string[];
+    try {
+      if (!statSync(root).isDirectory()) {
+        throw Object.assign(new Error('not a directory'), { code: 'ENOTDIR' });
+      }
+      files = readdirSync(root).sort();
+    } catch (err) {
+      if (required) throw err;
+      return;
+    }
+    for (const f of files) {
+      if (!f.endsWith('.tape.json')) continue;
+      const name = f.replace(/\.tape\.json$/, '');
+      byName.set(name, {
+        name,
+        tape: loadTape(JSON.parse(readFileSync(path.join(root, f), 'utf8'))),
+      });
+    }
+  };
+  readDir(dir, true);
+  const extra = overlay?.trim();
+  if (extra) readDir(extra, true);
+  return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /**
@@ -450,9 +500,11 @@ export async function play(args: PlayArgs = {}): Promise<Transcript> {
     if (bot === null) {
       return loadFail('endless', `unknown bot ${args.bot}; use idle, sweeper or reader`);
     }
+    const overlayErr = verifyTapesDir(args.tapes);
+    if (overlayErr) return loadFail('endless', overlayErr);
     let roster: EndlessTape[];
     try {
-      roster = loadRoster();
+      roster = loadRoster(TAPES_DIR, args.tapes);
     } catch {
       return loadFail('endless', `the roster under ${TAPES_LABEL} is unreadable`);
     }
@@ -479,7 +531,9 @@ export async function play(args: PlayArgs = {}): Promise<Transcript> {
   if (fixture.trim() === '' || /[\\/]/.test(fixture) || fixture.includes('\0')) {
     return loadFail(fixture, 'invalid name: no slashes');
   }
-  const file = path.resolve(TAPES_DIR, `${fixture}.tape.json`);
+  const overlayErr = verifyTapesDir(args.tapes);
+  if (overlayErr) return loadFail(fixture, overlayErr);
+  const file = resolveFixtureFile(fixture, args.tapes);
   let raw: string;
   try {
     raw = readFileSync(file, 'utf8');

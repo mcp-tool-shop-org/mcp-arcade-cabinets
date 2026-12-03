@@ -39,9 +39,9 @@
       "areTicks": 10,
       "dasTicks": 8,
       "lockDelayTicks": 26,
-      "pointsNeeded": 200,
-      "quotas": { "signal": 10, "noise2x2": 1, "noise3x2": 0, "hazard": 1 },
-      "surgeEveryLocks": 120
+      "pointsNeeded": 195,
+      "quotas": { "signal": 9, "noise2x2": 1, "noise3x2": 0, "hazard": 2 },
+      "surgeEveryLocks": 130
     },
     {
       "name": "beam",
@@ -49,29 +49,29 @@
       "areTicks": 9,
       "dasTicks": 7,
       "lockDelayTicks": 24,
-      "pointsNeeded": 200,
-      "quotas": { "signal": 9, "noise2x2": 1, "noise3x2": 1, "hazard": 1 },
-      "surgeEveryLocks": 90
+      "pointsNeeded": 195,
+      "quotas": { "signal": 9, "noise2x2": 1, "noise3x2": 0, "hazard": 2 },
+      "surgeEveryLocks": 100
     },
     {
       "name": "flare",
       "gravitySub": 196608,
       "areTicks": 8,
       "dasTicks": 7,
-      "lockDelayTicks": 22,
+      "lockDelayTicks": 24,
       "pointsNeeded": 170,
-      "quotas": { "signal": 8, "noise2x2": 1, "noise3x2": 1, "hazard": 2 },
-      "surgeEveryLocks": 50
+      "quotas": { "signal": 7, "noise2x2": 1, "noise3x2": 1, "hazard": 3 },
+      "surgeEveryLocks": 60
     },
     {
       "name": "corona",
       "gravitySub": 524288,
       "areTicks": 7,
       "dasTicks": 7,
-      "lockDelayTicks": 20,
+      "lockDelayTicks": 22,
       "pointsNeeded": 135,
-      "quotas": { "signal": 6, "noise2x2": 2, "noise3x2": 1, "hazard": 3 },
-      "surgeEveryLocks": 26
+      "quotas": { "signal": 6, "noise2x2": 1, "noise3x2": 1, "hazard": 4 },
+      "surgeEveryLocks": 30
     },
     {
       "name": "zenith",
@@ -80,8 +80,8 @@
       "dasTicks": 7,
       "lockDelayTicks": 16,
       "pointsNeeded": 115,
-      "quotas": { "signal": 5, "noise2x2": 2, "noise3x2": 2, "hazard": 3 },
-      "surgeEveryLocks": 13
+      "quotas": { "signal": 5, "noise2x2": 1, "noise3x2": 2, "hazard": 4 },
+      "surgeEveryLocks": 14
     },
     {
       "name": "vortex",
@@ -90,7 +90,7 @@
       "dasTicks": 6,
       "lockDelayTicks": 6,
       "pointsNeeded": 100,
-      "quotas": { "signal": 4, "noise2x2": 3, "noise3x2": 2, "hazard": 3 },
+      "quotas": { "signal": 4, "noise2x2": 2, "noise3x2": 2, "hazard": 4 },
       "surgeEveryLocks": 6
     },
     {
@@ -100,7 +100,7 @@
       "dasTicks": 5,
       "lockDelayTicks": 4,
       "pointsNeeded": 100,
-      "quotas": { "signal": 3, "noise2x2": 3, "noise3x2": 3, "hazard": 3 },
+      "quotas": { "signal": 3, "noise2x2": 2, "noise3x2": 3, "hazard": 4 },
       "surgeEveryLocks": 4
     }
   ]

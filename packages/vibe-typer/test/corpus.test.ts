@@ -4,6 +4,7 @@ import {
   askIsBound,
   buildModel,
   codeLines,
+  corpusFingerprint,
   DEFAULT_CORPUS,
   inBand,
   integrationSnippets,
@@ -45,6 +46,22 @@ describe('the ported corpus', () => {
       CORPUS_STACKS.map((s) => [s, DEFAULT_CORPUS.byStack[s]!.map((x) => ({ ...x }))]),
     );
     expect(() => loadCorpus({ ...rest, bash: bad })).toThrow('patterns/corpus/bash.json: root');
+
+    // Non-object root, array row, and cross-stack duplicate id all fail contextually.
+    expect(() => loadCorpus(null as unknown as Record<string, unknown>)).toThrow(
+      'patterns/corpus/corpus: root',
+    );
+    expect(() => loadCorpus([] as unknown as Record<string, unknown>)).toThrow(
+      'patterns/corpus/corpus: root',
+    );
+    const arrayRow = JSON.parse(JSON.stringify(rest)) as Record<string, unknown[]>;
+    arrayRow.bash![0] = [];
+    expect(() => loadCorpus(arrayRow as Record<string, unknown>)).toThrow(
+      'patterns/corpus/bash.json: 0',
+    );
+    const crossDupe = JSON.parse(JSON.stringify(rest)) as Record<string, Record<string, unknown>[]>;
+    crossDupe.python![0]!.id = crossDupe.bash![0]!.id;
+    expect(() => loadCorpus(crossDupe)).toThrow('patterns/corpus/python.json: 0.id');
   });
 
   it('halts on a snippet ask the chat could not say', () => {
@@ -58,6 +75,22 @@ describe('the ported corpus', () => {
     const titled = JSON.parse(JSON.stringify(rest)) as typeof rest;
     titled.bash![2]!.ask = 'can we have {title} again';
     expect(() => loadCorpus(titled)).toThrow('patterns/corpus/bash.json: 2.ask');
+
+    const strayAsk = JSON.parse(JSON.stringify(rest)) as typeof rest;
+    strayAsk.bash![2]!.ask = 'can {prodcut} do this';
+    expect(() => loadCorpus(strayAsk)).toThrow('patterns/corpus/bash.json: 2.ask');
+
+    const strayReaction = JSON.parse(JSON.stringify(rest)) as typeof rest;
+    strayReaction.bash![2]!.reaction = 'nice work on {prodcut}';
+    expect(() => loadCorpus(strayReaction)).toThrow('patterns/corpus/bash.json: 2.reaction');
+
+    const trailingCreep = JSON.parse(JSON.stringify(rest)) as typeof rest;
+    trailingCreep.bash![2]!.creep = { line: 'echo hi ', ask: 'also say hi' };
+    expect(() => loadCorpus(trailingCreep)).toThrow('patterns/corpus/bash.json: 2.creep.line');
+
+    const strayCreepAsk = JSON.parse(JSON.stringify(rest)) as typeof rest;
+    strayCreepAsk.bash![2]!.creep = { line: 'echo hi', ask: 'also make {prodcut} say hi' };
+    expect(() => loadCorpus(strayCreepAsk)).toThrow('patterns/corpus/bash.json: 2.creep.ask');
   });
 
   // An ask written against one story level's premise is a request only
@@ -130,8 +163,43 @@ describe('the ported corpus', () => {
     expect(askIsBound('split one bill among five ducks')).toBe(true);
     expect(askIsBound('keep only the socks with no partner')).toBe(true);
     expect(askIsBound('use unknown if the sock has no owner')).toBe(true);
+    expect(askIsBound('find the plants that need more water')).toBe(true);
+    expect(askIsBound('find every unique item in the fridge')).toBe(true);
+    expect(askIsBound('size each loyalty card and show its area')).toBe(true);
+    expect(askIsBound('rank members by the books they finished')).toBe(true);
     expect(askIsBound('add two numbers and show the answer.')).toBe(false);
     expect(askIsBound('let {product} announce it is here.')).toBe(false);
+
+    // Product matching uses whole-word STORY_NOUN stems rather than substrings.
+    expect(askIsBound('show my plants', 'a diary for houseplants')).toBe(false);
+    expect(askIsBound('show my cat', 'a website for my cat')).toBe(false);
+    expect(askIsBound('show my ducks', 'a diary for houseplants')).toBe(true);
+    expect(askIsBound('show my cat', 'a catalog of tools')).toBe(true);
+    expect(askIsBound('give her a cat', 'a vacation planner')).toBe(true);
+    expect(askIsBound('keep the socks paired', 'a socket inspector')).toBe(true);
+    expect(askIsBound('list every book', 'a notebook viewer')).toBe(true);
+  });
+
+  it('binds story-specific corpus asks and keeps sql reactions consistent', () => {
+    const byId = new Map(DEFAULT_CORPUS.snippets.map((s) => [s.id, s]));
+    for (const [id, level] of [
+      ['cal-sq-d1-003', 'sandwich-ledger'],
+      ['cal-sq-d3-002', 'plant-dashboard'],
+      ['cal-sq-d3-003', 'plant-dashboard'],
+      ['cal-sq-d3-004', 'plant-dashboard'],
+      ['cal-sq-d3-005', 'plant-dashboard'],
+      ['cal-jv-d4-004', 'coffee-loyalty'],
+      ['cal-js-d2-001', 'handwriting-rater'],
+      ['js-destructuring', 'handwriting-rater'],
+      ['cal-py-d4-002', 'app-that-rates-apps'],
+      ['cal-py-d5-001', 'app-that-rates-apps'],
+      ['py-decorator', 'thermostat-debate'],
+    ] as const) {
+      expect(byId.get(id)?.for, id).toBe(level);
+    }
+    expect(byId.get('cal-sq-d1-003')!.reaction).not.toContain('have a home');
+    expect(byId.get('cal-sq-d7-001')!.reaction).not.toContain('department');
+    expect(byId.get('cal-sq-d7-001')!.reaction).toContain('loop');
   });
 
   // The authoring run of 2026-09-17 (`docs/vibe-typer.reactions.md`): a line
@@ -255,5 +323,22 @@ describe('the integration stack', () => {
 
   it('is the same list for the same seeds', () => {
     expect(integrationSnippets(seeds)).toEqual(integrationSnippets(seeds));
+  });
+
+  it('re-seasons idempotently without duplicating prior integration snippets', () => {
+    const first = integrationSnippets(seeds);
+    const once = withIntegration(DEFAULT_CORPUS, first);
+    const twice = withIntegration(once, first);
+    expect(twice.snippets).toHaveLength(once.snippets.length);
+    expect(twice.byStack.integration).toEqual(once.byStack.integration);
+    expect(corpusFingerprint(twice)).toBe(corpusFingerprint(once));
+    const envelope = first.find((x) => x.band >= 5)!.code;
+    expect(surprisal(twice.model, envelope)).toBe(surprisal(once.model, envelope));
+
+    // Replacing with a different integration seed set drops prior integration entries.
+    const next = integrationSnippets([{ server: 'other-srv', policy: 'naive', tools: ['ping'] }]);
+    const replaced = withIntegration(once, next);
+    expect(replaced.byStack.integration).toEqual(next);
+    expect(replaced.snippets.filter((s) => s.stack === 'integration')).toEqual(next);
   });
 });

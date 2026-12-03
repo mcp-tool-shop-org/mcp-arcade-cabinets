@@ -25,10 +25,12 @@ import {
   parseArgs,
   sayTrouble,
   seatLines,
+  serveOpts,
   version,
   versionExit,
   versionIn,
 } from '../src/cli';
+import { DARK } from '../../launcher/src/serve';
 
 const PKG = path.resolve(__dirname, '..');
 const MANIFEST = JSON.parse(readFileSync(path.join(PKG, 'package.json'), 'utf8')) as {
@@ -501,6 +503,14 @@ describe('the help both cabinets print', () => {
       expect(line.slice(0, 21), line).toBe(' '.repeat(21));
       expect(line[21], line).not.toBe(' ');
     }
+    // Synopsis `npx` lines align their descriptions at the exact same column too.
+    const syn = lines.filter((l) => l.startsWith('  npx '));
+    expect(syn).toHaveLength(3);
+    const descCols = syn.map((l) => {
+      const m = /^ {2}npx \S+(?: --\S+)?\s+/.exec(l);
+      return m ? m[0].length : -1;
+    });
+    expect(new Set(descCols).size).toBe(1);
   });
 
   // The README prints the same rows, and printed different ones: `the usage`
@@ -613,5 +623,55 @@ describe('what --version leaves with', () => {
     }
     expect(stdout).toBe(`${DECLARED}\n`);
     expect(process.exitCode).toBe(before);
+  });
+});
+
+describe('what --check does when the cabinet server is missing', () => {
+  it('parses --check and halts cleanly without touching stdout', async () => {
+    expect(parseArgs(['--check']).mode).toBe('check');
+    const before = process.exitCode;
+    let said = '';
+    let stdout = '';
+    const err = process.stderr.write.bind(process.stderr);
+    const out = process.stdout.write.bind(process.stdout);
+    process.stderr.write = ((chunk: string) => {
+      said += String(chunk);
+      return true;
+    }) as typeof process.stderr.write;
+    process.stdout.write = ((chunk: string) => {
+      stdout += String(chunk);
+      return true;
+    }) as typeof process.stdout.write;
+    try {
+      await main(['--check']);
+    } finally {
+      process.stderr.write = err;
+      process.stdout.write = out;
+    }
+    expect(process.exitCode).toBe(1);
+    process.exitCode = before;
+    expect(said).toContain('cabinet server missing from this package');
+    expect(said).toContain('- expected: dist/cabinet-stdio.js');
+    expect(stdout).toBe('');
+  });
+
+  it('exports serveOpts with sayModule DARK and anthropicKey always null, and rejects conflicting flags', () => {
+    const opts = serveOpts({
+      OLLAMA_URL: 'http://127.0.0.1:11435',
+      VOICE_URL: 'http://127.0.0.1:7789',
+      VOICE_TOKEN: 'v-tok',
+      ANTHROPIC_API_KEY: 'sk-ant-ignored',
+      CABINET_SAY_CLAUDE: 'on',
+    });
+    expect(opts.sayModule).toBe(DARK);
+    expect(opts.anthropicKey).toBeNull();
+    expect(opts.ollamaUrl).toBe('http://127.0.0.1:11435');
+    expect(opts.voiceUrl).toBe('http://127.0.0.1:7789');
+    expect(opts.voiceToken).toBe('v-tok');
+
+    const conflict = parseArgs(['--check', '--mcp']);
+    expect(conflict.mode).toBe('help');
+    expect(conflict.bad).toContain('--mcp and --check');
+    expect(parseArgs(['--port=8081'])).toEqual({ mode: 'play', port: 8081, open: true });
   });
 });

@@ -15,6 +15,7 @@ const pkgRoot = path.resolve(here, '..');
 const distPlay = path.join(pkgRoot, 'dist', 'play.js');
 
 const BOTS = ['naive', 'greedy', 'tactical', 'oracle'];
+const TIER_NAMES = ['calm', 'steady', 'hot', 'master'];
 
 async function ensureBundle() {
   await build({
@@ -27,27 +28,70 @@ async function ensureBundle() {
   });
 }
 
+const USAGE = 'usage: node sweep-band.mjs [--seeds <n>] [--tier <0..3>] [--help|-h]';
+const HELP_TEXT = `${USAGE}
+
+Verify all 4 COMPACT! archetypes (naive, greedy, tactical, oracle) across seeded runs.
+
+Options:
+  --seeds <n>, --seeds=<n>   Number of deterministic seeds to run (default: 2000)
+  --tier <t>,  --tier=<t>    Difficulty tier: 0=calm (default), 1=steady, 2=hot, 3=master
+  -h, --help                 Show this help message and exit
+
+Exit codes:
+  0  All 4 bot quantitative bands passed
+  1  Band check failed or worker errored
+  2  Invalid CLI usage or flag value
+  3  Missing built bundle (packages/compact/dist/play.js)`;
+
+function readFlagValue(argv, i, flagName, missingHint) {
+  const a = argv[i];
+  const eqPrefix = `${flagName}=`;
+  if (a.startsWith(eqPrefix)) {
+    return { raw: a.slice(eqPrefix.length), nextIndex: i };
+  }
+  if (i + 1 >= argv.length) {
+    console.error(`${flagName} requires ${missingHint}`);
+    process.exit(2);
+  }
+  return { raw: argv[i + 1], nextIndex: i + 1 };
+}
+
 function parseSeedsFlag(argv) {
   let seeds = 2000;
   let tier = 0;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--seeds') {
-      const n = Number(argv[++i]);
+    if (a === '--help' || a === '-h') {
+      console.log(HELP_TEXT);
+      process.exit(0);
+    } else if (a === '--seeds' || a.startsWith('--seeds=')) {
+      const { raw, nextIndex } = readFlagValue(argv, i, '--seeds', 'a positive integer');
+      i = nextIndex;
+      const n = /^\d+$/.test(raw) ? Number(raw) : NaN;
       if (!Number.isInteger(n) || n < 1) {
-        console.error(`--seeds wants a positive integer (got ${argv[i]})`);
+        console.error(`--seeds wants a positive integer (got ${JSON.stringify(raw)})`);
         process.exit(2);
       }
       seeds = n;
-    } else if (a === '--tier') {
-      const t = Number(argv[++i]);
+    } else if (a === '--tier' || a.startsWith('--tier=')) {
+      const { raw, nextIndex } = readFlagValue(
+        argv,
+        i,
+        '--tier',
+        '0..3 (0=calm, 1=steady, 2=hot, 3=master)',
+      );
+      i = nextIndex;
+      const t = /^\d+$/.test(raw) ? Number(raw) : NaN;
       if (!Number.isInteger(t) || t < 0 || t > 3) {
-        console.error(`--tier wants 0..3 (got ${argv[i]})`);
+        console.error(
+          `--tier wants 0..3 (0=calm, 1=steady, 2=hot, 3=master; got ${JSON.stringify(raw)})`,
+        );
         process.exit(2);
       }
       tier = t;
     } else {
-      console.error(`unknown argument ${a}; usage: node sweep-band.mjs [--seeds 2000] [--tier 0]`);
+      console.error(`unknown argument ${JSON.stringify(a)}; ${USAGE}`);
       process.exit(2);
     }
   }
@@ -92,6 +136,9 @@ if (!isMainThread) {
 
   const startedAt = performance.now();
   const promises = [];
+  const workers = new Set();
+  let settled = false;
+  const terminateAll = () => Promise.all([...workers].map((w) => w.terminate().catch(() => {})));
   for (let w = 0; w < threads; w++) {
     const startSeed = w * chunk + 1;
     const endSeed = Math.min(seeds + 1, startSeed + chunk);
@@ -101,16 +148,33 @@ if (!isMainThread) {
         const worker = new Worker(fileURLToPath(import.meta.url), {
           workerData: { startSeed, endSeed, tier, bundleHref },
         });
-        worker.on('message', resolve);
-        worker.on('error', reject);
+        workers.add(worker);
+        worker.on('message', (res) => {
+          workers.delete(worker);
+          resolve(res);
+        });
+        worker.on('error', (err) => {
+          workers.delete(worker);
+          reject(err);
+        });
         worker.on('exit', (code) => {
-          if (code !== 0) reject(new Error(`worker exited with code ${code}`));
+          workers.delete(worker);
+          if (code !== 0 && !settled) reject(new Error(`worker exited with code ${code}`));
         });
       }),
     );
   }
 
-  const batches = await Promise.all(promises);
+  let batches;
+  try {
+    batches = await Promise.all(promises);
+    settled = true;
+  } catch (err) {
+    settled = true;
+    await terminateAll();
+    console.error(err instanceof Error ? err.message : String(err));
+    process.exit(1);
+  }
   const all = batches.flat();
   const elapsedSec = ((performance.now() - startedAt) / 1000).toFixed(2);
 
@@ -118,10 +182,13 @@ if (!isMainThread) {
   for (const b of BOTS) byBot.set(b, []);
   for (const r of all) byBot.get(r.bot).push(r);
 
-  console.log(`COMPACT! 4-Bot Fairness Sweep — ${seeds} seeds (tier ${tier}) in ${elapsedSec}s`);
-  console.log('--------------------------------------------------------------------------------');
+  const tierLabel = TIER_NAMES[tier] ?? 'unknown';
+  console.log(
+    `COMPACT! 4-Bot Fairness Sweep — ${seeds} seeds (tier ${tier}=${tierLabel}) in ${elapsedSec}s`,
+  );
 
   const stats = {};
+  const rows = [];
   for (const b of BOTS) {
     const runs = byBot.get(b).sort((x, y) => x.seed - y.seed);
     const pieces = runs.map((r) => r.piecesLocked).sort((x, y) => x - y);
@@ -130,8 +197,12 @@ if (!isMainThread) {
     const p90 = percentile(pieces, 0.9);
     const p99 = percentile(pieces, 0.99);
     const epoch5Rate = (runs.filter((r) => r.epochReached >= 5).length / runs.length) * 100;
-    const deadBefore250Rate = (runs.filter((r) => r.piecesLocked < 250).length / runs.length) * 100;
-    const overrunCount = runs.filter((r) => r.overrun).length;
+    const deadBefore250Runs = runs.filter((r) => r.piecesLocked < 250);
+    const deadBefore250Rate = (deadBefore250Runs.length / runs.length) * 100;
+    const deadBefore250Seeds = deadBefore250Runs.slice(0, 10).map((r) => r.seed);
+    const overrunRuns = runs.filter((r) => r.overrun);
+    const overrunCount = overrunRuns.length;
+    const overrunSeeds = overrunRuns.slice(0, 10).map((r) => r.seed);
     const totalPieces = runs.reduce((acc, r) => acc + r.piecesLocked, 0);
     const totalCompactions = runs.reduce((acc, r) => acc + r.compactions, 0);
     const piecesPerCompact = totalCompactions > 0 ? totalPieces / totalCompactions : Infinity;
@@ -149,7 +220,9 @@ if (!isMainThread) {
       p99,
       epoch5Rate,
       deadBefore250Rate,
+      deadBefore250Seeds,
       overrunCount,
+      overrunSeeds,
       piecesPerCompact,
       overflowPct,
       anchorPct,
@@ -157,13 +230,20 @@ if (!isMainThread) {
     };
 
     const ppcStr = Number.isFinite(piecesPerCompact) ? piecesPerCompact.toFixed(1) : 'never';
-    console.log(
-      `${b.padEnd(9)} | median=${medPieces.toFixed(1).padStart(5)} (p10=${String(p10).padStart(3)}, p90=${String(p90).padStart(4)}, p99=${String(p99).padStart(4)}) | ` +
-        `ep5+=${epoch5Rate.toFixed(1)}% | p/compact=${ppcStr.padStart(5)} | ` +
-        `causes: ovf=${overflowPct.toFixed(1)}% anc=${anchorPct.toFixed(1)}% drf=${driftPct.toFixed(1)}% | overruns=${overrunCount}`,
+    const ep5Str = `${epoch5Rate.toFixed(1)}%`.padStart(6);
+    const ovfStr = `${overflowPct.toFixed(1)}%`.padStart(6);
+    const ancStr = `${anchorPct.toFixed(1)}%`.padStart(6);
+    const drfStr = `${driftPct.toFixed(1)}%`.padStart(6);
+    rows.push(
+      `${b.padEnd(9)} | median=${medPieces.toFixed(1).padStart(6)} (p10=${String(p10).padStart(4)}, p90=${String(p90).padStart(5)}, p99=${String(p99).padStart(5)}) | ` +
+        `ep5+=${ep5Str} | p/compact=${ppcStr.padStart(5)} | ` +
+        `causes: ovf=${ovfStr} anc=${ancStr} drf=${drfStr} | overruns=${String(overrunCount).padStart(3)}`,
     );
   }
-  console.log('--------------------------------------------------------------------------------');
+  const divider = '-'.repeat(rows.reduce((max, r) => Math.max(max, r.length), 80));
+  console.log(divider);
+  for (const row of rows) console.log(row);
+  console.log(divider);
 
   const failures = [];
   // 1. naive: median survival 90-140 pieces, 0% survival into Epoch 5
@@ -175,8 +255,11 @@ if (!isMainThread) {
   }
 
   // 2. greedy: median survival >= 35% lower than tactical, > 25% of top-outs caused by SLAG drift
-  const greedyDropPct = (1 - stats.greedy.medPieces / stats.tactical.medPieces) * 100;
-  if (greedyDropPct < 35) {
+  const greedyDropPct =
+    stats.tactical.medPieces > 0
+      ? (1 - stats.greedy.medPieces / stats.tactical.medPieces) * 100
+      : 0;
+  if (stats.tactical.medPieces <= 0 || greedyDropPct < 35) {
     failures.push(
       `greedy median (${stats.greedy.medPieces.toFixed(1)}) is only ${greedyDropPct.toFixed(1)}% lower than tactical (${stats.tactical.medPieces.toFixed(1)}); need >= 35%`,
     );
@@ -192,8 +275,9 @@ if (!isMainThread) {
       `tactical median survival ${stats.tactical.medPieces.toFixed(1)} outside [380, 550]`,
     );
   }
-  const tacVsNaive = stats.tactical.medPieces / stats.naive.medPieces;
-  if (tacVsNaive < 3.5) {
+  const tacVsNaive =
+    stats.naive.medPieces > 0 ? stats.tactical.medPieces / stats.naive.medPieces : Infinity;
+  if (stats.naive.medPieces <= 0 || tacVsNaive < 3.5) {
     failures.push(`tactical/naive median ratio ${tacVsNaive.toFixed(2)}x < 3.5x`);
   }
   if (stats.tactical.piecesPerCompact < 14 || stats.tactical.piecesPerCompact > 20) {
@@ -213,16 +297,23 @@ if (!isMainThread) {
   // 4. oracle: 0.0% dead-board rate before Piece 250, and 99th-percentile runs still terminate cleanly
   if (stats.oracle.deadBefore250Rate > 0) {
     failures.push(
-      `oracle dead-board rate before Piece 250 is ${stats.oracle.deadBefore250Rate.toFixed(2)}% > 0.0%`,
+      `oracle dead-board rate before Piece 250 is ${stats.oracle.deadBefore250Rate.toFixed(2)}% > 0.0% (seeds: ${stats.oracle.deadBefore250Seeds.join(', ')})`,
     );
   }
   if (stats.oracle.overrunCount > 0) {
-    failures.push(`oracle had ${stats.oracle.overrunCount} overrun(s); p99=${stats.oracle.p99}`);
+    failures.push(
+      `oracle had ${stats.oracle.overrunCount} overrun(s); p99=${stats.oracle.p99} (seeds: ${stats.oracle.overrunSeeds.join(', ')})`,
+    );
   }
 
   if (failures.length > 0) {
     console.error('BAND FAILED:');
     for (const f of failures) console.error(`  - ${f}`);
+    if (tier !== 0) {
+      console.error(
+        `note: ran at tier ${tier}; quantitative fairness bands are calibrated for Tier 0 (calm) baselines.`,
+      );
+    }
     process.exit(1);
   }
   console.log(

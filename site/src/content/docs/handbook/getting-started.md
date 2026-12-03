@@ -7,7 +7,7 @@ sidebar:
 
 ## Requirements
 
-Node 22 or later; an older Node is refused in a sentence that names the version found and the one needed. To play without cloning, each cabinet is its own package on npm:
+Node 22 or later; an older Node is refused in a sentence that names the version found and the one needed. All three cabinets play in the browser, while **only** Ghost on the Menu and Vibe Typer ship standalone npm launcher packages (`COMPACT!` is a browser and headless workspace package with no npm launcher or MCP stdio server):
 
 ```bash
 npx @mcptoolshop/ghost-on-the-menu
@@ -17,7 +17,7 @@ npx @mcptoolshop/ghost-on-the-menu
 npx @mcptoolshop/vibe-typer
 ```
 
-Each one serves its cabinet on `127.0.0.1` and opens it, with the local seats lit when an Ollama daemon is running. For either cabinet, `--mcp` runs it as an MCP server over stdio instead, and the help names the tools it hands over. The arcade with both cabinets on one switch is the Pages build only. To work on the arcade you also need pnpm 11; the repo is a pnpm workspace and every other package in it is private.
+Each launcher serves its cabinet on `127.0.0.1` and opens it, with the local seats lit when an Ollama daemon is running. For Ghost on the Menu or Vibe Typer, `--mcp` runs that cabinet as an MCP server over stdio instead, and `--help` names the tools it exposes. The arcade with all three cabinets on one switch (`/mcp-arcade-cabinets/play/#ghost`, `/mcp-arcade-cabinets/play/#vibe`, `/mcp-arcade-cabinets/play/#compact`) is served by the browser shell (`pnpm -F @mcp-arcade-cabinets/cabinets dev` locally and the GitHub Pages build). To work on the arcade you also need pnpm 11; the repo is a pnpm workspace and every other package in it is private.
 
 ## Install
 
@@ -33,9 +33,13 @@ pnpm install
 pnpm -F @mcp-arcade-cabinets/cabinets dev
 ```
 
-Open the address Vite prints. The tape list shows a difficulty label (fixture, seat, or live) derived from the tape's header and wire shape. Hover the **i** for the why: how the server was reached, how many waves and bosses, how dense the wire is. The why never mentions a fact. Press **Play**. The published site also serves the game at [Play Ghost on the Menu](/mcp-arcade-cabinets/play/) with every tape bundled. The landing page header **Play** link goes there too.
+Open the address Vite prints. On Ghost on the Menu, the tape list shows a difficulty label (`fixture`, `seat`, or `live`) derived from the tape's header and wire shape; hover, focus with the keyboard, or tap the **i** control for the why (how the server was reached, how many waves and bosses, and how dense the wire is — never a fact), then press **Play**. The published site serves all three cabinets on one switch at [Play](/mcp-arcade-cabinets/play/) — directly reachable at [`/mcp-arcade-cabinets/play/#ghost`](/mcp-arcade-cabinets/play/#ghost) (Ghost on the Menu), [`/mcp-arcade-cabinets/play/#vibe`](/mcp-arcade-cabinets/play/#vibe) (Vibe Typer), and [`/mcp-arcade-cabinets/play/#compact`](/mcp-arcade-cabinets/play/#compact) (COMPACT!) — with every tape bundled. The landing page header **Play** link goes there too.
 
-### Controls
+- **Ghost on the Menu:** controls, difficulties, and shifts are below (see also [Ghost: Reading a round](./reading-a-round/)).
+- **Vibe Typer:** see [Vibe Typer](./vibe-typer/) for the three-pane layout, typing rules, Copilot, and endless mode.
+- **COMPACT!:** see [COMPACT!](./compact/) for the keyboard bindings table, Signal-framed containment, and replay codes.
+
+### Ghost on the Menu controls
 
 | Key or control               | Does                                                       |
 | ---------------------------- | ---------------------------------------------------------- |
@@ -58,7 +62,7 @@ Open the address Vite prints. The tape list shows a difficulty label (fixture, s
 | Voice                        | The boss speaks its lines in its own preset voice through the local voice worker (`pnpm voice` in another terminal). Every take is heard back and receipted by fx-dub before it plays; a failed receipt is never played; a take that misses its beat waits for the breather. Enabled only when the worker answers; Pages never has one. |
 | (voice status)               | `voice ready`, `voice speaking ahead`, `voice: receipt ok`, `voice: spoke on the beat`, `voice: held for the breather`, `voice: receipt failed, not played`, `voice: no worker`. Words only. |
 
-### Difficulties
+### Ghost on the Menu difficulties
 
 A tape carries the tier it was recorded at: a fixture is tier 0, a seated run on a lab server tier 1, a live server tier 2. **As recorded** plays the tape at its own tier. **Seat** and **live** force the tier, so any tape can be played harder. Seat is the default: at tier 0 the formations neither fire nor dive, which is honest to the recording but not much of a fight.
 
@@ -73,7 +77,7 @@ The music is a playlist: a piece runs from its first bar to its last, the next i
 
 A downed boss drops a lamp that falls **straight down**; a cleared formation drops a spread the same way. Move under them. The wave card carries a dry line in the voice of an agent, and the boss enters with another. Short asides keep talking during the wave.
 
-### The shift
+### Ghost on the Menu shifts
 
 A shift is a run of four tapes as one agent session: the rig has a task list and you are the one it sends. The draw is seeded from the clock, never from anything on a tape, and it stays fresh against the last two shifts your browser took. Each call is a different room (pressure, area-deny, trough, peak), authored in `patterns/shift.json` beside the climb list. Between calls a card names the next tape, its server, its policy, the tools the agent was asked to run, and the fight in words. The difficulty is the shift's, fixed by its code. The climb is still heat data (`copiesShift` and `intensityShift` in `parallelism.json` are the reach the last call ends on): the last call's bursts start where a tape played alone would end. Measured on the band: as the last call at live, the scripted mover dies on nine tapes of twenty against five alone, and still survives half the roster with half the lies found. Picker-alone inspect has no Archivist; a shift inspect does.
 
@@ -83,9 +87,15 @@ The closing scene lists the four calls and spells the code. Nothing is ranked, c
 
 ```bash
 pnpm test:play ghost --fixture naive-ndjson
+pnpm test:play vibe-typer --tier 0 --bot typist:40
+pnpm test:play compact --tier 0 --bot tactical
 ```
 
-A scripted bot (the **reader**, which fires only at the sequence tells) plays a whole round and the runner prints a transcript: the tape, the server, the policy, the end scene's words, and the lies it revealed. It exits non-zero if any lie was missed or if a forbidden word or a digit reached the screen. Three tapes run this way in CI.
+Each cabinet has its own scripted play-through runner (`scripts/play.mjs`):
+
+- **`ghost`**: a scripted bot (the **reader**, which fires only at the sequence tells) plays a whole round and prints a transcript of the tape, server, policy, end-scene words, and revealed lies. It exits non-zero if any lie was missed or if a forbidden word or digit reached the screen.
+- **`vibe-typer`**: a headless typist (`typist:wpm[:rate]`, `perfect`, or `idle`) plays a listed level or endless run and prints the valuation and word-only summary.
+- **`compact`**: a headless puzzler bot (`tactical`, `naive`, `greedy`, `oracle`, or `idle`) runs a deterministic seed and prints the board state and `window:` summary with zero digits on the field.
 
 ## Look at a round without a browser
 

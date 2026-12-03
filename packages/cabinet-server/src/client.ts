@@ -15,6 +15,7 @@ import {
 import type { SeatView } from './cabinet';
 import { enumOf, toolDef, type ToolDef } from './contract';
 import { FORBIDDEN } from './gate';
+import { readJsonCapped } from './voice';
 
 export interface ChatOpts {
   /** `.../api/chat`. */
@@ -122,6 +123,9 @@ function isAbort(err: unknown): boolean {
   return false;
 }
 
+const MAX_CHAT_BYTES = 256 * 1024;
+const MAX_CHAT_ERROR_BYTES = 16 * 1024;
+
 /**
  * Map a hung or down daemon to a digit-free transport word. Same envelope as
  * ghost-on-the-menu `generate()`: timeout / down / missing / bad payload.
@@ -131,8 +135,23 @@ export function mapTransport(err: unknown, daemon: 'ollama' | 'claude'): Error {
     return new Error(`${daemon} timeout`);
   }
   const code = errCode(err);
-  if (code === 'ECONNREFUSED' || code === 'ENOTFOUND' || err instanceof TypeError) {
+  if (
+    code === 'ECONNREFUSED' ||
+    code === 'ENOTFOUND' ||
+    err instanceof TypeError ||
+    errName(err) === 'APIConnectionError'
+  ) {
     return new Error(`${daemon} down`);
+  }
+  const status =
+    err && typeof err === 'object' && 'status' in err && typeof err.status === 'number'
+      ? err.status
+      : undefined;
+  if (status !== undefined) {
+    if (status === 401 || status === 403) return new Error(`${daemon} refused`);
+    if (status === 404) return new Error(`${daemon} missing`);
+    if (status === 429) return new Error(`${daemon} rate limited`);
+    return new Error(`${daemon} error`);
   }
   return err instanceof Error ? err : new Error(String(err));
 }
@@ -150,19 +169,45 @@ export function mapTransport(err: unknown, daemon: 'ollama' | 'claude'): Error {
  * produce the word.
  *
  * Digit-free, like everything the seat may put on a status line. The body is
- * already bounded in time by the abort on the request.
+ * bounded in both time and bytes.
  */
 async function statusError(res: Response): Promise<string> {
   let error = '';
   try {
-    const j = (await res.json()) as { error?: unknown };
-    if (typeof j.error === 'string') error = j.error;
+    const j = await readJsonCapped(res, MAX_CHAT_ERROR_BYTES);
+    if (typeof j === 'object' && j !== null && !Array.isArray(j) && 'error' in j) {
+      const e = (j as { error?: unknown }).error;
+      if (typeof e === 'string') error = e;
+    }
   } catch {
     // A gateway's error page is not JSON. The status still says enough.
   }
   if (res.status === 410 || /retired/i.test(error)) return 'ollama model retired';
   if (res.status === 401 || res.status === 403) return 'ollama refused';
   if (res.status === 404) return 'ollama missing';
+  return 'ollama error';
+}
+
+function validChatUrl(raw: string): boolean {
+  if (typeof raw !== 'string') return false;
+  const trimmed = raw.trim();
+  if (trimmed === '') return false;
+  if (trimmed.startsWith('/')) return !trimmed.startsWith('//');
+  try {
+    const u = new URL(trimmed);
+    return (
+      (u.protocol === 'http:' || u.protocol === 'https:') && u.username === '' && u.password === ''
+    );
+  } catch {
+    return false;
+  }
+}
+
+function mapBodyError(err: unknown): string {
+  const text = typeof err === 'string' ? err : '';
+  if (/retired/i.test(text)) return 'ollama model retired';
+  if (/unauthorized|forbidden|refused/i.test(text)) return 'ollama refused';
+  if (/not found|missing/i.test(text)) return 'ollama missing';
   return 'ollama error';
 }
 
@@ -174,6 +219,9 @@ async function chatOnce(
   budget: { think: boolean | 'low'; num_predict: number; timeoutMs: number },
   extra: { format?: object },
 ): Promise<ChatAnswer> {
+  if (!validChatUrl(opts.url)) {
+    throw new Error('ollama bad url');
+  }
   const f = opts.fetchImpl ?? fetch;
   const t0 = Date.now();
   const body: Record<string, unknown> = {
@@ -197,6 +245,7 @@ async function chatOnce(
     res = await f(opts.url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
+      redirect: 'error',
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(budget.timeoutMs),
     });
@@ -206,22 +255,29 @@ async function chatOnce(
   if (!res.ok) {
     throw new Error(await statusError(res));
   }
-  let j: OllamaChatBody;
+  let raw: unknown;
   try {
-    j = (await res.json()) as OllamaChatBody;
+    raw = await readJsonCapped(res, MAX_CHAT_BYTES);
   } catch {
     throw new Error('ollama bad payload');
   }
-  if (j.error) throw new Error(j.error);
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    throw new Error('ollama bad payload');
+  }
+  const j = raw as OllamaChatBody;
+  if (j.error) throw new Error(mapBodyError(j.error));
+  const msg = typeof j.message === 'object' && j.message !== null ? j.message : undefined;
+  const toolCalls = Array.isArray(msg?.tool_calls) ? msg.tool_calls : [];
   const calls: ToolCall[] = [];
-  for (const c of j.message?.tool_calls ?? []) {
+  for (const c of toolCalls) {
+    if (!c || typeof c !== 'object') continue;
     const name = c.function?.name;
     if (typeof name === 'string') calls.push({ name, arguments: c.function?.arguments ?? {} });
   }
   return {
     calls,
-    content: String(j.message?.content ?? ''),
-    thinking: String(j.message?.thinking ?? ''),
+    content: typeof msg?.content === 'string' ? msg.content : '',
+    thinking: typeof msg?.thinking === 'string' ? msg.thinking : '',
     ms: Date.now() - t0,
     low: budget.think === 'low',
   };

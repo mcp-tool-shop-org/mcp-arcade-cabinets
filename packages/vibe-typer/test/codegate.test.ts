@@ -11,15 +11,22 @@ import {
   BARRED_IN_CODE,
   gateCode,
   LANGUAGE_HINTS,
+  MAX_ASK_CHARS,
+  MAX_CODE_CHARS,
   MAX_COLS,
   MAX_LINES,
+  MAX_NOTE_CHARS,
+  MAX_PRODUCT_CHARS,
+  MAX_TITLE_CHARS,
   MAX_TOLERANCE,
+  MAX_TOTAL_LINES,
+  productFault,
   reasonText,
   VALUE_TOLERANCE,
   type CodeGateCtx,
   type CodeGateReason,
 } from '../src/codegate';
-import { DEFAULT_CORPUS } from '../src/corpus';
+import { DEFAULT_CORPUS, integrationSnippets } from '../src/corpus';
 import { britishHit } from '../src/spelling';
 import { value as valueOf } from '../src/difficulty';
 import { CORPUS_STACKS, DEFAULT_PATTERNS, FORM_FORBIDDEN, VOICE_FORBIDDEN } from '../src/patterns';
@@ -195,6 +202,34 @@ describe('the code gate refuses, one reason at a time', () => {
         gateCode(candidate({ ask: 'keep only the ones with no partner' }), ctx('python', 1)),
       ),
     ).toBe('ok');
+
+    // Word-boundary product matching accepts matching stems (including ctx.product on requests 2..N)
+    // and rejects false substring overlaps like catalog/cat, socket/sock, notebook/book.
+    expect(
+      reasonOf(
+        gateCode(
+          candidate({ ask: 'find the plants that need water', product: 'a diary for houseplants' }),
+          ctx('python', 1),
+        ),
+      ),
+    ).toBe('ok');
+    expect(
+      reasonOf(
+        gateCode(candidate({ ask: 'find the plants that need water' }), {
+          ...ctx('python', 1),
+          product: 'a diary for houseplants',
+        }),
+      ),
+    ).toBe('ok');
+    for (const [ask, product] of [
+      ['show my cat', 'a catalog of tools'],
+      ['pair the socks', 'a socket inspector'],
+      ['list every book', 'a notebook viewer'],
+    ] as const) {
+      const mismatched = gateCode(candidate({ ask, product }), ctx('python', 1));
+      expect(reasonOf(mismatched), product).toBe('bad-ask');
+      if (!mismatched.ok) expect(mismatched.detail, product).toBe('story noun');
+    }
   });
 
   // The tolerance is how far outside the band's own corpus range a seated
@@ -295,6 +330,73 @@ describe('the code gate refuses, one reason at a time', () => {
         ),
       ),
     ).toBe('bad-product');
+  });
+
+  it('refuses arbitrary JSON objects for integration without tools/call and method', () => {
+    expect(LANGUAGE_HINTS.integration.must.some((re) => re.test('{"evil": 1}'))).toBe(false);
+    expect(reasonOf(gateCode(candidate({ code: '{"evil": 1}' }), ctx('integration', 1)))).toBe(
+      'wrong-language',
+    );
+    expect(
+      reasonOf(gateCode(candidate({ code: '{"method": "other"}' }), ctx('integration', 1))),
+    ).toBe('wrong-language');
+    const hints = LANGUAGE_HINTS.integration;
+    for (const s of integrationSnippets([
+      { server: 'mcp-arcade-fixture', policy: 'naive', tools: ['echo', 'ollama_corpus_list'] },
+    ])) {
+      expect(
+        hints.must.some((re) => re.test(s.code)),
+        s.id,
+      ).toBe(true);
+      expect(
+        hints.mustNot.some((re) => re.test(s.code)),
+        s.id,
+      ).toBe(false);
+    }
+  });
+
+  it('enforces raw length caps, total blank-line limits, and trailing tab/non-ASCII refusals', () => {
+    expect(
+      reasonOf(
+        gateCode(candidate({ code: ' '.repeat(MAX_CODE_CHARS + 1) + 'x = 1' }), ctx('python', 1)),
+      ),
+    ).toBe('too-wide');
+    expect(
+      reasonOf(
+        gateCode(
+          candidate({ code: `x = 1${'\n'.repeat(MAX_TOTAL_LINES)}y = 2` }),
+          ctx('python', 1),
+        ),
+      ),
+    ).toBe('too-many-lines');
+    expect(
+      reasonOf(
+        gateCode(candidate({ code: 'total = sum(items)\t\nprint(total)' }), ctx('python', 1)),
+      ),
+    ).toBe('tab');
+    expect(
+      reasonOf(
+        gateCode(candidate({ code: 'total = sum(items)\u00a0\nprint(total)' }), ctx('python', 1)),
+      ),
+    ).toBe('not-ascii');
+    expect(
+      reasonOf(
+        gateCode(candidate({ code: 'total = sum(items)\v\nprint(total)' }), ctx('python', 1)),
+      ),
+    ).toBe('not-ascii');
+    expect(
+      reasonOf(gateCode(candidate({ ask: 'a '.repeat(MAX_ASK_CHARS) }), ctx('python', 1))),
+    ).toBe('bad-ask');
+    expect(
+      reasonOf(gateCode(candidate({ title: 'a '.repeat(MAX_TITLE_CHARS) }), ctx('python', 1))),
+    ).toBe('bad-title');
+    expect(
+      reasonOf(gateCode(candidate({ notes: ['a '.repeat(MAX_NOTE_CHARS)] }), ctx('python', 1))),
+    ).toBe('bad-notes');
+    expect(
+      reasonOf(gateCode(candidate({ product: 'a '.repeat(MAX_PRODUCT_CHARS) }), ctx('python', 1))),
+    ).toBe('bad-product');
+    expect(productFault('a'.repeat(MAX_PRODUCT_CHARS + 1))).toBe('too long');
   });
 });
 
@@ -430,6 +532,14 @@ describe('the parts the gate is built from', () => {
     expect(a).toBe(b);
     expect(a!.min).toBeLessThanOrEqual(a!.max);
     expect(bandRange(DEFAULT_CORPUS, SET, 'integration', 1, 7)).toBeNull();
+
+    // Distinct DifficultySet instances on the same Corpus must not hit a stale cache entry.
+    const doubledSet = { ...SET, weights: { ...SET.weights, scale: SET.weights.scale * 2 } };
+    const c = bandRange(DEFAULT_CORPUS, doubledSet, 'python', 1, 2);
+    expect(c).not.toBeNull();
+    expect(c!.min).toBeCloseTo(a!.min * 2, 6);
+    expect(c!.max).toBeCloseTo(a!.max * 2, 6);
+    expect(bandRange(DEFAULT_CORPUS, SET, 'python', 1, 2)).toBe(a);
   });
 });
 
@@ -577,5 +687,33 @@ describe('the refusal says what it wants', () => {
     if (badNotes.ok) throw new Error('expected a refusal');
     expect(reasonText(badNotes)).toContain('the same scan every authored line passes');
     expect(reasonText(badNotes)).not.toContain('said on the field');
+  });
+
+  it('distinguishes candidate shape, character cap, and total line cap in reasonText', () => {
+    const malformed = gateCode({ ask: 'bad shape' }, ctx('python', 1));
+    expect(malformed).toEqual({ ok: false, reason: 'empty', detail: 'shape' });
+    const shapeMsg = reasonText(malformed);
+    expect(shapeMsg).toContain('missing required fields');
+    expect(shapeMsg).not.toContain('no code in it');
+
+    const overChars = gateCode(
+      candidate({ code: ' '.repeat(MAX_CODE_CHARS + 1) + 'x = 1' }),
+      ctx('python', 1),
+    );
+    expect(overChars.ok).toBe(false);
+    const charsMsg = reasonText(overChars);
+    expect(charsMsg).toContain(String(MAX_CODE_CHARS));
+    expect(charsMsg).toContain('characters');
+    expect(charsMsg).not.toContain(`${MAX_COLS} columns`);
+
+    const overTotal = gateCode(
+      candidate({ code: `x = 1${'\n'.repeat(MAX_TOTAL_LINES)}y = 2` }),
+      ctx('python', 1),
+    );
+    expect(overTotal.ok).toBe(false);
+    const totalMsg = reasonText(overTotal);
+    expect(totalMsg).toContain(String(MAX_TOTAL_LINES));
+    expect(totalMsg).toContain('total lines');
+    expect(totalMsg).not.toContain(`to ${MAX_LINES} lines`);
   });
 });

@@ -504,4 +504,36 @@ describe('the timing rule', () => {
     expect(worker.speak).toHaveBeenCalledWith(j);
     expect(Object.keys(j).sort()).toEqual(['kind', 'line', 'maxGap', 'seq', 'text', 'voice']);
   });
+
+  it('counts speak failed outcomes and guards non-finite receipt durations', async () => {
+    const worker = fakeWorker();
+    const c = clock();
+    const played: string[] = [];
+    const v = createVibeVoicer({
+      speak: worker.speak,
+      play: (_u, j) => played.push(j.text),
+      now: c.now,
+    });
+    v.job(job('ask', 'make it purple'));
+    await worker.answer(0, { receipt: null, status: 'speak failed', ms: 12 });
+    expect(v.stats().speakFailed).toBe(1);
+    expect(v.status()).toBe(VOICE_WORDS.speakFailed);
+
+    for (const badDuration of [Number.NaN, Number.POSITIVE_INFINITY, -1]) {
+      const idx = worker.outstanding;
+      v.job(job('reaction', `first ${idx}`));
+      await worker.answer(idx, {
+        receipt: receipt(true, false, badDuration),
+        status: 'voiced',
+        ms: 5,
+      });
+      v.tick('ship', false);
+      const nextIdx = worker.outstanding;
+      v.job(job('ask', `second ${idx}`));
+      await worker.answer(nextIdx, VOICED);
+      c.pass(3500);
+      v.tick('reply', false);
+      expect(played).toContain(`second ${idx}`);
+    }
+  });
 });

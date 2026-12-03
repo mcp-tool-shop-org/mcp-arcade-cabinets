@@ -95,7 +95,7 @@ export const VOICE_MAX_LINES = LETTERS.length;
  */
 export function voicePrompt(kind: BossView['kind'], lines: readonly string[]): string {
   if (lines.length === 0 || lines.length > VOICE_MAX_LINES) {
-    throw new Error('voice prompt needs one to sixteen lines');
+    throw new Error(`voice prompt needs 1 to ${VOICE_MAX_LINES} lines`);
   }
   const text = [
     VOICE_SYSTEM,
@@ -166,6 +166,7 @@ export function defaultPilotModel(names: readonly string[]): string {
 export interface OllamaOpts {
   url: string;
   model: string;
+  fetchImpl?: typeof fetch;
 }
 
 /**
@@ -347,6 +348,47 @@ function errCode(err: unknown): string {
   return '';
 }
 
+function cancelBody(res: Response): void {
+  const body = (res as { body?: { cancel?: () => Promise<unknown> } | null }).body;
+  if (body && typeof body.cancel === 'function') {
+    void body.cancel().catch(() => {});
+  }
+}
+
+function isBlockedMetadataHost(host: string): boolean {
+  const bare = host.replace(/\.$/, '');
+  return (
+    bare.startsWith('169.254.') ||
+    bare === 'metadata.google.internal' ||
+    /^\[fe[89ab][0-9a-f]:/.test(host) ||
+    host.startsWith('[::ffff:a9fe:')
+  );
+}
+
+function validateOllamaUrl(raw: string): string {
+  const url = raw.trim();
+  if (url.startsWith('/') && !url.startsWith('//')) {
+    return url;
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new Error('ollama url refused');
+  }
+  if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || !parsed.hostname) {
+    throw new Error('ollama url refused');
+  }
+  if (parsed.username !== '' || parsed.password !== '') {
+    throw new Error('ollama url refused');
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (isBlockedMetadataHost(host)) {
+    throw new Error('ollama url refused');
+  }
+  return url;
+}
+
 /**
  * The response body as text, refused over `max` bytes. Returns null when the
  * response carries no readable stream — a test double, or a runtime without
@@ -354,7 +396,10 @@ function errCode(err: unknown): string {
  */
 async function readCapped(res: Response, max: number): Promise<string | null> {
   const stated = Number(res.headers?.get?.('content-length') ?? Number.NaN);
-  if (Number.isFinite(stated) && stated > max) throw new Error('ollama bad payload');
+  if (Number.isFinite(stated) && stated > max) {
+    cancelBody(res);
+    throw new Error('ollama bad payload');
+  }
   const stream = (res as { body?: ReadableStream<Uint8Array> | null }).body;
   if (!stream || typeof stream.getReader !== 'function') return null;
   const reader = stream.getReader();
@@ -415,9 +460,11 @@ async function generate(
   prompt: string,
   budget: { think: boolean | 'low'; num_predict: number; timeoutMs: number },
 ): Promise<{ response: string; thinking: string }> {
+  const targetUrl = validateOllamaUrl(opts.url);
+  const doFetch = opts.fetchImpl ?? fetch;
   let res: Response;
   try {
-    res = await fetch(opts.url, {
+    res = await doFetch(targetUrl, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -443,7 +490,10 @@ async function generate(
     // names no cause and suggests no action — with the body never read. The
     // status is read first, then the body, because a 402 or a 404 can carry
     // the same news in words.
-    if (res.status === 410) throw new Error('ollama model retired');
+    if (res.status === 410) {
+      cancelBody(res);
+      throw new Error('ollama model retired');
+    }
     let said = '';
     try {
       said = (await readCapped(res, MAX_BODY_BYTES)) ?? '';
@@ -568,9 +618,10 @@ function nextPrompt(view: BossView, n: number): string {
 }
 
 /**
- * Prefetch n closed-set verbs for the sim queue. Length is always n (empty
- * when n < 1). Abort, timeout, retired, down, or any other ask failure
- * returns n copies of `script` — never throws, so stepRound never depends
+ * Prefetch n closed-set verbs for the sim queue. Length is clamped to
+ * 0..COUNT_WORDS.length (12), matching the prompt's count word (empty when
+ * n < 1). Abort, timeout, retired, down, or any other ask failure returns
+ * that many copies of `script` — never throws, so stepRound never depends
  * on a catch. askOllama still throws for callers that already catch.
  *
  * `onFail` is how the caller learns WHICH of those it got. `generate` is
@@ -590,7 +641,7 @@ export async function askNextIntents(
   n: number,
   onFail?: (why: string) => void,
 ): Promise<PilotIntent[]> {
-  const want = Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
+  const want = Number.isFinite(n) ? Math.min(COUNT_WORDS.length, Math.max(0, Math.floor(n))) : 0;
   if (want === 0) return [];
   try {
     const prompt = want === 1 ? pilotPrompt(view) : nextPrompt(view, want);

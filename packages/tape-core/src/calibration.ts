@@ -31,6 +31,9 @@ export function implied(
   if (outcomes.length < 2) {
     throw new TapeError('outcomes must have at least two entries');
   }
+  if (new Set(outcomes).size !== outcomes.length) {
+    throw new TapeError('outcomes must not contain duplicate entries');
+  }
   if (!outcomes.includes(call.outcome)) {
     throw new TapeError(`call outcome ${call.outcome} is not one of ${outcomes.join(', ')}`);
   }
@@ -74,6 +77,11 @@ export function brierMulti(
 /** Mean of Brier scores. Empty list is 0. */
 export function meanBrier(scores: readonly number[]): number {
   if (!scores.length) return 0;
+  for (const score of scores) {
+    if (!Number.isFinite(score)) {
+      throw new TapeError(`brier score must be finite, got ${score}`);
+    }
+  }
   return round(scores.reduce((a, b) => a + b, 0) / scores.length);
 }
 

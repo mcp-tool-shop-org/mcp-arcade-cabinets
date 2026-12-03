@@ -18,12 +18,12 @@ import { config } from '../site-config';
   repoUrl={config.repoUrl}
   packageUrl={config.packageUrl}
   packageLabel={config.packageLabel}
-  npmUrl={config.npmUrl}
   footerText={config.footerText}
   nav={[
-    { href: 'play/', label: 'Play' },
-    ...config.sections.map((s) => ({ href: `#${s.id}`, label: s.title })),
-    { href: 'handbook/', label: 'Handbook' },
+    { href: '/mcp-arcade-cabinets/play/', label: 'Play' },
+    { href: '#cabinets', label: 'Cabinets' },
+    { href: '#usage', label: 'Play it' },
+    { href: '/mcp-arcade-cabinets/handbook/', label: 'Handbook' },
   ]}
 >
   <Hero {...config.hero} />

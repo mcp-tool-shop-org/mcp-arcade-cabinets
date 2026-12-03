@@ -3,8 +3,9 @@
 // screen, and a `window:` footer marker scanned by `scripts/play.mjs`.
 
 import { BOT_NAMES, createBot, runBotEpisode, type BotName } from './bots';
-import { DEFAULT_PATTERNS, tierMetaOf } from './patterns';
-import { parseCompactCode } from './sim/code';
+import { DEFAULT_PATTERNS, TIER_KEYS, tierMetaOf } from './patterns';
+import { diagnoseCompactCode } from './sim/code';
+import { countBoardSlag } from './sim/compaction';
 import { BUFFER_ROWS, COLS, FLOOR_ROW, TOTAL_ROWS } from './sim/rotation';
 import { getPreviewWindow } from './sim/scheduler';
 import { createSim, stepSim } from './sim/sim';
@@ -78,15 +79,19 @@ function anchorWord(hp: 0 | 1 | 2): string {
 }
 
 function cellGlyph(cell: number, row: number, col: number, state: SimState): string {
+  const k = cellKind(cell);
   if (row === FLOOR_ROW) {
     for (let i = 0; i < 3; i++) {
       const a = state.anchors[i as 0 | 1 | 2];
       if (a.col === col) {
-        return a.hp === 2 ? 'O' : a.hp === 1 ? 'o' : '_';
+        if (a.hp === 0) {
+          if (k === CellKind.EMPTY) return '_';
+          break;
+        }
+        return a.hp === 2 ? 'O' : 'o';
       }
     }
   }
-  const k = cellKind(cell);
   switch (k) {
     case CellKind.EMPTY:
       return '.';
@@ -130,6 +135,18 @@ export function renderDiegeticScreen(state: SimState): string[] {
     `${words.anchors}: ${anchorWord(state.anchors[0].hp)} · ${anchorWord(state.anchors[1].hp)} · ${anchorWord(state.anchors[2].hp)}`,
   );
   lines.push(`replay: ${state.code}`);
+
+  const statusCues: string[] = [];
+  if (state.anchors.some((a) => a.hp > 0 && a.quarantineLocks > 0)) {
+    statusCues.push(words.quarantine);
+  }
+  if (state.primed.chamberCount > 0) statusCues.push(words.primed);
+  if (state.surgePending) statusCues.push(words.surge);
+  if (countBoardSlag(state.grid) > 0) statusCues.push(words.drift);
+  lines.push(`state: ${statusCues.length > 0 ? statusCues.join(' · ') : 'nominal'}`);
+  lines.push('tiles: . empty · # signal · % noise · * primed · ! hazard');
+  lines.push('yield: + summary · @ upgraded summary · ~ slag');
+  lines.push('sockets: O intact · o cracked · _ shattered');
   return lines;
 }
 
@@ -149,17 +166,58 @@ function failTranscript(text: string, why: string): CompactTranscript {
   };
 }
 
+function formatInput(v: unknown): string {
+  return typeof v === 'string' ? JSON.stringify(v) : String(v);
+}
+
+function tierHelpLabel(): string {
+  return TIER_KEYS.map((k) => `${k}=${tierMetaOf(Number(k) as Tier).name}`).join(', ');
+}
+
 export function play(args: PlayCompactArgs = {}): CompactTranscript {
-  const botName = (args.bot ?? 'tactical').trim() as BotName;
-  if (!(BOT_NAMES as readonly string[]).includes(botName)) {
+  if (args === null || typeof args !== 'object' || Array.isArray(args)) {
+    return failTranscript('invalid play args (expected object)', 'args must be an object');
+  }
+  if (
+    args.tier !== undefined &&
+    (typeof args.tier !== 'number' ||
+      !Number.isInteger(args.tier) ||
+      args.tier < 0 ||
+      args.tier > 3)
+  ) {
+    const shown = formatInput(args.tier);
+    const help = tierHelpLabel();
     return failTranscript(
-      `unknown bot ${args.bot}`,
-      `unknown bot ${args.bot}; use ${BOT_NAMES.join(', ')}`,
+      `tier must be an integer in 0..3 (${help}; got ${shown})`,
+      `tier must be an integer in 0..3 (${help}; got ${shown})`,
+    );
+  }
+  if (args.bot !== undefined && typeof args.bot !== 'string') {
+    const shown = formatInput(args.bot);
+    return failTranscript(
+      `unknown bot ${shown}; use ${BOT_NAMES.join(', ')}`,
+      `unknown bot ${shown}; use ${BOT_NAMES.join(', ')}`,
     );
   }
 
-  if (args.code !== undefined && parseCompactCode(args.code) === null) {
-    return failTranscript(`unknown replay code ${args.code}`, 'unknown replay code');
+  const botName = (args.bot ?? 'tactical').trim() as BotName;
+  if (!(BOT_NAMES as readonly string[]).includes(botName)) {
+    const shown = formatInput(args.bot);
+    return failTranscript(
+      `unknown bot ${shown}; use ${BOT_NAMES.join(', ')}`,
+      `unknown bot ${shown}; use ${BOT_NAMES.join(', ')}`,
+    );
+  }
+  if (args.seed !== undefined && (typeof args.seed !== 'number' || !Number.isInteger(args.seed))) {
+    const shown = formatInput(args.seed);
+    return failTranscript(`invalid seed ${shown}`, `seed must be a finite integer (got ${shown})`);
+  }
+
+  if (args.code !== undefined) {
+    const codeErr = diagnoseCompactCode(args.code);
+    if (codeErr !== null) {
+      return failTranscript(`unknown replay code: ${codeErr}`, `unknown replay code: ${codeErr}`);
+    }
   }
 
   const state = createSim({
@@ -211,7 +269,9 @@ export function play(args: PlayCompactArgs = {}): CompactTranscript {
 
   const barMet =
     botName === 'tactical' || botName === 'oracle'
-      ? state.tier > 0 || (state.piecesLocked >= 180 && state.compactions >= 5)
+      ? state.tier > 0
+        ? state.piecesLocked >= 1
+        : state.piecesLocked >= 180 && state.compactions >= 5
       : state.piecesLocked >= 1;
 
   const ok = !leaked && !overrun && state.phase === 'over' && barMet;

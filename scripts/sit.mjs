@@ -14,16 +14,30 @@
 // prompt path, kept so the old numbers stay reproducible. Nothing here sees
 // a fact. A development tool: nothing here is a test, nothing is on screen.
 import path from 'node:path';
-import { existsSync, readFileSync, readdirSync, mkdirSync, writeFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
-import { build } from 'esbuild';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 
-import { isMain, runMain } from './lib/cli.mjs';
+import {
+  cliError,
+  die,
+  isMain,
+  parseArgv,
+  requireHttpUrl,
+  resolveOverlayDir,
+  runMain,
+} from './lib/cli.mjs';
+import { bundleModule } from './lib/bundle.mjs';
+import { SKIP_MODEL, isCloudTag, sitModels, skipSentence } from './lib/models.mjs';
 
-const USAGE = `usage: pnpm sit [--model a:cloud,b:cloud] [--fixture name] [--tier 0|1|2|3] [--bot idle|sweeper|reader]
-          [--seat mcp|prompt] [--constrain on|off] [--say on|off] [--voice auto|on|off]
-          [--ollama http://127.0.0.1:11434] [--voice-url http://127.0.0.1:7788]
-          [--speed 1] [--lamps keep|lose] [--tapes dir]`;
+export { SKIP_MODEL, isCloudTag, sitModels, skipSentence };
+
+const USAGE = `usage: pnpm sit [--cabinet ghost|vibe-typer] [--model a:cloud,b:cloud]
+         [--fixture name] [--tier 0|1|2|3] [--bot idle|sweeper|reader]
+         [--seat mcp|prompt] [--constrain on|off] [--say on|off]
+         [--voice auto|on|off] [--voice-url http://127.0.0.1:7788]
+         [--ollama http://127.0.0.1:11434] [--speed 1]
+         [--lamps keep|lose] [--tapes dir]
+next:  start host voice worker first with pnpm voice (--voice off skips it)
+exit:  0 ok · 1 seat/round failed · 2 usage`;
 const BOTS = ['idle', 'sweeper', 'reader'];
 const FLAGS = new Set([
   'model',
@@ -40,67 +54,44 @@ const FLAGS = new Set([
   'voice-url',
   'tapes',
 ]);
-/** Same needles as ghost-on-the-menu listPilotModels. Never POST these. */
-export const SKIP_MODEL = /embed|nomic|translategemma|jam-ft|grader|aya-expanse|qwen3\.6:latest/i;
 
-function die(msg, code = 2) {
-  console.error(msg);
-  process.exit(code);
-}
+const MAX_TICKS = 30 * 60 * 10;
 
-function parseArgv(argv, known) {
-  const positional = [];
-  const flags = {};
-  for (let i = 0; i < argv.length; i += 1) {
-    const a = argv[i];
-    if (a === '--help' || a === '-h') {
-      flags.help = true;
-      continue;
-    }
-    if (a.startsWith('--')) {
-      let key;
-      let val;
-      const eq = a.indexOf('=');
-      if (eq !== -1) {
-        key = a.slice(2, eq);
-        val = a.slice(eq + 1);
-      } else {
-        key = a.slice(2);
-        const next = argv[i + 1];
-        if (next === undefined || String(next).startsWith('-')) {
-          die(`missing value for --${key}\n${USAGE}`);
-        }
-        val = next;
-        i += 1;
-      }
-      if (!known.has(key)) die(`unknown flag --${key}\n${USAGE}`);
-      flags[key] = val;
-    } else {
-      positional.push(a);
-    }
-  }
-  return { positional, flags };
-}
-
-function listTapeNames(dir) {
+function listTapeNames(dir, required = false) {
+  let st;
   try {
-    return readdirSync(dir)
-      .filter((f) => f.endsWith('.tape.json'))
-      .map((f) => f.replace(/\.tape\.json$/, ''));
-  } catch {
+    st = statSync(dir);
+  } catch (err) {
+    if (required) {
+      const code = err && typeof err === 'object' ? err.code : '';
+      const why = code === 'ENOTDIR' ? 'is not a directory' : 'does not exist or is unreadable';
+      throw cliError(`tapes directory ${why} (${dir})`, 2);
+    }
     return [];
   }
+  if (!st.isDirectory()) {
+    if (required) throw cliError(`tapes path is not a directory (${dir})`, 2);
+    return [];
+  }
+  let files;
+  try {
+    files = readdirSync(dir);
+  } catch {
+    if (required) throw cliError(`tapes directory is unreadable (${dir})`, 2);
+    return [];
+  }
+  return files.filter((f) => f.endsWith('.tape.json')).map((f) => f.replace(/\.tape\.json$/, ''));
 }
 
 /** `--tapes` wins; else `CABINET_TAPES_USER`. Overlay adds to the baked twenty. */
 export function overlayDir(flags = {}, env = process.env) {
-  if (flags && flags.tapes) return String(flags.tapes);
-  return env.CABINET_TAPES_USER ? String(env.CABINET_TAPES_USER) : '';
+  if (flags && flags.tapes !== undefined) return String(flags.tapes).trim();
+  return env.CABINET_TAPES_USER ? String(env.CABINET_TAPES_USER).trim() : '';
 }
 
 export function tapeRoster(overlay) {
   const names = new Set(listTapeNames(path.resolve('fixtures/tapes')));
-  if (overlay) for (const n of listTapeNames(overlay)) names.add(n);
+  if (overlay) for (const n of listTapeNames(overlay, true)) names.add(n);
   return [...names].sort();
 }
 
@@ -140,22 +131,6 @@ export function parseTapeFile(file, name) {
   }
 }
 
-export function isCloudTag(name) {
-  return /:cloud$|-cloud$/.test(String(name ?? ''));
-}
-
-/** Cloud tags first. SKIP_MODEL never listed, so it is never POSTed. */
-export function sitModels(names) {
-  const keep = [...(names ?? [])].filter((n) => String(n).trim() !== '' && !SKIP_MODEL.test(n));
-  keep.sort((a, b) => {
-    const ac = isCloudTag(a) ? 0 : 1;
-    const bc = isCloudTag(b) ? 0 : 1;
-    if (ac !== bc) return ac - bc;
-    return String(a).localeCompare(String(b));
-  });
-  return keep;
-}
-
 export function nextVerbLine(prefetchAdmitted, thisBeatAsked) {
   return `next-verb: ${Number(prefetchAdmitted) || 0} prefetch-admitted / ${Number(thisBeatAsked) || 0} this-beat-asked`;
 }
@@ -173,12 +148,34 @@ export function cloudLine(listed) {
   return 'cloud: listed Cloud tags first, SKIP_MODEL never POSTed';
 }
 
-export function skipSentence(name) {
-  return `${name} is SKIP_MODEL, never POSTed`;
-}
-
 export function emptyRosterSentence() {
   return 'empty roster is no-seat';
+}
+
+/** Deadline until which the active boss fires (matches sim.ts driveBoss). */
+export function bossFireUntil(round, wave, bossKindFor) {
+  const bounds = round?.waveBounds ?? [];
+  let last = -1;
+  for (let i = bounds.length - 1; i >= 0; i -= 1) {
+    if (bossKindFor(bounds[i].atom)) {
+      last = i;
+      break;
+    }
+  }
+  const onMidboss = Boolean(round?.flavor?.midboss) && (last < 0 || wave < last);
+  if (onMidboss) {
+    return last >= 0 ? (bounds[last]?.t0 ?? round.duration) : round.duration;
+  }
+  return bounds[wave]?.t1 ?? round.duration;
+}
+
+/** True only when a cleared bossIntent reflects an executed fire beat, not dropBossVerbs. */
+export function shouldRecordSpentFire({ had, state, before, round, bossFires, bossKindFor }) {
+  if (had === null || state.bossIntent !== null || !before || !state.boss?.alive || state.scene) {
+    return false;
+  }
+  if (!bossFires) return false;
+  return state.t < bossFireUntil(round, state.wave, bossKindFor);
 }
 
 /**
@@ -193,12 +190,20 @@ export function readCabinet(argv) {
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--cabinet') {
-      cabinet = argv[i + 1] ?? '';
+      const next = argv[i + 1];
+      if (next === undefined || String(next).startsWith('-')) {
+        throw cliError(`missing value for --cabinet\n${USAGE}`, 2);
+      }
+      cabinet = next;
       i += 1;
       continue;
     }
     if (a.startsWith('--cabinet=')) {
-      cabinet = a.slice('--cabinet='.length);
+      const val = a.slice('--cabinet='.length);
+      if (val === '') {
+        throw cliError(`missing value for --cabinet\n${USAGE}`, 2);
+      }
+      cabinet = val;
       continue;
     }
     rest.push(a);
@@ -213,8 +218,8 @@ async function main() {
     await m.main(argvRest);
     return;
   }
-  if (cabinet !== 'ghost') die(`unknown cabinet ${cabinet}; use ghost or vibe-typer`);
-  const { positional, flags: args } = parseArgv(argvRest, FLAGS);
+  if (cabinet !== 'ghost') die(`unknown cabinet ${cabinet}; use ghost or vibe-typer\n${USAGE}`);
+  const { positional, flags: args } = parseArgv(argvRest, FLAGS, { usage: USAGE });
   if (args.help) {
     console.log(USAGE);
     process.exit(0);
@@ -248,9 +253,11 @@ async function main() {
     die(`unknown say ${sayRaw}; use on or off`);
   }
   const speed = Number(args.speed ?? 1);
-  if (!Number.isFinite(speed) || speed <= 0) {
-    die(`speed must be a positive number (got ${args.speed})`);
+  if (!Number.isFinite(speed) || speed < 0.05 || speed > 100) {
+    die(`speed must be 0.05..100 (got ${args.speed})`);
   }
+  const ollama = requireHttpUrl(args.ollama ?? 'http://127.0.0.1:11434', '--ollama');
+  const voiceUrl = requireHttpUrl(args['voice-url'] ?? 'http://127.0.0.1:7788', '--voice-url');
   const rawModels = String(args.model ?? 'gpt-oss:120b-cloud')
     .split(',')
     .map((m) => m.trim())
@@ -264,7 +271,7 @@ async function main() {
     console.log(emptyRosterSentence());
     process.exit(0);
   }
-  const overlay = overlayDir(args);
+  const overlay = resolveOverlayDir(args);
   const fixture = args.fixture ?? 'naive-ndjson';
   const tapeFile = resolveTapeFile(fixture, overlay);
   if (!tapeFile) {
@@ -280,37 +287,26 @@ async function main() {
   }
   const botName = args.bot ?? 'sweeper';
   const tier = args.tier === undefined ? 1 : Number(args.tier);
-  const ollama = (args.ollama ?? 'http://127.0.0.1:11434').replace(/\/$/, '');
   const constrain = constrainRaw !== 'off';
   const sayOn = sayRaw !== 'off';
-  const voiceUrl = (args['voice-url'] ?? 'http://127.0.0.1:7788').replace(/\/$/, '');
 
   const out = path.resolve('film');
-  mkdirSync(out, { recursive: true });
-  async function bundle(contents, file) {
-    const r = await build({
-      stdin: { contents, resolveDir: process.cwd(), loader: 'ts' },
-      bundle: true,
-      platform: 'node',
-      format: 'esm',
-      write: false,
-      logLevel: 'warning',
-    });
-    const p = path.resolve(out, file);
-    writeFileSync(p, r.outputFiles[0].text);
-    return import(pathToFileURL(p).href);
-  }
+  const bundle = (contents, outFile, what) =>
+    bundleModule({ contents, outDir: out, outFile, what });
   const g = await bundle(
     "export * from './packages/ghost-on-the-menu/src/index.ts'; export { botFor } from './packages/ghost-on-the-menu/src/play.ts';",
     `.sit.${process.pid}.ghost.mjs`,
+    'the cabinet',
   );
   const cs = await bundle(
     "export * from './packages/cabinet-server/src/index.ts';",
     `.sit.${process.pid}.cabinet.mjs`,
+    'cabinet-server',
   );
   const { loadTape } = await bundle(
     "export { loadTape } from './packages/tape-core/src/index.ts';",
     `.sit.${process.pid}.tape.mjs`,
+    'tape-core',
   );
 
   let tape;
@@ -391,7 +387,12 @@ async function main() {
       `\nsit ${model} on ${fixture} tier ${round.tier} bot ${botName} seat prompt lamps ${lamps}`,
     );
     const wall0 = Date.now();
+    let ticks = 0;
     while (!state.scene) {
+      if (ticks >= MAX_TICKS) {
+        throw cliError(`the round did not end after ${ticks} frames (t=${state.t.toFixed(1)})`, 1);
+      }
+      ticks += 1;
       const input = bot(state);
       if (lamps === 'keep') state.lives = state.maxLives;
       g.stepRound(state, input, DT);
@@ -427,8 +428,16 @@ async function main() {
     const live = { round, state, input: { left: false, right: false, fire: false } };
     // The voice (G15): the worker speaks and receipts each line one beat
     // ahead; here nothing plays, the voicer only records when it would have.
-    const health = voiceArg === 'off' ? null : await cs.voiceHealth({ url: voiceUrl });
+    const health =
+      voiceArg === 'off' ? null : await cs.voiceHealth({ url: voiceUrl }).catch(() => null);
     const voiceOn = voiceArg === 'on' || (voiceArg === 'auto' && health !== null);
+    if (voiceArg !== 'off' && !health) {
+      console.log(
+        voiceArg === 'on'
+          ? 'voice: no worker answered, and --voice on asks anyway (pnpm voice)'
+          : 'voice: no worker, playing silent (pnpm voice)',
+      );
+    }
     const takes = [];
     let spokenSpawn = '';
     const voicer = cs.createVoicer({
@@ -450,19 +459,30 @@ async function main() {
     const fireOpts = { url: `${ollama}/api/chat`, model, constrain };
     const beats = [];
     const nextVerb = { prefetchAdmitted: 0, thisBeatAsked: 0 };
-    let askWasPrefetch = false;
+    let activeAsk = null;
+    let readyAsk = null;
     const seat = cs.createSeat({
       ask: async (view) => {
-        askWasPrefetch = state.bossIntent !== null;
-        if (!askWasPrefetch) nextVerb.thisBeatAsked += 1;
+        const askMeta = { prefetch: state.bossIntent !== null };
+        activeAsk = askMeta;
+        readyAsk = null;
+        if (!askMeta.prefetch) nextVerb.thisBeatAsked += 1;
         const t0 = Date.now();
         const askedAt = state.t;
-        const a = await cs.askFire(view, fireOpts);
-        beats.push({ t: askedAt, ms: Date.now() - t0, view, answer: a });
-        return a;
+        try {
+          const a = await cs.askFire(view, fireOpts);
+          beats.push({ t: askedAt, ms: Date.now() - t0, view, answer: a });
+          if (activeAsk === askMeta) readyAsk = askMeta;
+          return a;
+        } catch (err) {
+          if (activeAsk === askMeta) readyAsk = askMeta;
+          throw err;
+        }
       },
       admit: (verb) => {
-        if (askWasPrefetch) nextVerb.prefetchAdmitted += 1;
+        const askMeta = readyAsk;
+        readyAsk = null;
+        if (askMeta?.prefetch) nextVerb.prefetchAdmitted += 1;
         cabinet.call('fire', { verb });
       },
       beatSeconds: patterns.fire.tiers[String(round.tier)].boss.period,
@@ -473,7 +493,7 @@ async function main() {
     let sayAt = Number.NEGATIVE_INFINITY;
     let sayCount = 0;
     const sayOpts = {
-      anthropicKey: process.env.ANTHROPIC_API_KEY ?? null,
+      anthropicKey: process.env.ANTHROPIC_API_KEY?.trim() || null,
       ollamaUrl: `${ollama}/api/chat`,
       models: [model],
     };
@@ -525,9 +545,15 @@ async function main() {
     console.log(
       `warm-up ${Date.now() - w0}ms: ${warm.error ? warm.error : warm.intent ? `fire ${warm.intent}` : warm.badCall ? 'bad verb' : warm.suppressed ? 'suppressed' : 'no call'}${warm.low ? ' (low think)' : ''}`,
     );
+    const bossFires = Boolean(patterns.ladder.rungs.find((r) => r.tier === round.tier)?.bossFires);
     const wall0 = Date.now();
     const spent = [];
+    let ticks = 0;
     while (!state.scene) {
+      if (ticks >= MAX_TICKS) {
+        throw cliError(`the round did not end after ${ticks} frames (t=${state.t.toFixed(1)})`, 1);
+      }
+      ticks += 1;
       const input = bot(state);
       live.input.left = input.left;
       live.input.right = input.right;
@@ -536,11 +562,20 @@ async function main() {
       const had = state.bossIntent;
       const before = state.boss ? { x: state.boss.x, shots: state.enemyShots.length } : null;
       g.stepRound(state, live.input, DT);
-      if (had !== null && state.bossIntent === null && before && state.boss) {
+      if (
+        shouldRecordSpentFire({
+          had,
+          state,
+          before,
+          round,
+          bossFires,
+          bossKindFor: g.bossKindFor,
+        })
+      ) {
         spent.push({
           t: state.t,
           intent: had,
-          added: state.enemyShots.length - before.shots,
+          added: Math.max(0, state.enemyShots.length - before.shots),
           x: before.x,
           fog: state.fog !== null,
         });

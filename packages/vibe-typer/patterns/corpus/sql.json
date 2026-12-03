@@ -31,8 +31,9 @@
     "code": "DELETE FROM sessions\nWHERE expired = true;",
     "notes": ["Removes all rows from sessions where the expired flag is true."],
     "topics": ["delete", "where", "dml"],
+    "for": "sandwich-ledger",
     "ask": "remove the ones that were just okay",
-    "reaction": "the ones that were just okay now have a home."
+    "reaction": "the ones that were just okay are gone for good."
   },
   {
     "id": "cal-sq-d1-004",
@@ -184,6 +185,7 @@
       "Finds employees earning above their department average using a correlated subquery."
     ],
     "topics": ["correlated-subquery", "avg", "comparison"],
+    "for": "plant-dashboard",
     "ask": "find the plants that need more water than their roommates",
     "reaction": "the thirsty ones now stand out."
   },
@@ -197,6 +199,7 @@
       "Classifies products into pricing tiers using a CASE expression, joined with categories."
     ],
     "topics": ["case", "join", "classification"],
+    "for": "plant-dashboard",
     "ask": "label every plant by size along with its type",
     "reaction": "every plant wears its size and its type."
   },
@@ -210,6 +213,7 @@
       "Creates an invoices table with primary key, foreign key, check constraint, and default values."
     ],
     "topics": ["ddl", "create-table", "constraints", "references"],
+    "for": "plant-dashboard",
     "ask": "make a table for every plant and its spot",
     "reaction": "the table holds every plant and its favorite spot."
   },
@@ -221,6 +225,7 @@
     "code": "SELECT c.id, c.name, c.email\nFROM customers c\nWHERE EXISTS (\n        SELECT 1\n        FROM orders o\n        WHERE o.customer_id = c.id\n            AND o.status IN (\n                'shipped', 'delivered'\n            )\n    )\nORDER BY c.name;",
     "notes": ["Finds customers who have at least one shipped or delivered order using EXISTS."],
     "topics": ["exists", "subquery", "in-list"],
+    "for": "plant-dashboard",
     "ask": "spot the plants that got water or new soil",
     "reaction": "it finds the thirsty ones before i even check."
   },
@@ -449,7 +454,7 @@
     ],
     "topics": ["recursive-cte", "graph", "cycle-detection", "array", "unnest"],
     "ask": "make {product} map service dependencies and spot loops",
-    "reaction": "every department stands there with its own voice."
+    "reaction": "every dependency is mapped and every loop stands out."
   },
   {
     "id": "cal-sq-d7-002",

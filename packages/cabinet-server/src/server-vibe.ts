@@ -29,7 +29,7 @@ import {
 } from '@mcp-arcade-cabinets/vibe-typer';
 import { botFor, integrationFrom, parseBot } from '@mcp-arcade-cabinets/vibe-typer/src/play';
 
-import { assertCatalogTools, VIBE_CONTRACT, type ToolDef } from './contract';
+import { assertCatalogTools, parseCatalogListing, VIBE_CONTRACT, type ToolDef } from './contract';
 import {
   BOT_NOTE,
   leverRows,
@@ -37,6 +37,7 @@ import {
   setEnv,
   STOP_NOTE,
   tierNote,
+  trimmedEnv,
   VARIABLE_ROWS,
   wholeEnv,
 } from './env';
@@ -67,7 +68,7 @@ function warnLine(line: string): void {
  * whole graph into this bundle, because the bottom of `server.ts` is a
  * top-level side effect a bundler must keep. The test is the andon.
  */
-export const VIBE_SERVER_VERSION = '0.13.3';
+export const VIBE_SERVER_VERSION = '0.14.0';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 /** `packages/cabinet-server/{src,dist}` → the repo's fixtures, as the shooter resolves it. */
@@ -93,7 +94,11 @@ function checkVibeCatalogListing(): void {
   } catch {
     return;
   }
-  assertCatalogTools(JSON.parse(raw) as unknown, VIBE_CONTRACT, 'catalog/tools.vibe.json');
+  assertCatalogTools(
+    parseCatalogListing(raw, 'catalog/tools.vibe.json'),
+    VIBE_CONTRACT,
+    'catalog/tools.vibe.json',
+  );
 }
 
 /**
@@ -114,7 +119,7 @@ function zodShape(def: ToolDef) {
     const base = p.description === undefined ? typed : typed.describe(p.description);
     shape[k] = needed.has(k) ? base : base.optional();
   }
-  return shape;
+  return z.strictObject(shape);
 }
 
 export interface VibeHeadlessOpts {
@@ -124,6 +129,8 @@ export interface VibeHeadlessOpts {
   tier?: Tier;
   /** The typist at the keyboard. A faster one leaves a client less time. */
   bot?: string;
+  /** Maximum call/accepted records retained. Set 0 to disable retention. */
+  maxHistory?: number;
 }
 
 /**
@@ -159,8 +166,14 @@ export function vibeHeadlessRound(opts: VibeHeadlessOpts = {}) {
     });
   live.state = make();
   let bot = botFor(spec, live.seed);
-  const host = vibeHostFor(() => live, { stuck: () => isStuck(faults) });
-  const cabinet: VibeCabinet = createVibeCabinet(host);
+  const host = vibeHostFor(() => live, {
+    stuck: () => isStuck(faults),
+    ...(opts.maxHistory === undefined ? {} : { maxAccepted: opts.maxHistory }),
+  });
+  const cabinet: VibeCabinet = createVibeCabinet(
+    host,
+    opts.maxHistory === undefined ? undefined : { maxLog: opts.maxHistory },
+  );
   const step = (dt: number) => {
     if (live.state.over) {
       // A rollover is a whole new run: a new seed, a new state, a new bot.
@@ -225,7 +238,8 @@ export function vibeEnv(
   const out: VibeHeadlessOpts = {};
   const set = setEnv;
 
-  if (opts.tapesDir === undefined && set(env.CABINET_TAPES)) out.tapesDir = env.CABINET_TAPES;
+  const tapesDir = trimmedEnv(env.CABINET_TAPES);
+  if (opts.tapesDir === undefined && tapesDir !== null) out.tapesDir = tapesDir;
   if (set(env.CABINET_TAPES_USER)) {
     notes.push(
       'CABINET_TAPES_USER is read by the shooter cabinet only; this cabinet plays the baked tapes\n',
@@ -272,8 +286,9 @@ export function vibeEnv(
     }
   }
 
-  if (opts.bot === undefined && set(env.CABINET_BOT)) {
-    if (parseBot(env.CABINET_BOT) !== null) out.bot = env.CABINET_BOT;
+  const bot = trimmedEnv(env.CABINET_BOT);
+  if (opts.bot === undefined && bot !== null) {
+    if (parseBot(bot) !== null) out.bot = bot;
     else notes.push(BOT_NOTE);
   }
 
@@ -346,24 +361,42 @@ export function vibeStopOn(
 /** The two a container runtime and a terminal send; both are the same stop here. */
 export const VIBE_STOP_SIGNALS: readonly NodeJS.Signals[] = ['SIGTERM', 'SIGINT'];
 
-export async function startVibeStdio(opts: VibeHeadlessOpts = {}): Promise<StdioServerTransport> {
+export async function startVibeStdio(
+  opts: VibeHeadlessOpts = {},
+  onShutdown?: (close: () => Promise<void>) => void,
+): Promise<StdioServerTransport> {
   checkVibeCatalogListing();
   const read = vibeEnv(process.env, opts);
   for (const note of read.notes) warnLine(note);
-  const h = vibeHeadlessRound(read.opts);
+  const h = vibeHeadlessRound({ maxHistory: 0, ...read.opts });
   const server = buildVibeServer(h.cabinet);
   let last = Date.now();
   // A throw from the sim is a quiet run, never a dead server (see step-guard).
   const step = guardStep(h.step, h.faults, warnLine);
   const timer = setInterval(() => {
     const now = Date.now();
-    const dt = Math.min(0.05, (now - last) / 1000);
+    const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
     last = now;
     step(dt);
   }, 33);
   timer.unref();
+  const clearTimers = () => {
+    clearInterval(timer);
+  };
   const transport = new StdioServerTransport();
+  onShutdown?.(async () => {
+    clearTimers();
+    await transport.close();
+  });
   await server.connect(transport);
+  const prevOnClose = transport.onclose;
+  transport.onclose = () => {
+    try {
+      clearTimers();
+    } finally {
+      prevOnClose?.();
+    }
+  };
   process.stderr.write(
     vibeTagged(`${VIBE_SERVER_VERSION}: endless under ${h.bot}, tools listed\n`),
   );
@@ -382,13 +415,13 @@ if (invoked === fileURLToPath(import.meta.url)) {
   } else if (asked === '--help' || asked === '-h') {
     process.stdout.write(vibeHelpText());
   } else {
-    startVibeStdio()
-      .then((transport) => {
-        vibeStopOn(VIBE_STOP_SIGNALS, () => transport.close());
-      })
-      .catch((err: unknown) => {
-        process.stderr.write(vibeTagged(`${err instanceof Error ? err.message : String(err)}\n`));
-        process.exit(1);
-      });
+    let closeNow: (() => Promise<void>) | null = null;
+    vibeStopOn(VIBE_STOP_SIGNALS, () => closeNow?.());
+    startVibeStdio({}, (shutdown) => {
+      closeNow = shutdown;
+    }).catch((err: unknown) => {
+      process.stderr.write(vibeTagged(`${err instanceof Error ? err.message : String(err)}\n`));
+      process.exit(1);
+    });
   }
 }
