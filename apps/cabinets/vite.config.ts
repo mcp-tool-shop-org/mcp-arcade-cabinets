@@ -290,11 +290,13 @@ function createCabinetSeatMiddleware<TView>(cfg: {
   ) => Promise<unknown>;
   opts?: CabinetSeatMiddlewareOpts;
 }): (req: IncomingMessage, res: ServerResponse) => void {
-  const dist = cfg.opts?.distPath ?? path.resolve(here, '../../packages/cabinet-server/dist/index.js');
+  const dist =
+    cfg.opts?.distPath ?? path.resolve(here, '../../packages/cabinet-server/dist/index.js');
   const minIntervalMs = cfg.opts?.minIntervalMs ?? SAY_MIN_INTERVAL_MS;
   const timeoutMs = cfg.opts?.timeoutMs ?? cfg.timeoutMs;
   const loadServer =
-    cfg.opts?.loadServer ?? (() => import(pathToFileURL(dist).href) as Promise<CabinetServerModule>);
+    cfg.opts?.loadServer ??
+    (() => import(pathToFileURL(dist).href) as Promise<CabinetServerModule>);
   const hasBuiltServer = () => Boolean(cfg.opts?.loadServer) || existsSync(dist);
 
   let lastAt = 0;

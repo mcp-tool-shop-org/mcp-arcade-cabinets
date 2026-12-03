@@ -55,25 +55,27 @@ vi.mock('../src/vibe-typer', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../src/vibe-typer')>();
   return {
     ...actual,
-    mountVibeTyper: vi.fn((_root: HTMLElement, opts: { onExit: () => void; onRemount?: (m: unknown) => void }) => {
-      if (throwOnVibeMount) {
-        throw new Error('simulated vibe mount failure');
-      }
-      const id = nextId++;
-      const unmount = vi.fn<() => void>();
-      handles.push({
-        cabinet: 'vibe',
-        id,
-        unmount,
-        onExit: opts.onExit,
-        onRemount: opts.onRemount,
-      });
-      return {
-        unmount,
-        tick: () => undefined,
-        debug: () => ({ supplied: 0, asked: 0, accepted: 0, refused: 0, music: null }),
-      };
-    }),
+    mountVibeTyper: vi.fn(
+      (_root: HTMLElement, opts: { onExit: () => void; onRemount?: (m: unknown) => void }) => {
+        if (throwOnVibeMount) {
+          throw new Error('simulated vibe mount failure');
+        }
+        const id = nextId++;
+        const unmount = vi.fn<() => void>();
+        handles.push({
+          cabinet: 'vibe',
+          id,
+          unmount,
+          onExit: opts.onExit,
+          onRemount: opts.onRemount,
+        });
+        return {
+          unmount,
+          tick: () => undefined,
+          debug: () => ({ supplied: 0, asked: 0, accepted: 0, refused: 0, music: null }),
+        };
+      },
+    ),
   };
 });
 
@@ -81,48 +83,50 @@ vi.mock('../src/compact', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../src/compact')>();
   return {
     ...actual,
-    mountCompact: vi.fn((_root: HTMLElement, opts: { onExit: () => void; onRemount?: (m: unknown) => void }) => {
-      const id = nextId++;
-      const unmount = vi.fn<() => void>();
-      handles.push({
-        cabinet: 'compact',
-        id,
-        unmount,
-        onExit: opts.onExit,
-        onRemount: opts.onRemount,
-      });
-      return {
-        unmount,
-        tick: () => undefined,
-        pause: () => undefined,
-        beginResume: () => undefined,
-        getState: () => ({}),
-        getReplay: () => ({}),
-        isCurtainUp: () => false,
-        getResumeRemainingMs: () => 0,
-        getVisualMode: () => 'phosphor',
-        audio: {
-          unlock: async () => undefined,
-          setMuted: () => undefined,
-          isMuted: () => false,
-          setMusicMode: () => undefined,
-          getMusicMode: () => 'soft',
+    mountCompact: vi.fn(
+      (_root: HTMLElement, opts: { onExit: () => void; onRemount?: (m: unknown) => void }) => {
+        const id = nextId++;
+        const unmount = vi.fn<() => void>();
+        handles.push({
+          cabinet: 'compact',
+          id,
+          unmount,
+          onExit: opts.onExit,
+          onRemount: opts.onRemount,
+        });
+        return {
+          unmount,
+          tick: () => undefined,
           pause: () => undefined,
-          resumeFromUser: async () => undefined,
-          syncSimState: () => undefined,
-          emitEvents: () => undefined,
-          getScanlineRowPhase: () => 0,
-          debug: () => ({
-            activeVoices: 0,
-            stolenVoices: 0,
-            bpm: 112,
-            stepIndex: 0,
-            contextState: 'uninitialized',
-          }),
-          dispose: () => undefined,
-        },
-      };
-    }),
+          beginResume: () => undefined,
+          getState: () => ({}),
+          getReplay: () => ({}),
+          isCurtainUp: () => false,
+          getResumeRemainingMs: () => 0,
+          getVisualMode: () => 'phosphor',
+          audio: {
+            unlock: async () => undefined,
+            setMuted: () => undefined,
+            isMuted: () => false,
+            setMusicMode: () => undefined,
+            getMusicMode: () => 'soft',
+            pause: () => undefined,
+            resumeFromUser: async () => undefined,
+            syncSimState: () => undefined,
+            emitEvents: () => undefined,
+            getScanlineRowPhase: () => 0,
+            debug: () => ({
+              activeVoices: 0,
+              stolenVoices: 0,
+              bpm: 112,
+              stepIndex: 0,
+              contextState: 'uninitialized',
+            }),
+            dispose: () => undefined,
+          },
+        };
+      },
+    ),
   };
 });
 
@@ -291,7 +295,9 @@ describe('shared arcade shell routing & active-cabinet teardown', () => {
 
   it('catches non-alphabetic 3-word COMPACT! typos and guards vibeMenu and callCard mounts', async () => {
     await bootShell('#compact');
-    const codeBox = app().querySelector('input[aria-label="replay code or seed"]') as HTMLInputElement;
+    const codeBox = app().querySelector(
+      'input[aria-label="replay code or seed"]',
+    ) as HTMLInputElement;
     codeBox.value = 'vector-latch-3';
     byText('button.commit', 'Play').click();
     expect(handles).toHaveLength(0);

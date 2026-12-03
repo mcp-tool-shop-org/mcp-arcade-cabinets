@@ -815,15 +815,14 @@ describe('lifecycle, race cancellation, and bed cleanup in typer-audio.ts', () =
         return Promise.resolve();
       };
       ctx.decodeAudioData = () =>
-        Promise.resolve({ duration: 0.05, getChannelData: () => new Float32Array(1) } as unknown as AudioBuffer);
+        Promise.resolve({
+          duration: 0.05,
+          getChannelData: () => new Float32Array(1),
+        } as unknown as AudioBuffer);
 
       const shop = bedShop();
-      const audio = createTyperAudio(
-        ctx as unknown as AudioContext,
-        '/',
-        1,
-        shop.make,
-        (s) => states.push(s),
+      const audio = createTyperAudio(ctx as unknown as AudioContext, '/', 1, shop.make, (s) =>
+        states.push(s),
       );
 
       // interrupted AudioContext recovers on resume()
@@ -854,7 +853,10 @@ describe('lifecycle, race cancellation, and bed cleanup in typer-audio.ts', () =
       audio.setTheme('topre');
       audio.setTheme('mechanical');
       for (let i = 0; i < 16; i++) {
-        resolvers[i]?.resolve({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) } as Response);
+        resolvers[i]?.resolve({
+          ok: true,
+          arrayBuffer: async () => new ArrayBuffer(8),
+        } as Response);
       }
       await settle();
       expect(states).toEqual([]);

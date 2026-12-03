@@ -1176,10 +1176,7 @@ export function createCabinetServer(opts: ServeOpts): Server {
       // and two words of JSON rendered as source tells them nothing about
       // what to type instead.
       const forScript =
-        upstreamFor(req.url) !== null ||
-        p === SAY_PATH ||
-        p === ENDLESS_PATH ||
-        p === STATUS_PATH;
+        upstreamFor(req.url) !== null || p === SAY_PATH || p === ENDLESS_PATH || p === STATUS_PATH;
       if (!ownHost(req.headers.host, port)) {
         const name = typeof req.headers.host === 'string' ? req.headers.host : '(no Host header)';
         if (!saidHost) {

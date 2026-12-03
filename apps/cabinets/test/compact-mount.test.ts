@@ -252,15 +252,21 @@ describe('COMPACT! mounted cabinet', () => {
     pauseBtn.focus();
 
     // Repeat Escape/P is ignored
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', repeat: true, bubbles: true, cancelable: true }));
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'p', repeat: true, bubbles: true, cancelable: true }),
+    );
     expect(mount.isCurtainUp()).toBe(false);
 
     // Non-repeat P while pauseBtn is focused pauses the cabinet, then resumes it
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', bubbles: true, cancelable: true }));
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'p', bubbles: true, cancelable: true }),
+    );
     expect(mount.isCurtainUp()).toBe(true);
     expect(pauseBtn.textContent).toBe('Resume');
 
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'P', bubbles: true, cancelable: true }));
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'P', bubbles: true, cancelable: true }),
+    );
     expect(mount.getResumeRemainingMs()).toBe(RESUME_COUNTDOWN_MS);
     for (let i = 0; i < 15; i++) mount.tick(100);
     expect(mount.isCurtainUp()).toBe(false);
@@ -278,7 +284,12 @@ describe('COMPACT! mounted cabinet', () => {
     }
 
     // Standalone Control rotates CCW (and calls preventDefault)
-    const ctrlEv = new KeyboardEvent('keydown', { key: 'Control', ctrlKey: true, bubbles: true, cancelable: true });
+    const ctrlEv = new KeyboardEvent('keydown', {
+      key: 'Control',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
     window.dispatchEvent(ctrlEv);
     expect(ctrlEv.defaultPrevented).toBe(true);
     window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Control', bubbles: true }));
@@ -298,7 +309,11 @@ describe('COMPACT! mounted cabinet', () => {
     window.dispatchEvent(new KeyboardEvent('keyup', { key: 'c', bubbles: true }));
     expect(st.phase).toBe('over');
 
-    const deadEv = new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true });
+    const deadEv = new KeyboardEvent('keydown', {
+      key: 'ArrowLeft',
+      bubbles: true,
+      cancelable: true,
+    });
     window.dispatchEvent(deadEv);
     expect(deadEv.defaultPrevented).toBe(false);
   });
@@ -320,8 +335,12 @@ describe('COMPACT! mounted cabinet', () => {
     });
 
     const leftBtn = root.querySelector(`.cpad-btn[data-bit="${INPUT_LEFT}"]`) as HTMLButtonElement;
-    const rightBtn = root.querySelector(`.cpad-btn[data-bit="${INPUT_RIGHT}"]`) as HTMLButtonElement;
-    const softBtn = root.querySelector(`.cpad-btn[data-bit="${INPUT_SOFT_DROP}"]`) as HTMLButtonElement;
+    const rightBtn = root.querySelector(
+      `.cpad-btn[data-bit="${INPUT_RIGHT}"]`,
+    ) as HTMLButtonElement;
+    const softBtn = root.querySelector(
+      `.cpad-btn[data-bit="${INPUT_SOFT_DROP}"]`,
+    ) as HTMLButtonElement;
     expect(softBtn).not.toBeNull();
 
     const captured: number[] = [];
@@ -374,8 +393,12 @@ describe('COMPACT! mounted cabinet', () => {
       audioContextFactory: () => null,
     });
 
-    const lookBtn = [...root.querySelectorAll('button')].find((b) => (b.textContent ?? '').startsWith('look:'))!;
-    const soundBtn = [...root.querySelectorAll('button')].find((b) => (b.textContent ?? '').startsWith('sound:'))!;
+    const lookBtn = [...root.querySelectorAll('button')].find((b) =>
+      (b.textContent ?? '').startsWith('look:'),
+    )!;
+    const soundBtn = [...root.querySelectorAll('button')].find((b) =>
+      (b.textContent ?? '').startsWith('sound:'),
+    )!;
     const musicSelect = root.querySelector('select[aria-label="music"]') as HTMLSelectElement;
     const dasSelect = root.querySelector('select[aria-label="shift feel"]') as HTMLSelectElement;
     const dropSelect = root.querySelector('select[aria-label="drop feel"]') as HTMLSelectElement;
@@ -415,8 +438,12 @@ describe('COMPACT! mounted cabinet', () => {
     expect(second.getVisualMode()).toBe('crisp');
     expect(second.audio.isMuted()).toBe(true);
     expect(second.audio.getMusicMode()).toBe('on');
-    expect((root.querySelector('select[aria-label="shift feel"]') as HTMLSelectElement).value).toBe('snappy');
-    expect((root.querySelector('select[aria-label="drop feel"]') as HTMLSelectElement).value).toBe('sonic');
+    expect((root.querySelector('select[aria-label="shift feel"]') as HTMLSelectElement).value).toBe(
+      'snappy',
+    );
+    expect((root.querySelector('select[aria-label="drop feel"]') as HTMLSelectElement).value).toBe(
+      'sonic',
+    );
 
     writeCompactPrefs({ seed: 'stored-code-word' });
     forceOver(second);
@@ -437,13 +464,20 @@ describe('COMPACT! mounted cabinet', () => {
     expect(readCompactPrefs()).toEqual({});
     localStorage.setItem('compact.prefs', JSON.stringify({ lastSeed: -1, best: 'kept' }));
     expect(readCompactPrefs().lastSeed).toBeUndefined();
-    localStorage.setItem('compact.prefs', JSON.stringify({ lastSeed: 0x1_0000_0000, best: 'kept' }));
+    localStorage.setItem(
+      'compact.prefs',
+      JSON.stringify({ lastSeed: 0x1_0000_0000, best: 'kept' }),
+    );
     expect(readCompactPrefs().lastSeed).toBeUndefined();
 
     writeCompactPrefs({ mode: 'calm' });
-    expect((JSON.parse(localStorage.getItem('compact.prefs')!) as Record<string, unknown>).best).toBe('kept');
+    expect(
+      (JSON.parse(localStorage.getItem('compact.prefs')!) as Record<string, unknown>).best,
+    ).toBe('kept');
     forgetCompactPick();
-    expect((JSON.parse(localStorage.getItem('compact.prefs')!) as Record<string, unknown>).best).toBe('kept');
+    expect(
+      (JSON.parse(localStorage.getItem('compact.prefs')!) as Record<string, unknown>).best,
+    ).toBe('kept');
 
     const phases: number[] = [];
     const createdCanvases: HTMLCanvasElement[] = [];
@@ -536,7 +570,9 @@ describe('COMPACT! mounted cabinet', () => {
     // Switching mode & unmounting releases offscreen atlas canvases (width=0, height=0)
     const firstAtlasCanvas = createdCanvases.find((c) => c !== fieldCanvas)!;
     expect(firstAtlasCanvas.width).toBeGreaterThan(0);
-    const lookBtn = [...root.querySelectorAll('button')].find((b) => (b.textContent ?? '').startsWith('look:'))!;
+    const lookBtn = [...root.querySelectorAll('button')].find((b) =>
+      (b.textContent ?? '').startsWith('look:'),
+    )!;
     lookBtn.click();
     expect(firstAtlasCanvas.width).toBe(0);
     expect(firstAtlasCanvas.height).toBe(0);

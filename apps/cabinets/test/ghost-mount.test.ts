@@ -1123,7 +1123,12 @@ describe('input resets, closed AudioContext, and unmount/prefetch safety in ghos
     window.dispatchEvent(new KeyboardEvent('keyup', { key: 'D', bubbles: true }));
     expect(game.debug().input.right).toBe(false);
 
-    const modEv = new KeyboardEvent('keydown', { key: 'a', ctrlKey: true, bubbles: true, cancelable: true });
+    const modEv = new KeyboardEvent('keydown', {
+      key: 'a',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
     window.dispatchEvent(modEv);
     expect(game.debug().input.left).toBe(false);
     expect(modEv.defaultPrevented).toBe(false);
@@ -1167,7 +1172,8 @@ describe('input resets, closed AudioContext, and unmount/prefetch safety in ghos
     vi.stubGlobal('Audio', TrackedAudio);
 
     const origMatchMedia = window.matchMedia;
-    window.matchMedia = (() => ({ matches: false }) as unknown as MediaQueryList) as typeof window.matchMedia;
+    window.matchMedia = (() =>
+      ({ matches: false }) as unknown as MediaQueryList) as typeof window.matchMedia;
 
     const frames: FrameRequestCallback[] = [];
     globalThis.requestAnimationFrame = vi.fn((cb: FrameRequestCallback) => {
@@ -1232,13 +1238,23 @@ describe('input resets, closed AudioContext, and unmount/prefetch safety in ghos
       await withAudioContext(ClosedAudioContext, async () => {
         const ghost = await freshGhost();
         const entry = TAPES[0]!;
-        const game = ghost.mountGhost(root, entry.name, entry.tape, () => undefined, undefined, true, {
-          difficulty: 'seat',
-        });
+        const game = ghost.mountGhost(
+          root,
+          entry.name,
+          entry.tape,
+          () => undefined,
+          undefined,
+          true,
+          {
+            difficulty: 'seat',
+          },
+        );
 
         await Promise.resolve();
         await Promise.resolve();
-        expect(root.querySelector('span[aria-label="cabinet"]')?.textContent ?? '').not.toContain('asleep');
+        expect(root.querySelector('span[aria-label="cabinet"]')?.textContent ?? '').not.toContain(
+          'asleep',
+        );
 
         const takeEl = madeAudios[0]!;
         takeEl.setAttribute('src', '/voice/audio/deadbeef.wav');
@@ -1252,7 +1268,11 @@ describe('input resets, closed AudioContext, and unmount/prefetch safety in ghos
         let t = 1000;
         // Negative jump on frame(now) must clamp cleanly
         frames.shift()!(500);
-        for (let step = 0; step < 300 && generateSignals.length === 0 && frames.length > 0; step++) {
+        for (
+          let step = 0;
+          step < 300 && generateSignals.length === 0 && frames.length > 0;
+          step++
+        ) {
           frames.shift()!((t += 50));
         }
 

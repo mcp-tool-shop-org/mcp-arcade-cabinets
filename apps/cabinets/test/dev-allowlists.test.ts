@@ -308,12 +308,17 @@ describe('dev proxy regex tightening and cabinet seat disconnect handling', () =
 
       // Method, content-type, and content-length checks
       const badMethod = new MockRes();
-      sayMw(new MockReq('GET', '/cabinet/say') as unknown as IncomingMessage, badMethod as unknown as ServerResponse);
+      sayMw(
+        new MockReq('GET', '/cabinet/say') as unknown as IncomingMessage,
+        badMethod as unknown as ServerResponse,
+      );
       expect(badMethod.statusCode).toBe(405);
 
       const badType = new MockRes();
       sayMw(
-        new MockReq('POST', '/cabinet/say', { 'content-type': 'text/plain' }) as unknown as IncomingMessage,
+        new MockReq('POST', '/cabinet/say', {
+          'content-type': 'text/plain',
+        }) as unknown as IncomingMessage,
         badType as unknown as ServerResponse,
       );
       expect(badType.statusCode).toBe(415);
@@ -348,7 +353,9 @@ describe('dev proxy regex tightening and cabinet seat disconnect handling', () =
 
       const resWhileBusy = new MockRes();
       sayMw(
-        new MockReq('POST', '/cabinet/say', { 'content-type': 'application/json' }) as unknown as IncomingMessage,
+        new MockReq('POST', '/cabinet/say', {
+          'content-type': 'application/json',
+        }) as unknown as IncomingMessage,
         resWhileBusy as unknown as ServerResponse,
       );
       expect(resWhileBusy.statusCode).toBe(429);
@@ -387,9 +394,22 @@ describe('dev proxy regex tightening and cabinet seat disconnect handling', () =
       const eReq2 = new MockReq('POST', '/cabinet/endless', { 'content-type': 'application/json' });
       const eRes2 = new MockRes();
       endlessMw(eReq2 as unknown as IncomingMessage, eRes2 as unknown as ServerResponse);
-      eReq2.emit('data', Buffer.from(JSON.stringify({
-        view: { product: 'p', stack: 'sql', bandMin: 1, bandMax: 2, recent: [], weak: [], newLevel: true },
-      })));
+      eReq2.emit(
+        'data',
+        Buffer.from(
+          JSON.stringify({
+            view: {
+              product: 'p',
+              stack: 'sql',
+              bandMin: 1,
+              bandMax: 2,
+              recent: [],
+              weak: [],
+              newLevel: true,
+            },
+          }),
+        ),
+      );
       eReq2.complete = true;
       eReq2.emit('end');
       await new Promise((r) => setTimeout(r, 0));

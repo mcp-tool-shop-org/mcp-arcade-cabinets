@@ -76,14 +76,23 @@ export function nodeFloorHalt(said: string, floor: number): string[] | null {
 // Browser
 // ---------------------------------------------------------------------------
 
-const UNSAFE_BROWSER_CHARS = /[\x00-\x1f\x7f\s&|<>^%"'`;$\\()!]/;
+const UNSAFE_BROWSER_CHARS = /[\s&|<>^%"'`;$\\()!]/;
+
+function hasUnsafeBrowserChar(value: string): boolean {
+  if (UNSAFE_BROWSER_CHARS.test(value)) return true;
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x20 || code === 0x7f) return true;
+  }
+  return false;
+}
 
 /**
  * Validate and normalize a URL before passing it to a desktop browser opener.
  * Accepts only http:// and https:// URLs free of control and shell metacharacters.
  */
 export function safeBrowserUrl(raw: string): string | null {
-  if (typeof raw !== 'string' || raw === '' || UNSAFE_BROWSER_CHARS.test(raw)) return null;
+  if (typeof raw !== 'string' || raw === '' || hasUnsafeBrowserChar(raw)) return null;
   let parsed: URL;
   try {
     parsed = new URL(raw);
@@ -93,7 +102,7 @@ export function safeBrowserUrl(raw: string): string | null {
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
   if (parsed.hostname === '' || parsed.username !== '' || parsed.password !== '') return null;
   const href = parsed.href;
-  if (UNSAFE_BROWSER_CHARS.test(href)) return null;
+  if (hasUnsafeBrowserChar(href)) return null;
   return href;
 }
 

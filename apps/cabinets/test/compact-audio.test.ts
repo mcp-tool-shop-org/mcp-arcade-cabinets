@@ -50,7 +50,8 @@ class MockAudioContext implements AudioContextLike {
   outputLatency = 0.02;
   destination = {};
   timestamp: { contextTime?: number; performanceTime?: number } | null = null;
-  gains: { gain: MockParam; disconnected: boolean; connect: () => void; disconnect: () => void }[] = [];
+  gains: { gain: MockParam; disconnected: boolean; connect: () => void; disconnect: () => void }[] =
+    [];
   oscillators: {
     type: OscillatorType;
     frequency: MockParam;
@@ -335,7 +336,9 @@ describe('COMPACT! procedural Web Audio engine', () => {
       liveAudio.emitEvents([{ kind: 'move', dir: 1 }]);
     }
     expect(liveAudio.debug().activeVoices).toBe(24);
-    liveAudio.emitEvents([{ kind: 'line_clear', rows: 2, summaryWeight: 2, vaporizedCells: 6, chain: 2 }]);
+    liveAudio.emitEvents([
+      { kind: 'line_clear', rows: 2, summaryWeight: 2, vaporizedCells: 6, chain: 2 },
+    ]);
     expect(liveAudio.debug().stolenVoices).toBeGreaterThan(0);
     expect(liveCtx.gains.some((g) => g.disconnected)).toBe(true);
 

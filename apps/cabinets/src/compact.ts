@@ -1115,286 +1115,287 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
       const scanPhase = audio.getScanlineRowPhase(perfNowMs);
       const offBeatWindow = visualMode !== 'calm' && (Math.floor(scanPhase * 2) & 3) === 2 ? 2 : 0;
 
-    // Well background
-    ctx.fillStyle = '#0e121b';
-    ctx.fillRect(WELL_X, WELL_Y, WELL_W, WELL_H);
+      // Well background
+      ctx.fillStyle = '#0e121b';
+      ctx.fillRect(WELL_X, WELL_Y, WELL_W, WELL_H);
 
-    // Subtle column grid lines & Anchor column vertical rails [1, 4, 8]
-    for (let c = 0; c <= COLS; c++) {
-      ctx.strokeStyle = 'rgba(94, 108, 138, 0.14)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(WELL_X + c * CELL_PX, WELL_Y);
-      ctx.lineTo(WELL_X + c * CELL_PX, WELL_Y + WELL_H);
-      ctx.stroke();
-    }
-    for (const a of sim.anchors) {
-      if (a.hp === 0) continue;
-      ctx.fillStyle =
-        a.quarantineLocks > 0 ? 'rgba(240, 113, 120, 0.09)' : 'rgba(108, 240, 178, 0.035)';
-      ctx.fillRect(WELL_X + a.col * CELL_PX, WELL_Y, CELL_PX, WELL_H);
-    }
-
-    // 16th-note vertical phosphor scanline (1 row per 16th note across 16 visible rows)
-    if (visualMode !== 'calm') {
-      const scanY = WELL_Y + (scanPhase % 16) * CELL_PX;
-      ctx.fillStyle =
-        visualMode === 'phosphor' ? 'rgba(108, 245, 232, 0.08)' : 'rgba(108, 245, 232, 0.035)';
-      ctx.fillRect(WELL_X, scanY, WELL_W, 3);
-    }
-
-    // Ceiling danger crosshair on spawn columns [3, 4, 5, 6] + rising danger escalation!
-    for (const dc of patterns.physics.spawnDangerCols) {
-      const cx = WELL_X + dc * CELL_PX + CELL_PX / 2;
-      const cy = WELL_Y + 10;
-      ctx.strokeStyle = visHeight >= 13 ? 'rgba(240, 113, 120, 0.85)' : 'rgba(154, 164, 188, 0.35)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(cx - 5, cy);
-      ctx.lineTo(cx + 5, cy);
-      ctx.moveTo(cx, cy - 5);
-      ctx.lineTo(cx, cy + 5);
-      ctx.stroke();
-    }
-
-    // Danger embers (>= 65% = 10+ rows), buzz border (>= 80% = 13+ rows), top clamps (>= 90% = 14+ rows)
-    if (visHeight >= 10) {
-      ctx.fillStyle = 'rgba(232, 160, 74, 0.16)';
-      ctx.fillRect(WELL_X, WELL_Y, WELL_W, 6);
-    }
-    if (visHeight >= 13) {
-      ctx.strokeStyle = 'rgba(240, 113, 120, 0.65)';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(WELL_X - 2, WELL_Y - 2, WELL_W + 4, WELL_H + 4);
-    }
-    if (visHeight >= 14) {
-      ctx.fillStyle = '#f07178';
-      ctx.fillRect(WELL_X + 3 * CELL_PX, WELL_Y - 4, 4 * CELL_PX, 4);
-    }
-
-    // Draw settled visible grid rows (rows 4..19 -> visible 0..15)
-    const primedRowFlags = new Uint8Array(16);
-    for (let r = BUFFER_ROWS; r < TOTAL_ROWS; r++) {
-      const vr = r - BUFFER_ROWS;
-      const py = WELL_Y + vr * CELL_PX;
-      for (let c = 0; c < COLS; c++) {
-        const px = WELL_X + c * CELL_PX;
-        // Draw shattered crater socket if floor Anchor is 0 HP and cell is empty
-        const cell = sim.grid[r * COLS + c] ?? 0;
-        if (r === FLOOR_ROW && cellKind(cell) === CellKind.EMPTY) {
-          const deadAnchor = sim.anchors.find((a) => a.col === c && a.hp === 0);
-          if (deadAnchor) {
-            drawAtlasTile(ctx, atlas, 'anchor_shattered', px, py);
-            continue;
-          }
-        }
-        const tileKey = keyForGridCell(cell);
-        if (!tileKey) continue;
-        if (isCellPrimed(cell)) primedRowFlags[vr] = 1;
-        const shear = tileKey === 'hazard' ? offBeatWindow : 0;
-        drawAtlasTile(ctx, atlas, tileKey, px + shear, py);
+      // Subtle column grid lines & Anchor column vertical rails [1, 4, 8]
+      for (let c = 0; c <= COLS; c++) {
+        ctx.strokeStyle = 'rgba(94, 108, 138, 0.14)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(WELL_X + c * CELL_PX, WELL_Y);
+        ctx.lineTo(WELL_X + c * CELL_PX, WELL_Y + WELL_H);
+        ctx.stroke();
       }
-    }
-
-    // Quarantine warning diamond ring over threatened live Anchors
-    for (const a of sim.anchors) {
-      if (a.hp > 0 && a.quarantineLocks > 0) {
-        const ax = WELL_X + a.col * CELL_PX + CELL_PX / 2;
-        const ay = WELL_Y + 15 * CELL_PX + CELL_PX / 2;
-        ctx.strokeStyle = a.quarantineLocks === 1 ? '#ff6b72' : '#f2b84b';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(ax - 11, ay - 11, 22, 22);
+      for (const a of sim.anchors) {
+        if (a.hp === 0) continue;
+        ctx.fillStyle =
+          a.quarantineLocks > 0 ? 'rgba(240, 113, 120, 0.09)' : 'rgba(108, 240, 178, 0.035)';
+        ctx.fillRect(WELL_X + a.col * CELL_PX, WELL_Y, CELL_PX, WELL_H);
       }
-    }
 
-    // Primed chamber side-rail chevrons (`>>` left, `<<` right)
-    ctx.fillStyle = '#f2b84b';
-    ctx.font = 'bold 12px ui-monospace, monospace';
-    for (let vr = 0; vr < 16; vr++) {
-      if (primedRowFlags[vr]) {
-        const ry = WELL_Y + vr * CELL_PX + 16;
-        ctx.fillText('>>', WELL_X - 22, ry);
-        ctx.fillText('<<', WELL_X + WELL_W + 6, ry);
+      // 16th-note vertical phosphor scanline (1 row per 16th note across 16 visible rows)
+      if (visualMode !== 'calm') {
+        const scanY = WELL_Y + (scanPhase % 16) * CELL_PX;
+        ctx.fillStyle =
+          visualMode === 'phosphor' ? 'rgba(108, 245, 232, 0.08)' : 'rgba(108, 245, 232, 0.035)';
+        ctx.fillRect(WELL_X, scanY, WELL_W, 3);
       }
-    }
 
-    // Active falling piece + subtle ghost landing outline
-    if (sim.active && sim.phase === 'active') {
-      const act = sim.active;
-      const cells = patterns.pieces.shapes[act.shape].rotations[act.rot];
-      const ghostDist = dropDistance(sim.grid, patterns.pieces, act.shape, act.x, act.y, act.rot);
-      const ghostY = act.y + ghostDist;
-
-      // Ghost outline
-      if (ghostDist > 0) {
+      // Ceiling danger crosshair on spawn columns [3, 4, 5, 6] + rising danger escalation!
+      for (const dc of patterns.physics.spawnDangerCols) {
+        const cx = WELL_X + dc * CELL_PX + CELL_PX / 2;
+        const cy = WELL_Y + 10;
         ctx.strokeStyle =
-          act.pieceClass === 'HAZARD' ? 'rgba(240, 113, 120, 0.4)' : 'rgba(108, 245, 232, 0.28)';
-        ctx.lineWidth = 1.5;
+          visHeight >= 13 ? 'rgba(240, 113, 120, 0.85)' : 'rgba(154, 164, 188, 0.35)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(cx - 5, cy);
+        ctx.lineTo(cx + 5, cy);
+        ctx.moveTo(cx, cy - 5);
+        ctx.lineTo(cx, cy + 5);
+        ctx.stroke();
+      }
+
+      // Danger embers (>= 65% = 10+ rows), buzz border (>= 80% = 13+ rows), top clamps (>= 90% = 14+ rows)
+      if (visHeight >= 10) {
+        ctx.fillStyle = 'rgba(232, 160, 74, 0.16)';
+        ctx.fillRect(WELL_X, WELL_Y, WELL_W, 6);
+      }
+      if (visHeight >= 13) {
+        ctx.strokeStyle = 'rgba(240, 113, 120, 0.65)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(WELL_X - 2, WELL_Y - 2, WELL_W + 4, WELL_H + 4);
+      }
+      if (visHeight >= 14) {
+        ctx.fillStyle = '#f07178';
+        ctx.fillRect(WELL_X + 3 * CELL_PX, WELL_Y - 4, 4 * CELL_PX, 4);
+      }
+
+      // Draw settled visible grid rows (rows 4..19 -> visible 0..15)
+      const primedRowFlags = new Uint8Array(16);
+      for (let r = BUFFER_ROWS; r < TOTAL_ROWS; r++) {
+        const vr = r - BUFFER_ROWS;
+        const py = WELL_Y + vr * CELL_PX;
+        for (let c = 0; c < COLS; c++) {
+          const px = WELL_X + c * CELL_PX;
+          // Draw shattered crater socket if floor Anchor is 0 HP and cell is empty
+          const cell = sim.grid[r * COLS + c] ?? 0;
+          if (r === FLOOR_ROW && cellKind(cell) === CellKind.EMPTY) {
+            const deadAnchor = sim.anchors.find((a) => a.col === c && a.hp === 0);
+            if (deadAnchor) {
+              drawAtlasTile(ctx, atlas, 'anchor_shattered', px, py);
+              continue;
+            }
+          }
+          const tileKey = keyForGridCell(cell);
+          if (!tileKey) continue;
+          if (isCellPrimed(cell)) primedRowFlags[vr] = 1;
+          const shear = tileKey === 'hazard' ? offBeatWindow : 0;
+          drawAtlasTile(ctx, atlas, tileKey, px + shear, py);
+        }
+      }
+
+      // Quarantine warning diamond ring over threatened live Anchors
+      for (const a of sim.anchors) {
+        if (a.hp > 0 && a.quarantineLocks > 0) {
+          const ax = WELL_X + a.col * CELL_PX + CELL_PX / 2;
+          const ay = WELL_Y + 15 * CELL_PX + CELL_PX / 2;
+          ctx.strokeStyle = a.quarantineLocks === 1 ? '#ff6b72' : '#f2b84b';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(ax - 11, ay - 11, 22, 22);
+        }
+      }
+
+      // Primed chamber side-rail chevrons (`>>` left, `<<` right)
+      ctx.fillStyle = '#f2b84b';
+      ctx.font = 'bold 12px ui-monospace, monospace';
+      for (let vr = 0; vr < 16; vr++) {
+        if (primedRowFlags[vr]) {
+          const ry = WELL_Y + vr * CELL_PX + 16;
+          ctx.fillText('>>', WELL_X - 22, ry);
+          ctx.fillText('<<', WELL_X + WELL_W + 6, ry);
+        }
+      }
+
+      // Active falling piece + subtle ghost landing outline
+      if (sim.active && sim.phase === 'active') {
+        const act = sim.active;
+        const cells = patterns.pieces.shapes[act.shape].rotations[act.rot];
+        const ghostDist = dropDistance(sim.grid, patterns.pieces, act.shape, act.x, act.y, act.rot);
+        const ghostY = act.y + ghostDist;
+
+        // Ghost outline
+        if (ghostDist > 0) {
+          ctx.strokeStyle =
+            act.pieceClass === 'HAZARD' ? 'rgba(240, 113, 120, 0.4)' : 'rgba(108, 245, 232, 0.28)';
+          ctx.lineWidth = 1.5;
+          for (const [dx, dy] of cells) {
+            const gr = ghostY + dy;
+            const gc = act.x + dx;
+            if (gr >= BUFFER_ROWS && gr < TOTAL_ROWS && gc >= 0 && gc < COLS) {
+              ctx.strokeRect(
+                WELL_X + gc * CELL_PX + 3,
+                WELL_Y + (gr - BUFFER_ROWS) * CELL_PX + 3,
+                CELL_PX - 6,
+                CELL_PX - 6,
+              );
+            }
+          }
+        }
+
+        // Active piece (interpolated smoothly by integer subY / 65536 on renderer side only!)
+        const subOffsetPx = visualMode === 'calm' ? 0 : (act.subY / 65536) * CELL_PX;
+        const tKey = keyForPieceClass(act.pieceClass);
+        const shear = act.pieceClass === 'HAZARD' ? offBeatWindow : 0;
         for (const [dx, dy] of cells) {
-          const gr = ghostY + dy;
-          const gc = act.x + dx;
-          if (gr >= BUFFER_ROWS && gr < TOTAL_ROWS && gc >= 0 && gc < COLS) {
-            ctx.strokeRect(
-              WELL_X + gc * CELL_PX + 3,
-              WELL_Y + (gr - BUFFER_ROWS) * CELL_PX + 3,
-              CELL_PX - 6,
-              CELL_PX - 6,
+          const r = act.y + dy;
+          const c = act.x + dx;
+          if (r >= BUFFER_ROWS && r < TOTAL_ROWS && c >= 0 && c < COLS) {
+            const px = WELL_X + c * CELL_PX + shear;
+            const py = Math.min(
+              WELL_Y + 15 * CELL_PX,
+              WELL_Y + (r - BUFFER_ROWS) * CELL_PX + (ghostDist > 0 ? subOffsetPx : 0),
             );
+            drawAtlasTile(ctx, atlas, tKey, px, py);
           }
         }
       }
 
-      // Active piece (interpolated smoothly by integer subY / 65536 on renderer side only!)
-      const subOffsetPx = visualMode === 'calm' ? 0 : (act.subY / 65536) * CELL_PX;
-      const tKey = keyForPieceClass(act.pieceClass);
-      const shear = act.pieceClass === 'HAZARD' ? offBeatWindow : 0;
-      for (const [dx, dy] of cells) {
-        const r = act.y + dy;
-        const c = act.x + dx;
-        if (r >= BUFFER_ROWS && r < TOTAL_ROWS && c >= 0 && c < COLS) {
-          const px = WELL_X + c * CELL_PX + shear;
-          const py = Math.min(
-            WELL_Y + 15 * CELL_PX,
-            WELL_Y + (r - BUFFER_ROWS) * CELL_PX + (ghostDist > 0 ? subOffsetPx : 0),
-          );
-          drawAtlasTile(ctx, atlas, tKey, px, py);
-        }
-      }
-    }
+      // Well outer bezel + clockwise 1-px Epoch progress filament (white at 99% gate!)
+      ctx.strokeStyle = '#3b4256';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(WELL_X - 1, WELL_Y - 1, WELL_W + 2, WELL_H + 2);
 
-    // Well outer bezel + clockwise 1-px Epoch progress filament (white at 99% gate!)
-    ctx.strokeStyle = '#3b4256';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(WELL_X - 1, WELL_Y - 1, WELL_W + 2, WELL_H + 2);
-
-    const progressRatio = Math.min(1, sim.epochPoints / Math.max(1, epoch.pointsNeeded));
-    const perim = (WELL_W + 6) * 2 + (WELL_H + 6) * 2;
-    let remainingLen = perim * progressRatio;
-    ctx.strokeStyle = sim.epochGateReached ? '#ffffff' : '#6cf5e8';
-    ctx.lineWidth = sim.epochGateReached ? 2 : 1.5;
-    ctx.beginPath();
-    const bx = WELL_X - 3;
-    const by = WELL_Y - 3;
-    const bw = WELL_W + 6;
-    const bh = WELL_H + 6;
-    ctx.moveTo(bx, by);
-    // Top edge
-    const seg1 = Math.min(bw, remainingLen);
-    ctx.lineTo(bx + seg1, by);
-    remainingLen -= seg1;
-    // Right edge
-    if (remainingLen > 0) {
-      const seg2 = Math.min(bh, remainingLen);
-      ctx.lineTo(bx + bw, by + seg2);
-      remainingLen -= seg2;
-    }
-    // Bottom edge
-    if (remainingLen > 0) {
-      const seg3 = Math.min(bw, remainingLen);
-      ctx.lineTo(bx + bw - seg3, by + bh);
-      remainingLen -= seg3;
-    }
-    // Left edge
-    if (remainingLen > 0) {
-      const seg4 = Math.min(bh, remainingLen);
-      ctx.lineTo(bx, by + bh - seg4);
-    }
-    ctx.stroke();
-
-    // Top-of-well Puyo radix surge glyphs (Slab=6, Bar=3, Dot=1 — zero digits!)
-    const surge = surgeRadixGlyphs(sim, patterns);
-    let gx = WELL_X;
-    const gy = WELL_Y - 22;
-    ctx.fillStyle = surge.imminent ? '#f07178' : '#9aa4bc';
-    for (let i = 0; i < surge.slabs; i++) {
-      ctx.fillRect(gx, gy, 18, 10);
-      gx += 22;
-    }
-    for (let i = 0; i < surge.bars; i++) {
-      ctx.fillRect(gx, gy + 2, 12, 6);
-      gx += 16;
-    }
-    for (let i = 0; i < surge.dots; i++) {
+      const progressRatio = Math.min(1, sim.epochPoints / Math.max(1, epoch.pointsNeeded));
+      const perim = (WELL_W + 6) * 2 + (WELL_H + 6) * 2;
+      let remainingLen = perim * progressRatio;
+      ctx.strokeStyle = sim.epochGateReached ? '#ffffff' : '#6cf5e8';
+      ctx.lineWidth = sim.epochGateReached ? 2 : 1.5;
       ctx.beginPath();
-      ctx.arc(gx + 3, gy + 5, 3, 0, Math.PI * 2);
-      ctx.fill();
-      gx += 10;
-    }
+      const bx = WELL_X - 3;
+      const by = WELL_Y - 3;
+      const bw = WELL_W + 6;
+      const bh = WELL_H + 6;
+      ctx.moveTo(bx, by);
+      // Top edge
+      const seg1 = Math.min(bw, remainingLen);
+      ctx.lineTo(bx + seg1, by);
+      remainingLen -= seg1;
+      // Right edge
+      if (remainingLen > 0) {
+        const seg2 = Math.min(bh, remainingLen);
+        ctx.lineTo(bx + bw, by + seg2);
+        remainingLen -= seg2;
+      }
+      // Bottom edge
+      if (remainingLen > 0) {
+        const seg3 = Math.min(bw, remainingLen);
+        ctx.lineTo(bx + bw - seg3, by + bh);
+        remainingLen -= seg3;
+      }
+      // Left edge
+      if (remainingLen > 0) {
+        const seg4 = Math.min(bh, remainingLen);
+        ctx.lineTo(bx, by + bh - seg4);
+      }
+      ctx.stroke();
 
-    // Left panel: Cabinet title, current Epoch word, Primed indicator, and Chain harmonic bars
-    ctx.fillStyle = '#e6edf7';
-    ctx.font = '700 18px ui-monospace, monospace';
-    ctx.fillText(patterns.cabinet.name, 20, WELL_Y + 18);
+      // Top-of-well Puyo radix surge glyphs (Slab=6, Bar=3, Dot=1 — zero digits!)
+      const surge = surgeRadixGlyphs(sim, patterns);
+      let gx = WELL_X;
+      const gy = WELL_Y - 22;
+      ctx.fillStyle = surge.imminent ? '#f07178' : '#9aa4bc';
+      for (let i = 0; i < surge.slabs; i++) {
+        ctx.fillRect(gx, gy, 18, 10);
+        gx += 22;
+      }
+      for (let i = 0; i < surge.bars; i++) {
+        ctx.fillRect(gx, gy + 2, 12, 6);
+        gx += 16;
+      }
+      for (let i = 0; i < surge.dots; i++) {
+        ctx.beginPath();
+        ctx.arc(gx + 3, gy + 5, 3, 0, Math.PI * 2);
+        ctx.fill();
+        gx += 10;
+      }
 
-    ctx.fillStyle = '#8b95a8';
-    ctx.font = '12px ui-monospace, monospace';
-    ctx.fillText(words.epoch, 20, WELL_Y + 52);
-    ctx.fillStyle = sim.epochGateReached ? '#ffffff' : '#6cf5e8';
-    ctx.font = '600 15px ui-monospace, monospace';
-    ctx.fillText(epoch.name, 20, WELL_Y + 70);
+      // Left panel: Cabinet title, current Epoch word, Primed indicator, and Chain harmonic bars
+      ctx.fillStyle = '#e6edf7';
+      ctx.font = '700 18px ui-monospace, monospace';
+      ctx.fillText(patterns.cabinet.name, 20, WELL_Y + 18);
 
-    if (sim.primed.chamberCount > 0) {
-      ctx.fillStyle = '#f2b84b';
-      ctx.font = '600 13px ui-monospace, monospace';
-      ctx.fillText(words.primed, 20, WELL_Y + 106);
-    }
-
-    // Chain 1..4+ non-numeric harmonic bars
-    if (chainFlashTicks > 0 && lastChainDisplayed > 0) {
       ctx.fillStyle = '#8b95a8';
       ctx.font = '12px ui-monospace, monospace';
-      ctx.fillText(words.chain, 20, WELL_Y + 144);
-      const bars = Math.min(4, lastChainDisplayed);
-      for (let b = 0; b < 4; b++) {
-        ctx.fillStyle =
-          b < bars ? (bars >= 4 ? '#ffffff' : bars >= 2 ? '#f4b958' : '#6cf5e8') : '#1e2433';
-        ctx.fillRect(20 + b * 22, WELL_Y + 152, 18, 8);
+      ctx.fillText(words.epoch, 20, WELL_Y + 52);
+      ctx.fillStyle = sim.epochGateReached ? '#ffffff' : '#6cf5e8';
+      ctx.font = '600 15px ui-monospace, monospace';
+      ctx.fillText(epoch.name, 20, WELL_Y + 70);
+
+      if (sim.primed.chamberCount > 0) {
+        ctx.fillStyle = '#f2b84b';
+        ctx.font = '600 13px ui-monospace, monospace';
+        ctx.fillText(words.primed, 20, WELL_Y + 106);
       }
-    }
 
-    // Right panel: NEXT (100% scale, Hazards unmasked) + NEXT+1 & NEXT+2 (65% scale, Hazards masked!)
-    const previews = getPreviewWindow(sim);
-    const pxBase = WELL_X + WELL_W + 38;
-    ctx.fillStyle = '#8b95a8';
-    ctx.font = '12px ui-monospace, monospace';
-    ctx.fillText(words.next, pxBase, WELL_Y + 14);
-
-    previews.forEach((p, idx) => {
-      const scale = idx === 0 ? 1 : 0.65;
-      const boxY = WELL_Y + 26 + idx * 96;
-      ctx.save();
-      ctx.globalAlpha = idx === 0 ? 1 : 0.65;
-      ctx.strokeStyle = idx === 0 && p.visibleClass === 'HAZARD' ? '#f07178' : '#2a3142';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(pxBase, boxY, 108 * scale, 76 * scale);
-
-      const pCells = patterns.pieces.shapes[p.shape].rotations[0];
-      const pKey = keyForPieceClass(p.visibleClass);
-      const shear = idx === 0 && p.visibleClass === 'HAZARD' ? offBeatWindow : 0;
-      const offsetX = pxBase + 12 * scale;
-      const offsetY = boxY + 10 * scale;
-      for (const [dx, dy] of pCells) {
-        drawAtlasTile(
-          ctx,
-          atlas,
-          pKey,
-          offsetX + dx * CELL_PX * scale + shear,
-          offsetY + dy * CELL_PX * scale,
-          scale,
-        );
+      // Chain 1..4+ non-numeric harmonic bars
+      if (chainFlashTicks > 0 && lastChainDisplayed > 0) {
+        ctx.fillStyle = '#8b95a8';
+        ctx.font = '12px ui-monospace, monospace';
+        ctx.fillText(words.chain, 20, WELL_Y + 144);
+        const bars = Math.min(4, lastChainDisplayed);
+        for (let b = 0; b < 4; b++) {
+          ctx.fillStyle =
+            b < bars ? (bars >= 4 ? '#ffffff' : bars >= 2 ? '#f4b958' : '#6cf5e8') : '#1e2433';
+          ctx.fillRect(20 + b * 22, WELL_Y + 152, 18, 8);
+        }
       }
-      ctx.restore();
-    });
 
-    // Anchor integrity pips on right panel (diegetic octagons, zero digits!)
-    ctx.fillStyle = '#8b95a8';
-    ctx.font = '12px ui-monospace, monospace';
-    ctx.fillText(words.anchors, pxBase, WELL_Y + 332);
-    sim.anchors.forEach((a, idx) => {
-      const aKey: AtlasTileKey =
-        a.hp === 2 ? 'anchor_intact' : a.hp === 1 ? 'anchor_cracked' : 'anchor_shattered';
-      drawAtlasTile(ctx, atlas, aKey, pxBase + idx * 34, WELL_Y + 344, 0.9);
-    });
+      // Right panel: NEXT (100% scale, Hazards unmasked) + NEXT+1 & NEXT+2 (65% scale, Hazards masked!)
+      const previews = getPreviewWindow(sim);
+      const pxBase = WELL_X + WELL_W + 38;
+      ctx.fillStyle = '#8b95a8';
+      ctx.font = '12px ui-monospace, monospace';
+      ctx.fillText(words.next, pxBase, WELL_Y + 14);
+
+      previews.forEach((p, idx) => {
+        const scale = idx === 0 ? 1 : 0.65;
+        const boxY = WELL_Y + 26 + idx * 96;
+        ctx.save();
+        ctx.globalAlpha = idx === 0 ? 1 : 0.65;
+        ctx.strokeStyle = idx === 0 && p.visibleClass === 'HAZARD' ? '#f07178' : '#2a3142';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(pxBase, boxY, 108 * scale, 76 * scale);
+
+        const pCells = patterns.pieces.shapes[p.shape].rotations[0];
+        const pKey = keyForPieceClass(p.visibleClass);
+        const shear = idx === 0 && p.visibleClass === 'HAZARD' ? offBeatWindow : 0;
+        const offsetX = pxBase + 12 * scale;
+        const offsetY = boxY + 10 * scale;
+        for (const [dx, dy] of pCells) {
+          drawAtlasTile(
+            ctx,
+            atlas,
+            pKey,
+            offsetX + dx * CELL_PX * scale + shear,
+            offsetY + dy * CELL_PX * scale,
+            scale,
+          );
+        }
+        ctx.restore();
+      });
+
+      // Anchor integrity pips on right panel (diegetic octagons, zero digits!)
+      ctx.fillStyle = '#8b95a8';
+      ctx.font = '12px ui-monospace, monospace';
+      ctx.fillText(words.anchors, pxBase, WELL_Y + 332);
+      sim.anchors.forEach((a, idx) => {
+        const aKey: AtlasTileKey =
+          a.hp === 2 ? 'anchor_intact' : a.hp === 1 ? 'anchor_cracked' : 'anchor_shattered';
+        drawAtlasTile(ctx, atlas, aKey, pxBase + idx * 34, WELL_Y + 344, 0.9);
+      });
     } finally {
       ctx.restore();
     }
