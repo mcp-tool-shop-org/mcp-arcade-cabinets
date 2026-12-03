@@ -85,7 +85,7 @@ jobs:
       - name: npm with Trusted Publishing
         id: npm_version
         run: |
-          npm install -g npm@latest
+          npm install -g npm@11.20.0
           npm --version
           # OIDC Trusted Publishing landed in npm 11.5.1.
           node -e '
@@ -93,7 +93,7 @@ jobs:
           const ok = maj > 11 || (maj === 11 && (min > 5 || (min === 5 && pat >= 1)));
           if (!ok) {
             console.log("npm " + process.argv[1] + " is too old for Trusted Publishing");
-            console.log("next: npm install -g npm@latest");
+            console.log("next: npm install -g npm@11.20.0");
             process.exit(1);
           }
           console.log("npm " + process.argv[1] + " supports Trusted Publishing");
@@ -105,6 +105,9 @@ jobs:
 
       - name: One version across the repo, and it matches the tag
         id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           set -e
           root=$(node -p "require('./package.json').version")
@@ -131,9 +134,9 @@ jobs:
             exit 1
           fi
           pkg="$root"
-          # SERVER_VERSION is what the MCP seat reports to a client in its
-          # handshake. It is a hand-written constant, so it drifts silently:
-          # v0.8.0 shipped announcing 0.7.0 because this check did not exist.
+          # SERVER_VERSION and VIBE_SERVER_VERSION are what the MCP seats report
+          # in their handshakes. They are hand-written constants, so they drift
+          # silently: v0.8.0 shipped announcing 0.7.0 before this check existed.
           srv=$(node -p "(require('fs').readFileSync('packages/cabinet-server/src/server.ts','utf8').match(/SERVER_VERSION[^0-9]+([0-9][0-9.]*)/) || ['',''])[1]")
           echo "SERVER_VERSION: $srv"
           if [ "$srv" != "$pkg" ]; then
@@ -141,8 +144,15 @@ jobs:
             echo "next: set SERVER_VERSION in packages/cabinet-server/src/server.ts to $pkg"
             exit 1
           fi
-          if [ "${{ github.event_name }}" = "release" ]; then
-            tag="${{ github.event.release.tag_name }}"
+          vibe_srv=$(node -p "(require('fs').readFileSync('packages/cabinet-server/src/server-vibe.ts','utf8').match(/VIBE_SERVER_VERSION[^0-9]+([0-9][0-9.]*)/) || ['',''])[1]")
+          echo "VIBE_SERVER_VERSION: $vibe_srv"
+          if [ "$vibe_srv" != "$pkg" ]; then
+            echo "VIBE_SERVER_VERSION is $vibe_srv but the packages are $pkg"
+            echo "next: set VIBE_SERVER_VERSION in packages/cabinet-server/src/server-vibe.ts to $pkg"
+            exit 1
+          fi
+          if [ "$EVENT_NAME" = "release" ]; then
+            tag="$RELEASE_TAG"
             if [ "$tag" != "v$pkg" ]; then
               echo "release tag $tag does not name version $pkg"
               echo "next: tag the release v$pkg, or bump the packages to match $tag"
@@ -161,9 +171,11 @@ jobs:
 
       - name: Both built bins run
         id: smoke
+        env:
+          WANT_VERSION: ${{ steps.version.outputs.package }}
         run: |
           set -e
-          want="${{ steps.version.outputs.package }}"
+          want="$WANT_VERSION"
           for dir in packages/launcher packages/launcher-vibe-typer; do
             got=$(node "$dir/dist/cli.js" --version)
             if [ "$got" != "$want" ]; then
@@ -186,9 +198,17 @@ jobs:
           list='{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
           seat() {
             dir="$1"
+            set +e
             printf '%s\n' "$init" "$notified" "$list" \
-              | timeout 30 node "$dir/dist/cli.js" --mcp > /tmp/mcp.out 2>/tmp/mcp.err || true
+              | timeout 30 node "$dir/dist/cli.js" --mcp > /tmp/mcp.out 2>/tmp/mcp.err
+            rc=$?
+            set -e
             cat /tmp/mcp.err >&2 || true
+            if [ "$rc" -ne 0 ]; then
+              echo "$dir/dist/cli.js --mcp exited with status $rc"
+              echo "next: node $dir/dist/cli.js --mcp"
+              exit 1
+            fi
             if ! WANT="$2" DIR="$dir" python3 -c '
           import json, os, sys
           need = set(os.environ["WANT"].split(","))
@@ -276,6 +296,26 @@ jobs:
               console.log("next: check the public split in packages/launcher/scripts/build.mjs");
               process.exit(1);
             }
+            const compactFiles = files.filter((f) => /(^|\/)compact([\/.-]|$)/i.test(f));
+            if (compactFiles.length) {
+              console.log(dir + " tarball carries compact files: " + compactFiles.slice(0, 5).join(", "));
+              console.log("next: check the public split in packages/launcher/scripts/build.mjs");
+              process.exit(1);
+            }
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const assetsDir = path.join(dir, "dist", "play", "assets");
+            const assetFiles = fs.readdirSync(assetsDir).filter((n) => n.endsWith(".js"));
+            const compactNeedles = ["COMPACT! context window field", "three-word replay code, or leave blank"];
+            for (const asset of assetFiles) {
+              const bundle = fs.readFileSync(path.join(assetsDir, asset), "utf8");
+              const hit = compactNeedles.find((needle) => bundle.includes(needle));
+              if (hit) {
+                console.log(dir + " play bundle carries compact code (" + hit + ") in " + asset);
+                console.log("next: check VITE_CABINET folding in apps/cabinets/vite.config.ts");
+                process.exit(1);
+              }
+            }
             const leaked = files.filter((f) => /\.tsx?$|\.map$|^src\/|^test\/|tsconfig/.test(f));
             if (leaked.length) {
               console.log(dir + " tarball carries sources: " + leaked.join(", "));
@@ -331,38 +371,63 @@ jobs:
 
       - name: Job summary
         if: always()
+        env:
+          SHA: ${{ github.sha }}
+          PKG_VERSION: ${{ steps.version.outputs.package }}
+          EVENT_NAME: ${{ github.event_name }}
+          PUBLISH_OUTCOME: ${{ steps.publish.outcome }}
+          NPM_OUTCOME: ${{ steps.npm_version.outcome }}
+          VERSION_OUTCOME: ${{ steps.version.outcome }}
+          VERIFY_OUTCOME: ${{ steps.verify.outcome }}
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
+          SMOKE_OUTCOME: ${{ steps.smoke.outcome }}
+          MCP_OUTCOME: ${{ steps.mcp.outcome }}
+          TARBALL_OUTCOME: ${{ steps.tarball.outcome }}
         run: |
           {
             echo "## Publish / npm"
-            echo "- sha: \`${{ github.sha }}\`"
-            echo "- version: \`${{ steps.version.outputs.package }}\`"
-            echo "- event: ${{ github.event_name }}"
+            echo "- sha: \`$SHA\`"
+            echo "- version: \`$PKG_VERSION\`"
+            echo "- event: $EVENT_NAME"
             published="no (dry run)"
-            [ "${{ steps.publish.outcome }}" = "success" ] && published="yes"
+            if [ "$PUBLISH_OUTCOME" = "success" ]; then
+              published="yes"
+            elif [ "$PUBLISH_OUTCOME" = "failure" ]; then
+              published="partial or failed (check npm registry)"
+            fi
             echo "- published: $published"
-            echo "- npm: ${{ steps.npm_version.outcome }}"
-            echo "- version gate: ${{ steps.version.outcome }}"
-            echo "- verify: ${{ steps.verify.outcome }}"
-            echo "- build: ${{ steps.build.outcome }}"
-            echo "- bin smoke (both --version): ${{ steps.smoke.outcome }}"
-            echo "- both --mcp tools/list (six and four): ${{ steps.mcp.outcome }}"
-            echo "- tarball contract (both): ${{ steps.tarball.outcome }}"
+            echo "- npm: $NPM_OUTCOME"
+            echo "- version gate: $VERSION_OUTCOME"
+            echo "- verify: $VERIFY_OUTCOME"
+            echo "- build: $BUILD_OUTCOME"
+            echo "- bin smoke (both --version): $SMOKE_OUTCOME"
+            echo "- both --mcp tools/list (six and four): $MCP_OUTCOME"
+            echo "- tarball contract (both): $TARBALL_OUTCOME"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Next local command
         if: failure()
+        env:
+          VERSION_OUTCOME: ${{ steps.version.outcome }}
+          INSTALL_OUTCOME: ${{ steps.install.outcome }}
+          VERIFY_OUTCOME: ${{ steps.verify.outcome }}
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
+          SMOKE_OUTCOME: ${{ steps.smoke.outcome }}
+          MCP_OUTCOME: ${{ steps.mcp.outcome }}
+          TARBALL_OUTCOME: ${{ steps.tarball.outcome }}
+          PUBLISH_OUTCOME: ${{ steps.publish.outcome }}
         run: |
           {
             echo "## Publish / npm failed"
             echo "Nothing was published unless the publish step itself is the one that failed."
             echo "That step is idempotent: re-running it publishes only the package that is not on the registry yet."
             echo "Re-run the failing gate locally:"
-            [ "${{ steps.version.outcome }}" = "failure" ] && echo "- next: put every package.json on the tag's version"
-            [ "${{ steps.install.outcome }}" = "failure" ] && echo "- next: pnpm install --frozen-lockfile"
-            [ "${{ steps.verify.outcome }}" = "failure" ] && echo "- next: pnpm verify"
-            [ "${{ steps.build.outcome }}" = "failure" ] && echo "- next: pnpm build:launcher"
-            [ "${{ steps.smoke.outcome }}" = "failure" ] && echo "- next: node packages/launcher-vibe-typer/dist/cli.js --version"
-            [ "${{ steps.mcp.outcome }}" = "failure" ] && echo "- next: node packages/launcher/dist/cli.js --mcp, and the same in packages/launcher-vibe-typer"
-            [ "${{ steps.tarball.outcome }}" = "failure" ] && echo "- next: cd packages/launcher && npm pack --dry-run, and the same in packages/launcher-vibe-typer"
-            [ "${{ steps.publish.outcome }}" = "failure" ] && echo "- next: see docs/npm-launcher.md for what a half-finished publish leaves behind"
+            [ "$VERSION_OUTCOME" = "failure" ] && echo "- next: put every package.json on the tag's version"
+            [ "$INSTALL_OUTCOME" = "failure" ] && echo "- next: pnpm install --frozen-lockfile"
+            [ "$VERIFY_OUTCOME" = "failure" ] && echo "- next: pnpm verify"
+            [ "$BUILD_OUTCOME" = "failure" ] && echo "- next: pnpm build:launcher"
+            [ "$SMOKE_OUTCOME" = "failure" ] && echo "- next: node packages/launcher-vibe-typer/dist/cli.js --version"
+            [ "$MCP_OUTCOME" = "failure" ] && echo "- next: node packages/launcher/dist/cli.js --mcp, and the same in packages/launcher-vibe-typer"
+            [ "$TARBALL_OUTCOME" = "failure" ] && echo "- next: cd packages/launcher && npm pack --dry-run, and the same in packages/launcher-vibe-typer"
+            [ "$PUBLISH_OUTCOME" = "failure" ] && echo "- next: see docs/npm-launcher.md for what a half-finished publish leaves behind"
           } >> "$GITHUB_STEP_SUMMARY"

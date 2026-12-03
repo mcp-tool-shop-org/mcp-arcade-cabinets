@@ -19,6 +19,7 @@ on:
       - 'apps/**'
       - 'packages/**'
       - 'fixtures/**'
+      - 'scripts/**'
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
@@ -35,6 +36,7 @@ on:
       - 'apps/**'
       - 'packages/**'
       - 'fixtures/**'
+      - 'scripts/**'
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
@@ -102,7 +104,7 @@ jobs:
       - name: Play-through
         id: play_through
         if: github.ref == 'refs/heads/main'
-        run: pnpm test:play ghost --fixture naive-ndjson
+        run: pnpm test:play ghost --fixture naive-ndjson && pnpm test:play vibe-typer --tier 0 --bot typist:40 && pnpm test:play compact --tier 0 --bot tactical
 
       - name: Install site dependencies
         id: site_ci
@@ -237,6 +239,69 @@ jobs:
             echo "next: pnpm build:play then cd site && npm run build"
             exit 1
           fi
+          typer_audio_src=apps/cabinets/src/typer-audio.ts
+          vibe_themes=$(node "$keys_js" THEMES "$typer_audio_src") || {
+            echo "failed to parse export const THEMES from $typer_audio_src"
+            exit 1
+          }
+          vibe_key_files=$(node "$keys_js" KEY_FILES "$typer_audio_src") || {
+            echo "failed to parse export const KEY_FILES from $typer_audio_src"
+            exit 1
+          }
+          vibe_track_keys=$(node "$keys_js" VIBE_TRACK_KEYS "$typer_audio_src") || {
+            echo "failed to parse export const VIBE_TRACK_KEYS from $typer_audio_src"
+            exit 1
+          }
+          key_count=0
+          while IFS= read -r theme; do
+            [ -z "$theme" ] && continue
+            while IFS= read -r kf; do
+              [ -z "$kf" ] && continue
+              f="site/dist/play/keys/${theme}/${kf}"
+              if [ ! -s "$f" ]; then
+                echo "missing or empty Vibe Typer key asset: $f"
+                missing_assets=1
+              else
+                key_count=$((key_count + 1))
+              fi
+            done <<< "$vibe_key_files"
+          done <<< "$vibe_themes"
+          vibe_track_count=0
+          while IFS= read -r stack; do
+            [ -z "$stack" ] && continue
+            f="site/dist/play/vibe/tracks/${stack}.mp3"
+            if [ ! -s "$f" ]; then
+              echo "missing or empty Vibe Typer track: $f"
+              missing_assets=1
+            else
+              vibe_track_count=$((vibe_track_count + 1))
+            fi
+          done <<< "$vibe_track_keys"
+          vibe_asset_count=0
+          while IFS= read -r src_file; do
+            [ -z "$src_file" ] && continue
+            rel=${src_file#apps/cabinets/public/vibe/}
+            dst_file="site/dist/play/vibe/${rel}"
+            if [ ! -s "$dst_file" ]; then
+              echo "missing or empty Vibe Typer asset: $dst_file"
+              missing_assets=1
+            else
+              vibe_asset_count=$((vibe_asset_count + 1))
+            fi
+          done < <(find apps/cabinets/public/vibe -type f | sort)
+          if [ "$vibe_asset_count" -lt 1 ]; then
+            echo "no Vibe Typer assets found under apps/cabinets/public/vibe"
+            missing_assets=1
+          fi
+          if ! grep -rq "COMPACT! context window field" site/dist/play/assets || ! grep -rq "three-word replay code, or leave blank" site/dist/play/assets; then
+            echo "site/dist/play/assets/ is missing COMPACT! bundle"
+            missing_assets=1
+          fi
+          if [ "$missing_assets" -ne 0 ]; then
+            echo "next: pnpm build:play then cd site && npm run build"
+            exit 1
+          fi
+          echo "vibe keys=$key_count; vibe tracks=$vibe_track_count; vibe assets=$vibe_asset_count; compact=present"
           failed_src=0
           while IFS= read -r raw; do
             [ -z "$raw" ] && continue
@@ -272,25 +337,45 @@ jobs:
 
       - name: Job summary
         if: always()
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
+          JOB_STATUS: ${{ job.status }}
+          PLAY_BUILD_OUTCOME: ${{ steps.play_build.outcome }}
+          SITE_CI_OUTCOME: ${{ steps.site_ci.outcome }}
+          SITE_AUDIT_OUTCOME: ${{ steps.site_audit.outcome }}
+          SITE_BUILD_OUTCOME: ${{ steps.site_build.outcome }}
+          PLAY_INDEX_OUTCOME: ${{ steps.play_index.outcome }}
+          LINT_OUTCOME: ${{ steps.lint.outcome }}
+          TYPECHECK_OUTCOME: ${{ steps.typecheck.outcome }}
+          TEST_OUTCOME: ${{ steps.test.outcome }}
+          PRODUCT_BUILD_OUTCOME: ${{ steps.product_build.outcome }}
+          PLAY_THROUGH_OUTCOME: ${{ steps.play_through.outcome }}
+          UPLOAD_OUTCOME: ${{ steps.upload.outcome }}
+          SPRITES_COUNT: ${{ steps.play_index.outputs.sprites }}
+          TRACKS_COUNT: ${{ steps.play_index.outputs.tracks }}
+          SAMPLE_PATH: ${{ steps.play_index.outputs.sample }}
+          SAMPLE_BYTES: ${{ steps.play_index.outputs.sample_bytes }}
         run: |
           {
             echo "## Site / Build handbook and play"
-            echo "- event: \`${{ github.event_name }}\`"
-            echo "- ref: \`${{ github.ref }}\`"
-            echo "- sha: \`${{ github.sha }}\`"
-            echo "- play_build: ${{ steps.play_build.outcome }}"
-            echo "- site_ci: ${{ steps.site_ci.outcome }}"
-            echo "- site_audit: ${{ steps.site_audit.outcome }}"
-            echo "- site_build: ${{ steps.site_build.outcome }}"
-            echo "- play_index: ${{ steps.play_index.outcome }}"
-            if [ "${{ github.ref }}" = "refs/heads/main" ]; then
-              echo "- lint: ${{ steps.lint.outcome }}"
-              echo "- typecheck: ${{ steps.typecheck.outcome }}"
-              echo "- test: ${{ steps.test.outcome }}"
-              echo "- product_build: ${{ steps.product_build.outcome }}"
-              echo "- play_through: ${{ steps.play_through.outcome }}"
-              echo "- upload-pages-artifact: ${{ steps.upload.outcome }}"
-              if [ "${{ job.status }}" = "success" ]; then
+            echo "- event: \`$EVENT_NAME\`"
+            echo "- ref: \`$REF\`"
+            echo "- sha: \`$SHA\`"
+            echo "- play_build: $PLAY_BUILD_OUTCOME"
+            echo "- site_ci: $SITE_CI_OUTCOME"
+            echo "- site_audit: $SITE_AUDIT_OUTCOME"
+            echo "- site_build: $SITE_BUILD_OUTCOME"
+            echo "- play_index: $PLAY_INDEX_OUTCOME"
+            if [ "$REF" = "refs/heads/main" ]; then
+              echo "- lint: $LINT_OUTCOME"
+              echo "- typecheck: $TYPECHECK_OUTCOME"
+              echo "- test: $TEST_OUTCOME"
+              echo "- product_build: $PRODUCT_BUILD_OUTCOME"
+              echo "- play_through: $PLAY_THROUGH_OUTCOME"
+              echo "- upload-pages-artifact: $UPLOAD_OUTCOME"
+              if [ "$JOB_STATUS" = "success" ]; then
                 echo "- deploy: queued"
               else
                 echo "- deploy: will not run"
@@ -306,8 +391,8 @@ jobs:
               else
                 echo "- play asset: missing"
               fi
-              sc="${{ steps.play_index.outputs.sprites }}"
-              tc="${{ steps.play_index.outputs.tracks }}"
+              sc="$SPRITES_COUNT"
+              tc="$TRACKS_COUNT"
               if [ -z "$sc" ]; then
                 sc=$(find site/dist/play/sprites -type f -name '*.png' 2>/dev/null | wc -l | tr -d ' ')
               fi
@@ -315,8 +400,8 @@ jobs:
                 tc=$(find site/dist/play/tracks -type f -name '*.mp3' 2>/dev/null | wc -l | tr -d ' ')
               fi
               echo "- play sprites: ${sc:-0} files (derived SPRITE_KEYS); play tracks: ${tc:-0} files (derived TRACK_KEYS)"
-              sample="${{ steps.play_index.outputs.sample }}"
-              sample_bytes="${{ steps.play_index.outputs.sample_bytes }}"
+              sample="$SAMPLE_PATH"
+              sample_bytes="$SAMPLE_BYTES"
               if [ -z "$sample" ] || [ ! -s "$sample" ]; then
                 sample=$(find site/dist/play/sprites site/dist/play/tracks -type f \( -name '*.png' -o -name '*.mp3' \) 2>/dev/null | head -n 1 || true)
                 if [ -n "$sample" ] && [ -s "$sample" ]; then
@@ -339,22 +424,35 @@ jobs:
 
       - name: Next local command
         if: failure()
+        env:
+          INSTALL_OUTCOME: ${{ steps.install.outcome }}
+          LINT_OUTCOME: ${{ steps.lint.outcome }}
+          TYPECHECK_OUTCOME: ${{ steps.typecheck.outcome }}
+          TEST_OUTCOME: ${{ steps.test.outcome }}
+          PRODUCT_BUILD_OUTCOME: ${{ steps.product_build.outcome }}
+          PLAY_BUILD_OUTCOME: ${{ steps.play_build.outcome }}
+          PLAY_THROUGH_OUTCOME: ${{ steps.play_through.outcome }}
+          SITE_CI_OUTCOME: ${{ steps.site_ci.outcome }}
+          SITE_AUDIT_OUTCOME: ${{ steps.site_audit.outcome }}
+          SITE_BUILD_OUTCOME: ${{ steps.site_build.outcome }}
+          PLAY_INDEX_OUTCOME: ${{ steps.play_index.outcome }}
+          UPLOAD_OUTCOME: ${{ steps.upload.outcome }}
         run: |
           {
             echo "## Site / Build handbook and play failed"
             echo "Re-run the failing gate locally:"
-            [ "${{ steps.install.outcome }}" = "failure" ] && echo "- next: pnpm install --frozen-lockfile --ignore-scripts"
-            [ "${{ steps.lint.outcome }}" = "failure" ] && echo "- next: pnpm lint"
-            [ "${{ steps.typecheck.outcome }}" = "failure" ] && echo "- next: pnpm typecheck"
-            [ "${{ steps.test.outcome }}" = "failure" ] && echo "- next: pnpm test"
-            [ "${{ steps.product_build.outcome }}" = "failure" ] && echo "- next: pnpm build"
-            [ "${{ steps.play_build.outcome }}" = "failure" ] && echo "- next: pnpm build:play"
-            [ "${{ steps.play_through.outcome }}" = "failure" ] && echo "- next: pnpm test:play ghost --fixture naive-ndjson"
-            [ "${{ steps.site_ci.outcome }}" = "failure" ] && echo "- next: cd site && npm ci --ignore-scripts"
-            [ "${{ steps.site_audit.outcome }}" = "failure" ] && echo "- next: cd site && npm audit --audit-level=high"
-            [ "${{ steps.site_build.outcome }}" = "failure" ] && echo "- next: cd site && npm run build"
-            [ "${{ steps.play_index.outcome }}" = "failure" ] && echo "- next: pnpm build:play then cd site && npm run build"
-            [ "${{ steps.upload.outcome }}" = "failure" ] && echo "- next: inspect upload-pages-artifact (path: site/dist)"
+            [ "$INSTALL_OUTCOME" = "failure" ] && echo "- next: pnpm install --frozen-lockfile --ignore-scripts"
+            [ "$LINT_OUTCOME" = "failure" ] && echo "- next: pnpm lint"
+            [ "$TYPECHECK_OUTCOME" = "failure" ] && echo "- next: pnpm typecheck"
+            [ "$TEST_OUTCOME" = "failure" ] && echo "- next: pnpm test"
+            [ "$PRODUCT_BUILD_OUTCOME" = "failure" ] && echo "- next: pnpm build"
+            [ "$PLAY_BUILD_OUTCOME" = "failure" ] && echo "- next: pnpm build:play"
+            [ "$PLAY_THROUGH_OUTCOME" = "failure" ] && echo "- next: pnpm test:play ghost --fixture naive-ndjson && pnpm test:play vibe-typer --tier 0 --bot typist:40 && pnpm test:play compact --tier 0 --bot tactical"
+            [ "$SITE_CI_OUTCOME" = "failure" ] && echo "- next: cd site && npm ci --ignore-scripts"
+            [ "$SITE_AUDIT_OUTCOME" = "failure" ] && echo "- next: cd site && npm audit --audit-level=high"
+            [ "$SITE_BUILD_OUTCOME" = "failure" ] && echo "- next: cd site && npm run build"
+            [ "$PLAY_INDEX_OUTCOME" = "failure" ] && echo "- next: pnpm build:play then cd site && npm run build"
+            [ "$UPLOAD_OUTCOME" = "failure" ] && echo "- next: inspect upload-pages-artifact (path: site/dist)"
           } >> "$GITHUB_STEP_SUMMARY"
 
   deploy:
@@ -374,14 +472,19 @@ jobs:
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
       - name: Record deploy
         if: always()
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           {
             echo "## Pages deploy"
-            echo "- event: \`${{ github.event_name }}\`"
-            echo "- ref: \`${{ github.ref }}\`"
-            echo "- sha: \`${{ github.sha }}\`"
-            echo "- url: \`${{ steps.deployment.outputs.page_url }}\`"
-            if [ -z "${{ steps.deployment.outputs.page_url }}" ]; then
+            echo "- event: \`$EVENT_NAME\`"
+            echo "- ref: \`$REF\`"
+            echo "- sha: \`$SHA\`"
+            echo "- url: \`$PAGE_URL\`"
+            if [ -z "$PAGE_URL" ]; then
               echo "- deploy did not run"
               echo "- next: inspect the github-pages environment / deploy-pages step"
             fi

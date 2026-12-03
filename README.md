@@ -62,7 +62,7 @@ catalog/                    the Docker MCP Catalog entry
 
 ## Play
 
-In the browser: [`/play/`](https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/play/). The page opens on a switch between the two cabinets and remembers which one you played last. The published page has no daemon, so the model and voice seats are absent there.
+In the browser: [`/play/`](https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/play/). The page opens on a switch among the three shipped cabinets and remembers which one you played last. The published page has no daemon, so the model and voice seats are absent there.
 
 Locally, with the seats lit, nothing to clone:
 
@@ -74,7 +74,7 @@ npx @mcptoolshop/ghost-on-the-menu
 npx @mcptoolshop/vibe-typer
 ```
 
-Each cabinet is its own package. Each command serves its game on `127.0.0.1` and opens it, and each one's `--mcp` runs that cabinet as an MCP server over stdio instead: Ghost's six tools put a model in the boss's seat; Vibe Typer's four (`view`, `product`, `ask`, `react`) put any MCP client in the user's chair for an endless run. Node 22 or newer. Those two packages are the only ones on npm; every other package here is private, and the switch between the two cabinets is the Pages build only.
+Each of the npm-launched cabinets is its own package. Each command serves its game on `127.0.0.1` and opens it, and each one's `--mcp` runs that cabinet as an MCP server over stdio instead: Ghost's six tools put a model in the boss's seat; Vibe Typer's four (`view`, `product`, `ask`, `react`) put any MCP client in the user's chair for an endless run. Node 22 or newer. Those two packages are the only ones on npm; every other package here is private, and the switch among all three cabinets (Ghost on the Menu, Vibe Typer, and COMPACT!) is the Pages build only.
 
 To work on the arcade, clone it. You need Node 22 and pnpm 11:
 

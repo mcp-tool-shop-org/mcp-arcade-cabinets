@@ -2,7 +2,7 @@
   "name": "mcp-arcade-cabinets",
   "version": "0.13.3",
   "private": true,
-  "description": "The arcade: games made from what MCP servers said on the wire. Cabinets read mcp-arcade tapes and never touch the score. Ghost on the Menu (shipped), Vibe Typer (in build).",
+  "description": "The arcade: games made from what MCP servers said on the wire. Cabinets read mcp-arcade tapes and never touch the score. Ghost on the Menu (shipped), Vibe Typer (shipped), COMPACT! (shipped on Pages).",
   "license": "MIT",
   "packageManager": "pnpm@11.4.0",
   "engines": {

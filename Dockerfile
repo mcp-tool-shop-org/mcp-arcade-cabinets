@@ -88,7 +88,6 @@ WORKDIR /app
 COPY --from=build /src/packages/cabinet-server/dist/server.js ./server.js
 COPY --from=build /src/packages/cabinet-server/dist/server-vibe.js ./vibe.js
 COPY fixtures/tapes ./tapes
-RUN chown -R node:node /app
 USER node
 # `CABINET=vibe` runs the typing cabinet; unset or `ghost` is the shooter, and
 # anything else is still the shooter — which keeps every existing `docker run`
