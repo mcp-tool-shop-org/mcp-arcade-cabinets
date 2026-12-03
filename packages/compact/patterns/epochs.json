@@ -1,0 +1,107 @@
+{
+  "piecePoints": 1,
+  "rowPoints": 2,
+  "compactPoints": 2,
+  "epochs": [
+    {
+      "name": "spark",
+      "gravitySub": 1024,
+      "areTicks": 12,
+      "dasTicks": 9,
+      "lockDelayTicks": 30,
+      "pointsNeeded": 45,
+      "quotas": { "signal": 12, "noise2x2": 0, "noise3x2": 0, "hazard": 0 },
+      "surgeEveryLocks": 180
+    },
+    {
+      "name": "trace",
+      "gravitySub": 2048,
+      "areTicks": 12,
+      "dasTicks": 9,
+      "lockDelayTicks": 30,
+      "pointsNeeded": 145,
+      "quotas": { "signal": 11, "noise2x2": 1, "noise3x2": 0, "hazard": 0 },
+      "surgeEveryLocks": 160
+    },
+    {
+      "name": "latch",
+      "gravitySub": 4096,
+      "areTicks": 11,
+      "dasTicks": 9,
+      "lockDelayTicks": 28,
+      "pointsNeeded": 185,
+      "quotas": { "signal": 10, "noise2x2": 2, "noise3x2": 0, "hazard": 0 },
+      "surgeEveryLocks": 140
+    },
+    {
+      "name": "pulse",
+      "gravitySub": 16384,
+      "areTicks": 10,
+      "dasTicks": 8,
+      "lockDelayTicks": 26,
+      "pointsNeeded": 200,
+      "quotas": { "signal": 10, "noise2x2": 1, "noise3x2": 0, "hazard": 1 },
+      "surgeEveryLocks": 120
+    },
+    {
+      "name": "beam",
+      "gravitySub": 65536,
+      "areTicks": 9,
+      "dasTicks": 7,
+      "lockDelayTicks": 24,
+      "pointsNeeded": 200,
+      "quotas": { "signal": 9, "noise2x2": 1, "noise3x2": 1, "hazard": 1 },
+      "surgeEveryLocks": 90
+    },
+    {
+      "name": "flare",
+      "gravitySub": 196608,
+      "areTicks": 8,
+      "dasTicks": 7,
+      "lockDelayTicks": 22,
+      "pointsNeeded": 170,
+      "quotas": { "signal": 8, "noise2x2": 1, "noise3x2": 1, "hazard": 2 },
+      "surgeEveryLocks": 50
+    },
+    {
+      "name": "corona",
+      "gravitySub": 524288,
+      "areTicks": 7,
+      "dasTicks": 7,
+      "lockDelayTicks": 20,
+      "pointsNeeded": 135,
+      "quotas": { "signal": 6, "noise2x2": 2, "noise3x2": 1, "hazard": 3 },
+      "surgeEveryLocks": 26
+    },
+    {
+      "name": "zenith",
+      "gravitySub": 1310720,
+      "areTicks": 6,
+      "dasTicks": 7,
+      "lockDelayTicks": 16,
+      "pointsNeeded": 115,
+      "quotas": { "signal": 5, "noise2x2": 2, "noise3x2": 2, "hazard": 3 },
+      "surgeEveryLocks": 13
+    },
+    {
+      "name": "vortex",
+      "gravitySub": 1310720,
+      "areTicks": 6,
+      "dasTicks": 6,
+      "lockDelayTicks": 6,
+      "pointsNeeded": 100,
+      "quotas": { "signal": 4, "noise2x2": 3, "noise3x2": 2, "hazard": 3 },
+      "surgeEveryLocks": 6
+    },
+    {
+      "name": "horizon",
+      "gravitySub": 1310720,
+      "areTicks": 5,
+      "dasTicks": 5,
+      "lockDelayTicks": 4,
+      "pointsNeeded": 100,
+      "quotas": { "signal": 3, "noise2x2": 3, "noise3x2": 3, "hazard": 3 },
+      "surgeEveryLocks": 4
+    }
+  ]
+}

@@ -16,6 +16,10 @@ boundaries:
     globs:
       - catalog/**
     role: data
+  - name: compact
+    globs:
+      - packages/compact/**
+    role: code
   - name: docs
     globs:
       - docs/**

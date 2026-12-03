@@ -1,0 +1,21 @@
+{
+  "minChamberCells": 4,
+  "yieldBrackets": [
+    { "minCells": 10, "t1": 0, "t2": 2 },
+    { "minCells": 8, "t1": 0, "t2": 1 },
+    { "minCells": 6, "t1": 2, "t2": 0 },
+    { "minCells": 4, "t1": 1, "t2": 0 }
+  ],
+  "hazardUpgradeTiers": 1,
+  "summaryWeights": {
+    "t1": 1,
+    "t2": 2
+  },
+  "repairMinChain": 2,
+  "driftTopOutMinSlag": 4,
+  "surgeMaxRadix": 12,
+  "compactHeatGain": 12,
+  "compactHeatCoolPerLock": 1,
+  "compactHeatThrashThreshold": 13,
+  "compactHeatMax": 30
+}

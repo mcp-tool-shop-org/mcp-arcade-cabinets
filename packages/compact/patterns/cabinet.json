@@ -1,0 +1,41 @@
+{
+  "name": "COMPACT!",
+  "tagline": "Frame the noise, compact the window, guard the anchors.",
+  "tiers": {
+    "0": {
+      "name": "calm",
+      "why": "gentle opening descent with generous lock windows",
+      "startEpoch": 0
+    },
+    "1": {
+      "name": "steady",
+      "why": "arcade pace with disguised hazards live from spawn",
+      "startEpoch": 1
+    },
+    "2": {
+      "name": "hot",
+      "why": "brisk mid-window gravity and tighter lock windows",
+      "startEpoch": 3
+    },
+    "3": {
+      "name": "master",
+      "why": "instant high gravity from the opening epoch",
+      "startEpoch": 5
+    }
+  },
+  "words": {
+    "next": "next",
+    "anchors": "anchors",
+    "primed": "primed",
+    "quarantine": "quarantine",
+    "surge": "surge",
+    "drift": "drift",
+    "epoch": "epoch",
+    "chain": "chain",
+    "paused": "window masked",
+    "resuming": "realigning",
+    "endedOverflow": "window overflowed",
+    "endedAnchorLoss": "anchors shattered",
+    "endedDrift": "semantic drift"
+  }
+}

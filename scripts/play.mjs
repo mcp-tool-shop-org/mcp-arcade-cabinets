@@ -15,9 +15,11 @@ import { die, isMain, parseArgv, runMain } from './lib/cli.mjs';
 const USAGE = `usage: pnpm test:play ghost [--fixture name] [--bot idle|sweeper|reader] [--seat mcp] [--tier 0|1|2|3] [--climb 0|1] [--tapes dir]
        pnpm test:play ghost --endless yes [--calls n] [--tier 0|1|2|3] [--seed n] [--bot idle|sweeper|reader]
        pnpm test:play vibe-typer [--tier 0|1|2|3] [--bot idle|perfect|typist:wpm[:rate]] [--seed n] [--stack name] [--level n] [--endless yes|no]
+       pnpm test:play compact [--tier 0|1|2|3] [--bot idle|naive|greedy|tactical|oracle] [--seed n]
 exit: 0 ok · 1 play-through failed · 2 usage · 3 no build`;
 
 const BOTS = ['idle', 'sweeper', 'reader'];
+const COMPACT_BOTS = ['idle', 'naive', 'greedy', 'tactical', 'oracle'];
 const FLAGS = new Set([
   'fixture',
   'bot',
@@ -31,7 +33,7 @@ const FLAGS = new Set([
   'endless',
   'calls',
 ]);
-const CABINETS = ['ghost', 'vibe-typer'];
+const CABINETS = ['ghost', 'vibe-typer', 'compact'];
 /** Vibe Typer's bots: the typist carries its speed and its rate of mistypes. */
 const TYPER_BOT = /^(idle|perfect|typist:\d+(\.\d+)?(:\d*\.?\d+)?)$/;
 const TYPER_STACKS = ['bash', 'csharp', 'java', 'javascript', 'python', 'sql', 'integration'];
@@ -105,6 +107,7 @@ function requireFixture(name, overlay) {
 const HEADER_LINES = 3;
 const GHOST_FOOTER = 'revealed:';
 const TYPER_FOOTER = 'valuation:';
+const COMPACT_FOOTER = 'window:';
 
 /**
  * Slice the screen out of a transcript and scan it. The offsets above are
@@ -214,6 +217,10 @@ export function typerScreenHit(text) {
   return inspectScreen(text, TYPER_FOOTER).hit;
 }
 
+export function compactScreenHit(text) {
+  return inspectScreen(text, COMPACT_FOOTER).hit;
+}
+
 function requireCount(raw, name) {
   if (raw === undefined) return undefined;
   const n = Number(raw);
@@ -287,6 +294,63 @@ async function playTyper(flags) {
   return 0;
 }
 
+/** One COMPACT! play-through. Returns the exit code. */
+async function playCompact(flags) {
+  if (flags.bot !== undefined && !COMPACT_BOTS.includes(flags.bot)) {
+    die(`unknown bot ${flags.bot}; use ${COMPACT_BOTS.join(', ')}`);
+  }
+  if (
+    flags.fixture !== undefined ||
+    flags.seat !== undefined ||
+    flags.climb !== undefined ||
+    flags.calls !== undefined ||
+    flags.stack !== undefined ||
+    flags.level !== undefined ||
+    flags.endless !== undefined ||
+    flags.tapes !== undefined
+  ) {
+    die(`compact takes only --tier, --bot and --seed\n${USAGE}`);
+  }
+  const args = {};
+  const tier = requireTier(flags.tier);
+  if (tier !== undefined) args.tier = tier;
+  if (flags.bot !== undefined) args.bot = flags.bot;
+  const seed = requireCount(flags.seed, 'seed');
+  if (seed !== undefined) args.seed = seed;
+
+  const file = path.resolve('packages/compact/dist/play.js');
+  const mod = await import(pathToFileURL(file).href).catch(() => null);
+  if (!mod || typeof mod.play !== 'function') {
+    console.error(
+      'no play-through for compact: build it first (packages/compact/dist/play.js must export play(args))',
+    );
+    process.exit(3);
+  }
+  let transcript;
+  try {
+    transcript = await mod.play(args);
+  } catch (err) {
+    console.error(err instanceof Error ? err.message : String(err));
+    process.exit(1);
+  }
+  const seen = inspectScreen(transcript.text ?? '', COMPACT_FOOTER);
+  if (!transcript.ok || !seen.ok || seen.hit) {
+    const lines = String(transcript.text ?? '').split('\n');
+    if (lines.length >= 3) lines[2] = 'FAILED';
+    console.log(lines.join('\n'));
+    console.error(
+      !transcript.ok
+        ? transcript.why || 'play-through failed'
+        : seen.hit
+          ? `leaked (${seen.hit})`
+          : seen.why,
+    );
+    return 1;
+  }
+  console.log(transcript.text);
+  return 0;
+}
+
 async function main() {
   const { positional, flags } = parseArgv(process.argv.slice(2), FLAGS, { usage: USAGE });
   if (flags.help) {
@@ -300,6 +364,7 @@ async function main() {
     die(`unknown cabinet ${cabinet}; use ${CABINETS.join(' or ')}\n${USAGE}`);
   }
   if (cabinet === 'vibe-typer') process.exit(await playTyper(flags));
+  if (cabinet === 'compact') process.exit(await playCompact(flags));
 
   requireBot(flags.bot);
   const args = {};

@@ -10,5 +10,5 @@ interface ImportMetaEnv {
    * Rollup folds the branch in `main.ts` and the cabinet that is not in this
    * build never enters the graph: not its mount, not its audio, not its cues.
    */
-  readonly VITE_CABINET?: 'all' | 'ghost' | 'vibe';
+  readonly VITE_CABINET?: 'all' | 'ghost' | 'vibe' | 'compact';
 }

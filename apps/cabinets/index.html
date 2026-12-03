@@ -791,6 +791,34 @@
         color: #e8a04a;
         padding: 0.2rem 0.45rem;
       }
+      /* ——— COMPACT! ——————————————————————————————————————————————————
+         The third cabinet: a phosphor context window on a 4:3 canvas, a
+         digital arcade pad on coarse pointers, and a zero-digit end card. */
+      .compact-touch-pad {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+        max-width: 640px;
+        touch-action: none;
+      }
+      .compact-touch-pad[hidden] {
+        display: none;
+      }
+      .cpad-btn {
+        min-width: 4.4rem;
+        padding: 0.55rem 0.75rem;
+        user-select: none;
+        touch-action: none;
+      }
+      .compact-controls {
+        max-width: 640px;
+      }
+      .compact-end-card {
+        max-width: 640px;
+      }
+      .compact-end-card[hidden] {
+        display: none;
+      }
       @media (min-width: 1280px) {
         .vibe-panes {
           grid-template-columns: minmax(10rem, 0.8fr) minmax(24rem, 2fr) auto;

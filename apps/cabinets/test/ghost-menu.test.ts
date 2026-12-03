@@ -150,12 +150,14 @@ describe('the switch at the top', () => {
     await paint();
     const list = app().querySelector('[role="tablist"]')!;
     const tabs = [...list.querySelectorAll('[role="tab"]')] as HTMLButtonElement[];
-    expect(tabs).toHaveLength(2);
+    expect(tabs).toHaveLength(3);
     expect(tabs[0]!.getAttribute('aria-selected')).toBe('true');
     expect(tabs[1]!.getAttribute('aria-selected')).toBe('false');
+    expect(tabs[2]!.getAttribute('aria-selected')).toBe('false');
     tabs[1]!.click();
     expect(tabs[0]!.getAttribute('aria-selected')).toBe('false');
     expect(tabs[1]!.getAttribute('aria-selected')).toBe('true');
+    expect(tabs[2]!.getAttribute('aria-selected')).toBe('false');
     // The panel the tabs control is the page under them.
     expect(tabs[0]!.getAttribute('aria-controls')).toBe('cabinet-body');
   });

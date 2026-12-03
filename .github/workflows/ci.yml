@@ -173,7 +173,7 @@ jobs:
         run: pnpm build
       - name: Play-through
         id: play_through
-        run: pnpm test:play ghost --fixture naive-ndjson
+        run: pnpm test:play ghost --fixture naive-ndjson && pnpm test:play compact --tier 0 --bot tactical
       - name: Voice worker syntax
         id: voice
         run: python3 -m py_compile voice/worker.py

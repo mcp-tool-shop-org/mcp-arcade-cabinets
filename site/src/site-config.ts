@@ -15,14 +15,15 @@ export const config: SiteConfig = {
   hero: {
     badge: 'The arcade · v0.13.3',
     headline: 'You are the model.',
-    headlineAccent: 'Two cabinets. One wire.',
+    headlineAccent: 'Three cabinets. One wire.',
     description:
-      'Every game here is built from tapes: recordings of what an MCP server and an agent said to each other. Ghost on the Menu hands you the calls and hides the ones the agent should not have made. Vibe Typer hands you a vibe coder with ideas, and you type the code that builds them.',
+      'Every game here is built on the same deterministic arcade chassis. Ghost on the Menu hands you the calls and hides the ones the agent should not have made. Vibe Typer hands you a vibe coder with ideas, and you type the code that builds them. COMPACT! puts you inside a live phosphor context window where framed noise collapses into summary shockwaves.',
     primaryCta: { href: 'play/', label: 'Play' },
     secondaryCta: { href: 'handbook/', label: 'Read the Handbook' },
     previews: [
       { label: 'Ghost', code: 'frost robin chalk garden  —  a shift has a name; type it to take it again' },
       { label: 'Vibe', code: 'user: can the button be more blockchain\nagent: You are absolutely right, on it' },
+      { label: 'Compact', code: 'phosphor-vector-latch  —  zero digits on the field; three words replay the exact window' },
       {
         label: 'npm',
         code: 'npx @mcptoolshop/ghost-on-the-menu  —  or  —  npx @mcptoolshop/vibe-typer',
@@ -44,6 +45,10 @@ export const config: SiteConfig = {
         {
           title: 'Vibe Typer — a typing game',
           desc: 'You are a hard-working, sycophantic coding agent. Your user is a vibe coder: a website for their cat, a rideshare for ducks, a bot that argues with the thermostat. Sixteen stories, each four pieces of real code in order. Type the reply, type the code, and the thing gets built beside you while the user checks in. Ship the last line and it deploys. Vibes multiply the valuation; a miss just costs the streak. Nothing yells.',
+        },
+        {
+          title: 'COMPACT! — a context-window action-puzzler',
+          desc: 'Raw noise slabs pile into a phosphor context window while three floor anchors hold your instructions intact. Seal noise pockets under cyan signal roofs and press Compact to collapse them into dense summary tiles whose horizontal clears blast noise below and mend cracked anchors on chains. Over-summarize and context calcifies into drift slag. Zero digits on the field; three-word codes replay any run bit for bit.',
         },
         {
           title: 'The tape is the source',
