@@ -1719,4 +1719,103 @@ describe('CSRF, chunked 413, status probes, file guards, and endless ceiling', (
     expect(headers.get('content-type')).toBe('text/plain; charset=utf-8');
     expect(endedWith).toBe(`${notFoundLine('/index.html', 7777)}\n`);
   });
+
+  it('sends Content-Length and weak ETag, returning 304 on matching If-None-Match', async () => {
+    const first = await fetch(`${base}/sprites/answer.png`);
+    expect(first.status).toBe(200);
+    const etag = first.headers.get('etag');
+    expect(etag).toMatch(/^W\/"[0-9a-f]+-[0-9a-f]+"$/);
+    expect(first.headers.get('content-length')).toBe('4');
+    expect(first.headers.get('cache-control')).toBe('no-cache');
+    expect((await first.arrayBuffer()).byteLength).toBe(4);
+
+    const head = await fetch(`${base}/sprites/answer.png`, { method: 'HEAD' });
+    expect(head.status).toBe(200);
+    expect(head.headers.get('etag')).toBe(etag);
+    expect(head.headers.get('content-length')).toBe('4');
+    expect(await head.text()).toBe('');
+
+    const revalidated = await fetch(`${base}/sprites/answer.png`, {
+      headers: { 'if-none-match': etag! },
+    });
+    expect(revalidated.status).toBe(304);
+    expect(revalidated.headers.get('etag')).toBe(etag);
+    expect(revalidated.headers.get('cache-control')).toBe('no-cache');
+    expect(await revalidated.text()).toBe('');
+
+    const listed = await fetch(`${base}/sprites/answer.png`, {
+      headers: { 'if-none-match': `"stale", ${etag!}, "other"` },
+    });
+    expect(listed.status).toBe(304);
+    expect(await listed.text()).toBe('');
+
+    const wildcard = await fetch(`${base}/sprites/answer.png`, {
+      method: 'HEAD',
+      headers: { 'if-none-match': '*' },
+    });
+    expect(wildcard.status).toBe(304);
+    expect(await wildcard.text()).toBe('');
+
+    const stale = await fetch(`${base}/sprites/answer.png`, {
+      headers: { 'if-none-match': 'W/"0-0"' },
+    });
+    expect(stale.status).toBe(200);
+    expect(stale.headers.get('content-length')).toBe('4');
+    expect((await stale.arrayBuffer()).byteLength).toBe(4);
+  });
+
+  it('does not open a file stream on 304 Not Modified or HEAD', async () => {
+    let opened = 0;
+    const fakeOpen = () => {
+      opened += 1;
+      throw new Error('openStream should not be called');
+    };
+    const makeRes = () => {
+      const headers = new Map<string, string>();
+      let ended = false;
+      return {
+        headers,
+        get ended() {
+          return ended;
+        },
+        res: {
+          statusCode: 200,
+          headersSent: false,
+          setHeader(k: string, v: string) {
+            headers.set(k.toLowerCase(), v);
+          },
+          end() {
+            ended = true;
+          },
+        },
+      };
+    };
+
+    const headMock = makeRes();
+    await serveFile(
+      { method: 'HEAD', headers: {} } as Parameters<typeof serveFile>[0],
+      headMock.res as unknown as Parameters<typeof serveFile>[1],
+      play,
+      '/index.html',
+      7777,
+      fakeOpen as unknown as Parameters<typeof serveFile>[5],
+    );
+    expect(headMock.res.statusCode).toBe(200);
+    expect(headMock.ended).toBe(true);
+    const etag = headMock.headers.get('etag');
+    expect(etag).toMatch(/^W\/"[0-9a-f]+-[0-9a-f]+"$/);
+
+    const hitMock = makeRes();
+    await serveFile(
+      { method: 'GET', headers: { 'if-none-match': etag } } as Parameters<typeof serveFile>[0],
+      hitMock.res as unknown as Parameters<typeof serveFile>[1],
+      play,
+      '/index.html',
+      7777,
+      fakeOpen as unknown as Parameters<typeof serveFile>[5],
+    );
+    expect(hitMock.res.statusCode).toBe(304);
+    expect(hitMock.ended).toBe(true);
+    expect(opened).toBe(0);
+  });
 });

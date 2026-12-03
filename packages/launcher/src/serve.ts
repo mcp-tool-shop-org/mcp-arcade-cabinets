@@ -10,7 +10,7 @@
 // path to the player's Ollama daemon and voice worker; a bind on any other
 // interface would hand it to their network too.
 
-import { createReadStream } from 'node:fs';
+import { createReadStream, type Stats } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
@@ -584,6 +584,26 @@ export function notFoundLine(urlPath: string, port: number): string {
   return `this cabinet has nothing at ${urlPath}; the game is at http://${HOST}:${port}/`;
 }
 
+/** Format a weak ETag from file size and mtime so unchanged assets revalidate cleanly. */
+function weakEtag(info: Stats): string {
+  return `W/"${info.size.toString(16)}-${Math.trunc(info.mtimeMs).toString(16)}"`;
+}
+
+/** Match an If-None-Match header against an entity tag using weak comparison. */
+function matchesIfNoneMatch(header: string | string[] | undefined, etag: string): boolean {
+  if (!header) return false;
+  const raw = Array.isArray(header) ? header.join(',') : header;
+  const target = etag.startsWith('W/') ? etag.slice(2) : etag;
+  for (const part of raw.split(',')) {
+    const token = part.trim();
+    if (!token) continue;
+    if (token === '*') return true;
+    const candidate = token.startsWith('W/') ? token.slice(2) : token;
+    if (candidate === target) return true;
+  }
+  return false;
+}
+
 /** Serve one file out of the shell, or say where the game is. */
 export async function serveFile(
   req: IncomingMessage,
@@ -600,8 +620,9 @@ export async function serveFile(
     return;
   }
   let target = file;
+  let info: Stats;
   try {
-    let info = await stat(target);
+    info = await stat(target);
     if (info.isDirectory()) {
       const index = resolveUnder(playDir, `${urlPath.replace(/\/+$/, '')}/index.html`);
       if (!index) {
@@ -619,12 +640,24 @@ export async function serveFile(
     miss();
     return;
   }
-  res.statusCode = 200;
-  res.setHeader('content-type', typeFor(target));
+  const etag = weakEtag(info);
+  res.setHeader('etag', etag);
   // The shell is rebuilt under the same names on every release; a player
   // who upgrades must not be served yesterday's bundle out of the cache.
   res.setHeader('cache-control', 'no-cache');
-  if (req.method === 'HEAD') {
+  const method = req.method ?? 'GET';
+  if (
+    (method === 'GET' || method === 'HEAD') &&
+    matchesIfNoneMatch(req.headers?.['if-none-match'], etag)
+  ) {
+    res.statusCode = 304;
+    res.end();
+    return;
+  }
+  res.statusCode = 200;
+  res.setHeader('content-type', typeFor(target));
+  res.setHeader('content-length', String(info.size));
+  if (method === 'HEAD') {
     res.end();
     return;
   }
