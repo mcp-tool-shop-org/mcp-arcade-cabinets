@@ -1,14 +1,22 @@
 # mcp-arcade-cabinets: how it works
 
-Mapped at 2026-12-03 from commit 46ab444 by Atlas 1.27.0.
+Mapped at 2026-12-03 from commit 13042cb by Atlas 1.27.0.
 
 ## What this is
 
 16 parts, mostly TypeScript (184 files), JavaScript (25), Python (6), CSS (2), Astro (1) and HTML (1). Work enters through 6 doors; the busiest is CI, which reaches 12 parts. It publishes @mcptoolshop/ghost-on-the-menu (packages/launcher) and @mcptoolshop/vibe-typer (packages/launcher-vibe-typer) to npm. It deploys a site to GitHub Pages. People run ghost-on-the-menu and vibe-typer.
 
-## What changed since 2026-12-03 (033f5c0)
+## What changed since 2026-12-03 (46ab444)
 
-Nothing structural changed since 2026-12-03; 1 file changed content.
+- .env.example is now read by .github/workflows/ci.yml.
+- apps/cabinets/index.html is now also read by apps/cabinets/test/ghost-mount.test.ts.
+- packages/vibe-typer/scripts/normalize-lines.mjs is now read by packages/vibe-typer/test/scripts.test.ts.
+- And 2 more new writers and readers of places.
+- In packages/cabinet-server/src/server.ts, `startStdio` gained a step, `trimmedEnv`, before `wholeEnv`.
+- In packages/cabinet-server/src/server.ts, `startStdio` gained a step, `trimmedEnv`, before `hasControlChars`.
+- In packages/cabinet-server/src/server.ts, `startStdio` gained a step, `hasControlChars`, before `loadTape`.
+- And 2 more changes to the order of work.
+- 1 file added and 92 changed content, across 13 parts.
 
 ## What comes in
 
@@ -54,14 +62,14 @@ CI writes nothing this map can see.
 
 ## What tends to change together
 
-- **apps/cabinets/src/vibe-typer.ts** and **apps/cabinets/test/typer-mount.test.ts** changed together in 18 of 28 commits, inside the cabinets part.
+- **apps/cabinets/src/vibe-typer.ts** and **apps/cabinets/test/typer-mount.test.ts** changed together in 19 of 29 commits, inside the cabinets part.
 - **packages/ghost-on-the-menu/src/patterns.ts** and **packages/ghost-on-the-menu/src/sim.ts** changed together in 29 of 49 commits, inside the ghost-on-the-menu part.
 - **packages/ghost-on-the-menu/src/sim.ts** and **packages/ghost-on-the-menu/src/types.ts** changed together in 27 of 48 commits, inside the ghost-on-the-menu part.
 - **packages/ghost-on-the-menu/src/patterns.ts** and **packages/ghost-on-the-menu/test/sim.test.ts** changed together in 23 of 45 commits, inside the ghost-on-the-menu part.
 
 9 files changed together with their own tests, as expected.
 
-Window: 180 days; a pair counts from 10 shared commits, since 47 source files reach 10 revisions; the floor falls to 3 when fewer than 20 do.
+Window: 180 days; a pair counts from 10 shared commits, since 50 source files reach 10 revisions; the floor falls to 3 when fewer than 20 do.
 
 ## What no test touches
 
@@ -76,13 +84,13 @@ Every code part is imported by at least one test.
 
 These are candidates from names and call order, not a judgement.
 
-- **badArgLines** is exported by packages/launcher-vibe-typer/src/cli.ts (launcher-vibe-typer) and packages/launcher/src/cli.ts (launcher); the two look alike.
 - **botFor** is exported by packages/ghost-on-the-menu/src/play.ts (ghost-on-the-menu) and packages/vibe-typer/src/play.ts (vibe-typer); the two look alike.
 - **checkSeats** is exported by packages/launcher-vibe-typer/src/cli.ts (launcher-vibe-typer) and packages/launcher/src/cli.ts (launcher); the two look alike.
 - **loadPatterns** is exported by 3 parts (compact, ghost-on-the-menu and vibe-typer); with the same name in this many parts it is most likely a shared contract, not a copy.
 - **mcpStartLines** is exported by packages/launcher-vibe-typer/src/cli.ts (launcher-vibe-typer) and packages/launcher/src/cli.ts (launcher); the two look alike.
+- **parseArgs** is exported by packages/launcher-vibe-typer/src/cli.ts (launcher-vibe-typer) and packages/launcher/src/cli.ts (launcher); the two look alike.
 
-And 6 more candidates.
+And 4 more candidates.
 
 ## Generated, never hand-edited
 
@@ -113,13 +121,13 @@ Read those in order to follow one pull request end to end.
 ## What this map cannot see
 
 - 8 imports could not be resolved: `packages/compact/scripts/sweep-band.mjs` imports a path built at run time; `packages/launcher/scripts/build.mjs` imports a path built at run time; `packages/launcher/src/serve.ts` imports a path built at run time, twice; and 4 more.
-- 8 writes and 12 reads use paths built at run time and are not named here.
+- 8 writes and 11 reads use paths built at run time and are not named here.
 - 8 writes and 107 reads go to a path their caller passes, not to this repository.
 - 9 reads go to the directory the command is run in (catalog/ and fixtures/), not to this repository.
 - 7 reads go to the directory the command is run in (fixtures/, ghost and packages/) or a path their caller passes, not to this repository.
 - 3 writes go to a temporary directory, not to this repository.
 - 1 write goes to the directory the command is run in (film), a temporary directory or a path its caller passes, not to this repository.
-- 58 commands are built at run time and not followed, 54 of them in tests.
+- 62 commands are built at run time and not followed, 58 of them in tests.
 - There are a Dockerfile that a workflow builds and none pushes and Docker MCP Catalog entries at catalog/server.vibe.yaml and catalog/server.yaml; what ships from them goes from outside this repository, and is not on this page.
 
 Regenerate with `npx --yes @dogfood-lab/atlas map`.
