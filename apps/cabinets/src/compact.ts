@@ -1662,10 +1662,12 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
 
     const isLive = () => sim.phase !== 'over';
     if (isLive()) {
-      let bestAnnouncement: { prio: number; text: string } | null = null;
+      let bestText: string | null = null;
+      let bestPrio = -1;
       const noteCandidate = (cand: { prio: number; text: string } | null): void => {
-        if (cand && (!bestAnnouncement || cand.prio > bestAnnouncement.prio)) {
-          bestAnnouncement = cand;
+        if (cand && cand.prio > bestPrio) {
+          bestPrio = cand.prio;
+          bestText = cand.text;
         }
       };
       accumScaled += Math.round(clamped * 60);
@@ -1716,8 +1718,8 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
 
       if (!isLive()) {
         populateEndCard();
-      } else if (bestAnnouncement && liveStatus.textContent !== bestAnnouncement.text) {
-        liveStatus.textContent = bestAnnouncement.text;
+      } else if (bestText !== null && liveStatus.textContent !== bestText) {
+        liveStatus.textContent = bestText;
       }
     }
 
