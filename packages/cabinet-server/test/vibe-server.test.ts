@@ -75,6 +75,13 @@ describe('the environment overrides', () => {
     expect(quiet.notes).toEqual([]);
     expect(quiet.opts).toEqual({ seed: 7, tier: 2, bot: 'typist:30' });
 
+    const trimmed = vibeEnv({
+      CABINET_TAPES: '  /tapes \r\n',
+      CABINET_BOT: '  typist:30 \n',
+    });
+    expect(trimmed.notes).toEqual([]);
+    expect(trimmed.opts).toEqual({ tapesDir: '/tapes', bot: 'typist:30' });
+
     // In range, parsed, and silent at the edges of the band.
     for (const tier of ['0', '3']) {
       expect(vibeEnv({ CABINET_TIER: tier }).notes).toEqual([]);

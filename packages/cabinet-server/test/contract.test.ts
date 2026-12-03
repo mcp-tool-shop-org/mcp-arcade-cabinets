@@ -230,6 +230,12 @@ describe('tools.vibe.json', () => {
     for (const name of ['product', 'ask', 'react'] as const) {
       expect(vibeToolDef(name).annotations.readOnlyHint, name).toBe(false);
     }
+    expect(vibeToolDef('ask').description).toContain('naming the rule it broke');
+    expect(vibeToolDef('ask').description).not.toContain('in one word');
+    expect(vibeToolDef('react').description).toContain('level currently being typed');
+    expect(vibeToolDef('react').inputSchema.properties.about?.description).toContain(
+      'level being typed',
+    );
   });
 
   it("bounds every box at the gate's own ceiling, not at twice it", () => {

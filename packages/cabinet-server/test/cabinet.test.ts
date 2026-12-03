@@ -539,6 +539,7 @@ describe('the boundary', () => {
     for (const bad of [42, undefined, null, {}]) {
       const r = cab.call('say', { lead: 'beat', text: bad });
       expect(r.isError).toBe(true);
+      expect(r.content[0]!.text).toBe('text must be words; it is the line the boss says');
     }
     expect(sayCalled).toBe(false);
     expect(cab.log).toHaveLength(2);

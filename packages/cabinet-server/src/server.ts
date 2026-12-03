@@ -26,7 +26,17 @@ import { loadTape, TapeError, type Tape } from '@mcp-arcade-cabinets/tape-core';
 
 import { createCabinet, type Cabinet, type TapeSource } from './cabinet';
 import { assertCatalogTools, CONTRACT, parseCatalogListing, type ToolDef } from './contract';
-import { leverRows, SEED_NOTE, setEnv, STOP_NOTE, tierNote, VARIABLE_ROWS, wholeEnv } from './env';
+import {
+  hasControlChars,
+  leverRows,
+  SEED_NOTE,
+  setEnv,
+  STOP_NOTE,
+  tierNote,
+  trimmedEnv,
+  VARIABLE_ROWS,
+  wholeEnv,
+} from './env';
 import { hostForRound, tapeCards, type Live } from './host';
 import { createStepFaults, guardStep, isStuck } from './step-guard';
 import { BAD_PAYLOAD, speakLine, voiceHealth, type SpeakAnswer } from './voice';
@@ -304,10 +314,10 @@ export function headlessRound(opts: HeadlessOpts = {}) {
   // Owned here rather than by `startStdio`, because the cabinet is built here
   // and the tools have to be able to read the count.
   const faults = createStepFaults();
+  const rawToken = opts.voiceToken?.trim();
+  const voiceToken = rawToken && !hasControlChars(rawToken) ? rawToken : undefined;
   const rawVoiceUrl = opts.voiceUrl === undefined ? DEFAULT_VOICE_URL : opts.voiceUrl;
-  const voiceUrl = rawVoiceUrl
-    ? voiceUrlOf(rawVoiceUrl.trim(), Boolean(opts.voiceToken?.trim()))
-    : null;
+  const voiceUrl = rawVoiceUrl ? voiceUrlOf(rawVoiceUrl.trim(), Boolean(voiceToken)) : null;
   const note = voiceNotes(warn);
   let speakFaultSaid = false;
   // Whether the worker will speak for us. Probed via authenticated GET /stats
@@ -336,7 +346,7 @@ export function headlessRound(opts: HeadlessOpts = {}) {
   /** A configured worker that answered and turned this cabinet away. */
   let refusedAuth = false;
   const voiceOpts = voiceUrl
-    ? { url: voiceUrl, ...(opts.voiceToken ? { token: opts.voiceToken } : {}) }
+    ? { url: voiceUrl, ...(voiceToken ? { token: voiceToken } : {}) }
     : null;
   const dropWorker = () => {
     workerUp = false;
@@ -515,19 +525,46 @@ function isMetadataOrLinkLocalHost(hostname: string): boolean {
   );
 }
 
-export function voiceUrlOf(raw: string, hasToken = false): string | null {
+export type VoiceUrlReason = 'scheme' | 'credentials' | 'query' | 'blocked-host' | 'https-required';
+
+export const VOICE_URL_NOTES: Record<VoiceUrlReason, string> = {
+  scheme:
+    'the voice url was not understood; name the scheme, http or https, and the cabinet plays silent until then\n',
+  credentials:
+    'the voice url cannot carry credentials; remove user and password, and the cabinet plays silent until then\n',
+  query:
+    'the voice url must be a plain base url without query parameters or fragments, and the cabinet plays silent until then\n',
+  'blocked-host':
+    'the voice url points to a blocked link-local or metadata host, and the cabinet plays silent until then\n',
+  'https-required':
+    'the voice url must use https for a remote worker when a token is set, and the cabinet plays silent until then\n',
+};
+
+export const VOICE_TOKEN_NOTE =
+  'VOICE_TOKEN contains control characters and was ignored; set a single-line bearer token\n';
+
+function diagnoseVoiceUrl(
+  raw: string,
+  hasToken = false,
+): { url: string; reason: null } | { url: null; reason: VoiceUrlReason } {
   try {
     const u = new URL(raw);
-    if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
-    if (u.username !== '' || u.password !== '') return null;
-    if (u.search !== '' || u.hash !== '') return null;
-    if (isMetadataOrLinkLocalHost(u.hostname)) return null;
-    if (hasToken && u.protocol === 'http:' && !isLoopbackHost(u.hostname)) return null;
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return { url: null, reason: 'scheme' };
+    if (u.username !== '' || u.password !== '') return { url: null, reason: 'credentials' };
+    if (u.search !== '' || u.hash !== '') return { url: null, reason: 'query' };
+    if (isMetadataOrLinkLocalHost(u.hostname)) return { url: null, reason: 'blocked-host' };
+    if (hasToken && u.protocol === 'http:' && !isLoopbackHost(u.hostname)) {
+      return { url: null, reason: 'https-required' };
+    }
     const cleanPath = u.pathname.replace(/\/+$/, '');
-    return `${u.origin}${cleanPath}`;
+    return { url: `${u.origin}${cleanPath}`, reason: null };
   } catch {
-    return null;
+    return { url: null, reason: 'scheme' };
   }
+}
+
+export function voiceUrlOf(raw: string, hasToken = false): string | null {
+  return diagnoseVoiceUrl(raw, hasToken).url;
 }
 
 /**
@@ -550,11 +587,12 @@ export function ghostEnv(
   const notes: string[] = [];
   const out: HeadlessOpts = {};
 
-  if (opts.fixture === undefined && setEnv(env.CABINET_FIXTURE)) out.fixture = env.CABINET_FIXTURE;
-  if (opts.tapesDir === undefined && setEnv(env.CABINET_TAPES)) out.tapesDir = env.CABINET_TAPES;
-  if (opts.tapesUserDir === undefined && setEnv(env.CABINET_TAPES_USER)) {
-    out.tapesUserDir = env.CABINET_TAPES_USER;
-  }
+  const fixture = trimmedEnv(env.CABINET_FIXTURE);
+  if (opts.fixture === undefined && fixture !== null) out.fixture = fixture;
+  const tapesDir = trimmedEnv(env.CABINET_TAPES);
+  if (opts.tapesDir === undefined && tapesDir !== null) out.tapesDir = tapesDir;
+  const tapesUserDir = trimmedEnv(env.CABINET_TAPES_USER);
+  if (opts.tapesUserDir === undefined && tapesUserDir !== null) out.tapesUserDir = tapesUserDir;
 
   const seed = wholeEnv(env.CABINET_SEED);
   if (opts.seed === undefined) {
@@ -577,39 +615,35 @@ export function ghostEnv(
     notes.push('CABINET_BOT is read by the typing cabinet only; this cabinet plays its own bot\n');
   }
 
-  // An operator who said nothing about the voice asked for no voice, and
-  // this used to leave `voiceUrl` undefined, which `headlessRound` reads as
-  // 'use the loopback default'. So every start outside the image — every
-  // `npx ... --mcp` — opened a probe at a port nobody had configured, and
-  // `speak` answered that no worker answers, which sends a client and an
-  // operator looking for a worker that was never asked for. The sentence
-  // written for this case, 'the voice is silent on this cabinet', was
-  // reachable only by setting the variable to the empty string. The loopback
-  // route stays exactly one variable away: DEFAULT_VOICE_URL is what
-  // VOICE_URL means when it is set to that bare default, not what silence
-  // means.
+  const envToken = trimmedEnv(env.VOICE_TOKEN);
+  let validEnvToken: string | null = null;
+  if (opts.voiceToken === undefined && envToken !== null) {
+    if (hasControlChars(envToken)) {
+      notes.push(VOICE_TOKEN_NOTE);
+    } else {
+      validEnvToken = envToken;
+      out.voiceToken = envToken;
+    }
+  }
   const hasToken =
-    (typeof opts.voiceToken === 'string' && opts.voiceToken.trim() !== '') ||
-    Boolean(setEnv(env.VOICE_TOKEN));
+    (typeof opts.voiceToken === 'string' &&
+      opts.voiceToken.trim() !== '' &&
+      !hasControlChars(opts.voiceToken.trim())) ||
+    validEnvToken !== null;
 
   if (opts.voiceUrl === undefined && env.VOICE_URL === undefined) out.voiceUrl = null;
   if (opts.voiceUrl === undefined && env.VOICE_URL !== undefined) {
     const raw = env.VOICE_URL.trim();
-    const url = raw === '' ? null : voiceUrlOf(raw, hasToken);
-    // An empty VOICE_URL is the Catalog's own silent default and says
-    // nothing; one that cannot be read says so once and then plays silent.
-    if (raw !== '' && url === null) {
-      // The clause naming the scheme is the whole point of the note. The
-      // shape operators get wrong is a bare `host.docker.internal:7788`, and
-      // a line that said only that the value was wrong gave the operator
-      // most likely to meet it nothing to change. No digit, no path.
-      notes.push(
-        'the voice url was not understood; name the scheme, http or https, and the cabinet plays silent until then\n',
-      );
+    if (raw === '') {
+      out.voiceUrl = null;
+    } else {
+      const diagnosed = diagnoseVoiceUrl(raw, hasToken);
+      if (diagnosed.url === null) {
+        notes.push(VOICE_URL_NOTES[diagnosed.reason]);
+      }
+      out.voiceUrl = diagnosed.url;
     }
-    out.voiceUrl = url;
   }
-  if (opts.voiceToken === undefined && setEnv(env.VOICE_TOKEN)) out.voiceToken = env.VOICE_TOKEN;
 
   return { opts: { ...out, ...opts }, notes };
 }

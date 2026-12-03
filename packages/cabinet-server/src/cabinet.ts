@@ -309,7 +309,7 @@ export function createCabinet(host: CabinetHost, opts: CabinetOpts = {}): Cabine
     const raw = argOf(args, 'text');
     if (typeof raw !== 'string') {
       pushLog({ name: 'say', ok: false });
-      return text('text must be words', true);
+      return text('text must be words; it is the line the boss says', true);
     }
     if (stuck()) {
       pushLog({ name: 'say', ok: false });

@@ -29,6 +29,8 @@ import {
   voiceNotes,
   voiceUrlOf,
   VOICE_NOTES,
+  VOICE_TOKEN_NOTE,
+  VOICE_URL_NOTES,
   type HeadlessOpts,
 } from '../src/server';
 import { vibeEnv, VIBE_SERVER_NAME, vibeTagged } from '../src/server-vibe';
@@ -355,6 +357,54 @@ describe("the shooter's environment overrides", () => {
     expect(ghostEnv({})).toEqual({ opts: { voiceUrl: null }, notes: [] });
     // And the loopback route is still exactly one variable away.
     expect(ghostEnv({ VOICE_URL: DEFAULT_VOICE_URL }).opts.voiceUrl).toBe(DEFAULT_VOICE_URL);
+
+    // Distinct rejection diagnostics per cause (F-a7699745), path-free and digit-free.
+    const cred = ghostEnv({ VOICE_URL: 'http://user:pass@127.0.0.1:7788' });
+    expect(cred.opts.voiceUrl).toBeNull();
+    expect(cred.notes).toEqual([VOICE_URL_NOTES.credentials]);
+
+    const query = ghostEnv({ VOICE_URL: 'http://127.0.0.1:7788?token=abc' });
+    expect(query.opts.voiceUrl).toBeNull();
+    expect(query.notes).toEqual([VOICE_URL_NOTES.query]);
+
+    const blocked = ghostEnv({ VOICE_URL: 'http://169.254.169.254/latest' });
+    expect(blocked.opts.voiceUrl).toBeNull();
+    expect(blocked.notes).toEqual([VOICE_URL_NOTES['blocked-host']]);
+
+    const remoteHttp = ghostEnv({
+      VOICE_URL: 'http://voice.example.com:7788',
+      VOICE_TOKEN: 'secret',
+    });
+    expect(remoteHttp.opts.voiceUrl).toBeNull();
+    expect(remoteHttp.notes).toEqual([VOICE_URL_NOTES['https-required']]);
+
+    for (const note of Object.values(VOICE_URL_NOTES)) {
+      expect(note).not.toMatch(/[/\\]/);
+      expect(note).not.toMatch(/\d/);
+      expect(note.endsWith('\n')).toBe(true);
+    }
+
+    // Trimming env values and rejecting control/newline chars in VOICE_TOKEN (F-ee625842).
+    const trimmed = ghostEnv({
+      CABINET_FIXTURE: '  naive-ndjson \n',
+      CABINET_TAPES: '  /tapes \r\n',
+      CABINET_TAPES_USER: '  /tapes-user\n',
+      VOICE_TOKEN: '  secret-token \n',
+    });
+    expect(trimmed.notes).toEqual([]);
+    expect(trimmed.opts).toEqual({
+      fixture: 'naive-ndjson',
+      tapesDir: '/tapes',
+      tapesUserDir: '/tapes-user',
+      voiceUrl: null,
+      voiceToken: 'secret-token',
+    });
+
+    const badToken = ghostEnv({ VOICE_TOKEN: 'bad\ntoken' });
+    expect(badToken.opts.voiceToken).toBeUndefined();
+    expect(badToken.notes).toEqual([VOICE_TOKEN_NOTE]);
+    expect(VOICE_TOKEN_NOTE).not.toMatch(/[/\\]/);
+    expect(VOICE_TOKEN_NOTE).not.toMatch(/\d/);
   });
 
   it('says every line path-free, with nowhere for an operator mount to be echoed back', () => {

@@ -37,6 +37,7 @@ import {
   setEnv,
   STOP_NOTE,
   tierNote,
+  trimmedEnv,
   VARIABLE_ROWS,
   wholeEnv,
 } from './env';
@@ -237,7 +238,8 @@ export function vibeEnv(
   const out: VibeHeadlessOpts = {};
   const set = setEnv;
 
-  if (opts.tapesDir === undefined && set(env.CABINET_TAPES)) out.tapesDir = env.CABINET_TAPES;
+  const tapesDir = trimmedEnv(env.CABINET_TAPES);
+  if (opts.tapesDir === undefined && tapesDir !== null) out.tapesDir = tapesDir;
   if (set(env.CABINET_TAPES_USER)) {
     notes.push(
       'CABINET_TAPES_USER is read by the shooter cabinet only; this cabinet plays the baked tapes\n',
@@ -284,8 +286,9 @@ export function vibeEnv(
     }
   }
 
-  if (opts.bot === undefined && set(env.CABINET_BOT)) {
-    if (parseBot(env.CABINET_BOT) !== null) out.bot = env.CABINET_BOT;
+  const bot = trimmedEnv(env.CABINET_BOT);
+  if (opts.bot === undefined && bot !== null) {
+    if (parseBot(bot) !== null) out.bot = bot;
     else notes.push(BOT_NOTE);
   }
 
