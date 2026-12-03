@@ -13,6 +13,14 @@ sidebar:
 
 The browser shell opens on a three-cabinet switch (`/mcp-arcade-cabinets/play/#ghost`, `/mcp-arcade-cabinets/play/#vibe`, `/mcp-arcade-cabinets/play/#compact`) and remembers which one you played last. Locally, only Ghost on the Menu and Vibe Typer ship npm launchers (`npx @mcptoolshop/ghost-on-the-menu`, `npx @mcptoolshop/vibe-typer`) and MCP stdio servers (`--mcp`), with the model and voice seats lit; COMPACT! runs in the browser and headless CLI workspace only.
 
+## At a glance
+
+| Cabinet | Browser Route | npm Launcher | MCP Stdio Server | Terminal Test | Handbook |
+| ------- | ------------- | ------------ | ---------------- | ------------- | -------- |
+| **Ghost on the Menu** | [`/play/#ghost`](/mcp-arcade-cabinets/play/#ghost) | `npx @mcptoolshop/ghost-on-the-menu` | `6` tools (`--mcp` / Docker) | `pnpm test:play ghost --fixture naive-ndjson` | [Getting started](./getting-started/) |
+| **Vibe Typer** | [`/play/#vibe`](/mcp-arcade-cabinets/play/#vibe) | `npx @mcptoolshop/vibe-typer` | `4` tools (`--mcp` / Docker `CABINET=vibe`) | `pnpm test:play vibe-typer --tier 0 --bot typist:40` | [Vibe Typer](./vibe-typer/) |
+| **COMPACT!** | [`/play/#compact`](/mcp-arcade-cabinets/play/#compact) | None (browser + workspace only) | None | `pnpm test:play compact --tier 0 --bot tactical` | [COMPACT!](./compact/) |
+
 ## Ghost on the Menu
 
 **Ghost on the Menu** is an arcade shooter where you are the agent. The rig has a task list and you are the model it sends: each call is a recorded bout between an MCP server and an agent, and the cabinet replays it as a round you fly through. The recording is a **tape**, exported by the [mcp-arcade](https://github.com/mcp-tool-shop-org/mcp-arcade) instrument. The cabinet reads the tape and arranges it into a round; it never talks to a server and never touches the instrument's score.

@@ -1,0 +1,70 @@
+---
+import '../styles/global.css';
+import BaseLayout from '@mcptoolshop/site-theme/components/BaseLayout.astro';
+import { config } from '../site-config';
+---
+
+<BaseLayout
+  title={`404 — ${config.title}`}
+  description="Page not found — return to the arcade or jump straight to a cabinet."
+  logoBadge={config.logoBadge}
+  brandName={config.brandName}
+  repoUrl={config.repoUrl}
+  packageUrl="/mcp-arcade-cabinets/#usage"
+  packageLabel={config.packageLabel}
+  footerText={config.footerText}
+  nav={[
+    { href: '/mcp-arcade-cabinets/play/', label: 'Play' },
+    { href: '/mcp-arcade-cabinets/#cabinets', label: 'Cabinets' },
+    { href: '/mcp-arcade-cabinets/#usage', label: 'Play it' },
+    { href: '/mcp-arcade-cabinets/handbook/', label: 'Handbook' },
+  ]}
+>
+  <section class="py-16 md:py-24">
+    <div class="mx-auto max-w-2xl rounded-2xl border border-edge bg-surface-raised p-8 md:p-10">
+      <p class="text-xs font-semibold uppercase tracking-widest text-amber-400">404</p>
+      <h1 class="mt-3 text-3xl font-bold tracking-tight text-heading md:text-4xl">
+        Route not found on the cabinet menu.
+      </h1>
+      <p class="mt-4 text-base text-muted">
+        That path is not wired into the arcade. Jump back to the landing page, launch a cabinet in your browser, or open the handbook.
+      </p>
+
+      <div class="mt-8 flex flex-wrap gap-3">
+        <a
+          href="/mcp-arcade-cabinets/"
+          class="inline-flex rounded-xl bg-action px-5 py-2.5 text-sm font-medium text-action-text hover:bg-action-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+        >
+          Back to the Arcade
+        </a>
+        <a
+          href="/mcp-arcade-cabinets/play/"
+          class="inline-flex rounded-xl border border-edge px-5 py-2.5 text-sm font-medium text-body hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+        >
+          Play in the Browser
+        </a>
+        <a
+          href="/mcp-arcade-cabinets/handbook/"
+          class="inline-flex rounded-xl border border-edge px-5 py-2.5 text-sm font-medium text-body hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+        >
+          Read the Handbook
+        </a>
+      </div>
+
+      <div class="mt-8 border-t border-edge-subtle pt-6">
+        <p class="text-xs font-semibold uppercase tracking-wider text-dim">Direct browser cabinets</p>
+        <ul class="mt-3 flex flex-wrap gap-4 text-sm text-muted">
+          <li>
+            <a href="/mcp-arcade-cabinets/play/#ghost" class="underline hover:text-heading">Ghost on the Menu</a>
+          </li>
+          <li>
+            <a href="/mcp-arcade-cabinets/play/#vibe" class="underline hover:text-heading">Vibe Typer</a>
+          </li>
+          <li>
+            <a href="/mcp-arcade-cabinets/play/#compact" class="underline hover:text-heading">COMPACT!</a>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</BaseLayout>

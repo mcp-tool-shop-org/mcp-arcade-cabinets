@@ -13,6 +13,7 @@ export default defineConfig({
       title: 'MCP Arcade Cabinets',
       description:
         'Three deterministic arcade cabinets on one wire-driven chassis: Ghost on the Menu, Vibe Typer, and COMPACT!.',
+      disable404Route: true,
       favicon: '/favicon.svg',
       head: [
         {

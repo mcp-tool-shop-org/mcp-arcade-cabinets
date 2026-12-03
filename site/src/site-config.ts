@@ -56,6 +56,36 @@ export const config: SiteConfig = {
       ],
     },
     {
+      kind: 'data-table',
+      id: 'at-a-glance',
+      title: 'At a glance',
+      subtitle: 'Browser hash routes, npm launchers, MCP stdio servers, and terminal play-through commands across all three cabinets.',
+      columns: ['Cabinet', 'Browser Route', 'npm Launcher', 'MCP Stdio Server', 'Terminal Test'],
+      rows: [
+        [
+          'Ghost on the Menu',
+          '/mcp-arcade-cabinets/play/#ghost',
+          'npx @mcptoolshop/ghost-on-the-menu',
+          'Yes — 6 tools (--mcp / Docker)',
+          'pnpm test:play ghost --fixture naive-ndjson',
+        ],
+        [
+          'Vibe Typer',
+          '/mcp-arcade-cabinets/play/#vibe',
+          'npx @mcptoolshop/vibe-typer',
+          'Yes — 4 tools (--mcp / Docker CABINET=vibe)',
+          'pnpm test:play vibe-typer --tier 0 --bot typist:40',
+        ],
+        [
+          'COMPACT!',
+          '/mcp-arcade-cabinets/play/#compact',
+          'None (browser + workspace only)',
+          'None',
+          'pnpm test:play compact --tier 0 --bot tactical',
+        ],
+      ],
+    },
+    {
       kind: 'features',
       id: 'chassis',
       title: 'Shared chassis',
