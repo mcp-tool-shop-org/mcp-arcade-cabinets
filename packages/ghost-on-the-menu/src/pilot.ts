@@ -166,6 +166,7 @@ export function defaultPilotModel(names: readonly string[]): string {
 export interface OllamaOpts {
   url: string;
   model: string;
+  fetchImpl?: typeof fetch;
 }
 
 /**
@@ -450,9 +451,10 @@ async function generate(
   budget: { think: boolean | 'low'; num_predict: number; timeoutMs: number },
 ): Promise<{ response: string; thinking: string }> {
   const targetUrl = validateOllamaUrl(opts.url);
+  const doFetch = opts.fetchImpl ?? fetch;
   let res: Response;
   try {
-    res = await fetch(targetUrl, {
+    res = await doFetch(targetUrl, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({

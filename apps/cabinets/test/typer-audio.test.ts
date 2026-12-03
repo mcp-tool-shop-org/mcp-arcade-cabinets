@@ -133,7 +133,7 @@ class RecordingContext {
     return { duration: frames / this.sampleRate, getChannelData: () => data };
   }
 
-  decodeAudioData() {
+  decodeAudioData(): Promise<AudioBuffer> {
     return Promise.reject(new Error('no decoder here'));
   }
 
