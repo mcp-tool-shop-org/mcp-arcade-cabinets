@@ -18,9 +18,17 @@
 import os from 'node:os';
 import path from 'node:path';
 
-import { cliError, die, isMain, parseArgv, readJsonFile, runMain } from './lib/cli.mjs';
+import {
+  cliError,
+  die,
+  isMain,
+  parseArgv,
+  readJsonFile,
+  resolveOverlayDir,
+  runMain,
+} from './lib/cli.mjs';
 import { bundleModule } from './lib/bundle.mjs';
-import { overlayDir, resolveTapeFile, tapeRoster } from './play.mjs';
+import { resolveTapeFile, tapeRoster } from './play.mjs';
 
 const USAGE = `usage: pnpm transcript vibe-typer [--tier 0|1|2|3] [--seed n] [--level n] [--endless yes|no]
                                   [--bot idle|perfect|typist:wpm[:rate]] [--stack name] [--all-levels] [--tapes dir]
@@ -224,7 +232,8 @@ async function vibe(flags, selfCheck) {
   const levels = flags['all-levels']
     ? listed.map((_, i) => i)
     : [requireInt(flags.level, 'level', 0, Math.max(0, listed.length - 1)) ?? 0];
-  const tapes = flags.tapes ? String(flags.tapes) : path.resolve('fixtures/tapes');
+  const tapes =
+    flags.tapes !== undefined ? resolveOverlayDir(flags, {}) : path.resolve('fixtures/tapes');
   const integration = m.integrationFrom(tapes);
   const bot = selfCheck ? 'typist:90' : (flags.bot ?? 'typist:40');
 
@@ -314,7 +323,7 @@ async function ghostEndless(flags, g, loadTape, overlay) {
 }
 
 async function ghost(flags) {
-  const overlay = overlayDir(flags);
+  const overlay = resolveOverlayDir(flags);
   const fixture = flags.fixture ?? 'naive-ndjson';
   const endless = requireYesNo(flags.endless, 'endless');
   const tapeFile = resolveTapeFile(fixture, overlay);
@@ -402,6 +411,10 @@ async function ghost(flags) {
     said.push(state.scene.line);
     rows.push(`${clock(state.t)}  scene       ${state.scene.line}`);
   }
+  if (state.scene && state.scene.ending) {
+    said.push(state.scene.ending);
+    rows.push(`${clock(state.t)}  ending      ${state.scene.ending}`);
+  }
   for (const row of rows) console.log(row);
   console.log(
     `end: ${overrun ? 'time (overrun)' : (state.ended ?? 'clear')} · lamps ${state.lives} of ${state.maxLives}`,
@@ -412,7 +425,12 @@ async function ghost(flags) {
   }
   const leaks = leaksIn(said);
   for (const leak of leaks) console.error(`leak: ${leak}`);
-  return leaks.length > 0 ? 1 : 0;
+  if (overrun) {
+    console.error(
+      `overrun: the round did not end after ${ticks} frames (clock ${state.t.toFixed(1)})`,
+    );
+  }
+  return leaks.length > 0 || overrun ? 1 : 0;
 }
 
 /** One COMPACT! run, printed as zero-digit diegetic events plus the closing board. */

@@ -12,6 +12,7 @@ import {
   SPRITE_FILL,
   SPRITE_KEYS,
 } from '../src/index';
+import { fitLines } from '../src/render';
 import { PARKING_Y } from '../src/types';
 import type { Beat, Boss, DrawContext, Round, SpriteClass } from '../src/types';
 
@@ -510,6 +511,15 @@ describe('the bezel says what is live, and the scene says how it ended', () => {
     for (const r of rects) {
       expect(r.w).toBeGreaterThan(0);
       expect(r.h).toBeGreaterThan(0);
+    }
+  });
+
+  it('clamps non-positive or NaN fontPx in fitLines so long text still wraps (F-742e5443)', () => {
+    const longText = 'word '.repeat(250).trim();
+    for (const px of [0, -8, Number.NaN]) {
+      const lines = fitLines(longText, px, 2);
+      expect(lines).toHaveLength(2);
+      expect(lines[1]).toMatch(/…$/);
     }
   });
 });

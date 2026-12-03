@@ -42,6 +42,7 @@ import path from 'node:path';
 
 import { cliError, die, isMain, parseArgv, requireHttpUrl, runMain } from './lib/cli.mjs';
 import { bundleModule } from './lib/bundle.mjs';
+import { SKIP_MODEL, sitModels, skipSentence } from './lib/models.mjs';
 
 const USAGE = `usage: pnpm sit --cabinet vibe-typer [--seat none|pull|mcp] [--model a:cloud,b:cloud]
           [--levels 3] [--tier 0|1|2|3] [--bot perfect|typist:wpm[:rate]] [--seed n]
@@ -132,11 +133,17 @@ export async function main(argv) {
   const voiceUrl = requireHttpUrl(args['voice-url'] ?? DEFAULT_VOICE_URL, '--voice-url');
   const botSpec = args.bot ?? 'perfect';
   const ollama = requireHttpUrl(args.ollama ?? 'http://127.0.0.1:11434', '--ollama');
-  const models = String(args.model ?? 'qwen3-coder:480b-cloud')
+  const rawModels = String(args.model ?? 'qwen2.5:7b-instruct')
     .split(',')
     .map((m) => m.trim())
     .filter((m) => m !== '');
-  if (models.length === 0) {
+  if (seatKind !== 'none') {
+    for (const m of rawModels) {
+      if (SKIP_MODEL.test(m)) console.log(skipSentence(m));
+    }
+  }
+  const models = seatKind === 'none' ? [] : sitModels(rawModels);
+  if (seatKind !== 'none' && models.length === 0) {
     console.log('no model named, nothing to sit');
     return;
   }
@@ -169,7 +176,8 @@ export async function main(argv) {
   //
   // The worker is asked once, before anything plays. `auto` is on when it
   // answers and off, said plainly, when it does not.
-  const health = voiceArg === 'off' ? null : await cs.voiceHealth({ url: voiceUrl });
+  const health =
+    voiceArg === 'off' ? null : await cs.voiceHealth({ url: voiceUrl }).catch(() => null);
   const voiceOn = voiceArg === 'on' || (voiceArg === 'auto' && health !== null);
   if (voiceArg !== 'off' && !health) {
     console.log(
@@ -409,7 +417,7 @@ export async function main(argv) {
       let answer;
       try {
         answer = await cs.askEndlessFor(view, {
-          anthropicKey: process.env.ANTHROPIC_API_KEY ?? null,
+          anthropicKey: process.env.ANTHROPIC_API_KEY?.trim() || null,
           ollamaUrl: `${ollama}/api/chat`,
           models: [model],
         });

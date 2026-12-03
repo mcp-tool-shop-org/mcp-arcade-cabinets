@@ -2962,4 +2962,15 @@ describe('the veil that lands', () => {
     }
     expect(DEFAULT_PATTERNS.voice.blind.length).toBeGreaterThanOrEqual(4);
   });
+
+  it('falls back to rung.lamps when opts.lives is non-finite (F-742e5443)', () => {
+    const r = roundOf({ tapeId: 'bout_lives_nan', duration: 10, tier: 1 });
+    const rungLamps = DEFAULT_PATTERNS.ladder.rungs.find((x) => x.tier === 1)!.lamps;
+    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      const state = createRoundState(r, { lives: bad });
+      expect(Number.isFinite(state.lives)).toBe(true);
+      expect(state.lives).toBe(rungLamps);
+      expect(state.maxLives).toBe(rungLamps);
+    }
+  });
 });

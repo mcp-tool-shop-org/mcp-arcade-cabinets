@@ -580,7 +580,9 @@ export function createRoundState(round: Round, opts: RoundStateOpts = {}): Round
   const patterns = attachedPatterns(round);
   attachPatterns(round, patterns);
   const rung = rungOf(patterns, round.tier);
-  const lamps = Math.max(1, Math.floor(opts.lives ?? rung.lamps));
+  const rawLives =
+    opts.lives !== undefined && Number.isFinite(opts.lives) ? opts.lives : rung.lamps;
+  const lamps = Math.max(1, Math.floor(rawLives));
   const player = patterns.player;
   const fogBeats: { t: number; x: number }[] = [];
   const enemies: Enemy[] = [];

@@ -8,7 +8,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { describe, expect, it, vi } from 'vitest';
 
-import { cliError, isMain, parseArgv, readJsonFile, requirePort } from '../lib/cli.mjs';
+import {
+  cliError,
+  isMain,
+  parseArgv,
+  readJsonFile,
+  requireHttpUrl,
+  requirePort,
+} from '../lib/cli.mjs';
 
 const SCRIPTS = fileURLToPath(new URL('..', import.meta.url));
 const selfUrl = pathToFileURL(path.join(SCRIPTS, 'play.mjs')).href;
@@ -126,5 +133,21 @@ describe('readJsonFile names the file, never a stack (F-df9afb08)', () => {
   it('cliError carries its exit code', () => {
     expect(cliError('nope').exitCode).toBe(2);
     expect(cliError('nope', 1).exitCode).toBe(1);
+  });
+
+  it('requireHttpUrl blocks IPv6 link-local and mapped metadata hosts while allowing ::1 (F-e2947051)', () => {
+    expect(requireHttpUrl('http://[::1]:11434/', '--ollama')).toBe('http://[::1]:11434');
+    for (const bad of [
+      'http://[fe80::1]:11434',
+      'http://[febf::1]/',
+      'http://[::ffff:169.254.169.254]/',
+      'http://[::ffff:a9fe:a9fe]/',
+      'http://169.254.169.254/',
+      'http://metadata.google.internal/',
+    ]) {
+      const { codes, stderr } = holdExit(() => requireHttpUrl(bad, '--ollama'));
+      expect(codes[0], bad).toBe(2);
+      expect(stderr, bad).toMatch(/not allowed/);
+    }
   });
 });

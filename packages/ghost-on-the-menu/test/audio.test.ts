@@ -666,4 +666,13 @@ describe('finished oscillators do not pile up', () => {
     out.setMuted(true);
     expect(disconnects, 'the whole round was retained').toBeLessThanOrEqual(perShot);
   });
+
+  it('returns rootHz in bar() when scale is empty instead of propagating NaN (F-bd7979a8)', () => {
+    const notes = bar({ ...DEFAULT_MUSIC, scale: [] }, 'poison', 0);
+    expect(notes.length).toBeGreaterThan(0);
+    for (const note of notes) {
+      expect(Number.isFinite(note.freq)).toBe(true);
+      expect(note.freq).toBe(DEFAULT_MUSIC.rootHz);
+    }
+  });
 });

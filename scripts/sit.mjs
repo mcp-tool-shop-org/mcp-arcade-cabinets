@@ -14,10 +14,21 @@
 // prompt path, kept so the old numbers stay reproducible. Nothing here sees
 // a fact. A development tool: nothing here is a test, nothing is on screen.
 import path from 'node:path';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 
-import { cliError, die, isMain, parseArgv, requireHttpUrl, runMain } from './lib/cli.mjs';
+import {
+  cliError,
+  die,
+  isMain,
+  parseArgv,
+  requireHttpUrl,
+  resolveOverlayDir,
+  runMain,
+} from './lib/cli.mjs';
 import { bundleModule } from './lib/bundle.mjs';
+import { SKIP_MODEL, isCloudTag, sitModels, skipSentence } from './lib/models.mjs';
+
+export { SKIP_MODEL, isCloudTag, sitModels, skipSentence };
 
 const USAGE = `usage: pnpm sit [--model a:cloud,b:cloud] [--fixture name] [--tier 0|1|2|3] [--bot idle|sweeper|reader]
           [--seat mcp|prompt] [--constrain on|off] [--say on|off] [--voice auto|on|off]
@@ -39,31 +50,44 @@ const FLAGS = new Set([
   'voice-url',
   'tapes',
 ]);
-/** Same needles as ghost-on-the-menu listPilotModels. Never POST these. */
-export const SKIP_MODEL =
-  /embed|nomic|translategemma|jam-ft|grader|aya-expanse|qwen3\.6:latest|deepseek-v3\.1|qwen3-coder:480b|glm-4\.6/i;
 
 const MAX_TICKS = 30 * 60 * 10;
 
-function listTapeNames(dir) {
+function listTapeNames(dir, required = false) {
+  let st;
   try {
-    return readdirSync(dir)
-      .filter((f) => f.endsWith('.tape.json'))
-      .map((f) => f.replace(/\.tape\.json$/, ''));
-  } catch {
+    st = statSync(dir);
+  } catch (err) {
+    if (required) {
+      const code = err && typeof err === 'object' ? err.code : '';
+      const why = code === 'ENOTDIR' ? 'is not a directory' : 'does not exist or is unreadable';
+      throw cliError(`tapes directory ${why} (${dir})`, 2);
+    }
     return [];
   }
+  if (!st.isDirectory()) {
+    if (required) throw cliError(`tapes path is not a directory (${dir})`, 2);
+    return [];
+  }
+  let files;
+  try {
+    files = readdirSync(dir);
+  } catch {
+    if (required) throw cliError(`tapes directory is unreadable (${dir})`, 2);
+    return [];
+  }
+  return files.filter((f) => f.endsWith('.tape.json')).map((f) => f.replace(/\.tape\.json$/, ''));
 }
 
 /** `--tapes` wins; else `CABINET_TAPES_USER`. Overlay adds to the baked twenty. */
 export function overlayDir(flags = {}, env = process.env) {
-  if (flags && flags.tapes) return String(flags.tapes);
-  return env.CABINET_TAPES_USER ? String(env.CABINET_TAPES_USER) : '';
+  if (flags && flags.tapes !== undefined) return String(flags.tapes).trim();
+  return env.CABINET_TAPES_USER ? String(env.CABINET_TAPES_USER).trim() : '';
 }
 
 export function tapeRoster(overlay) {
   const names = new Set(listTapeNames(path.resolve('fixtures/tapes')));
-  if (overlay) for (const n of listTapeNames(overlay)) names.add(n);
+  if (overlay) for (const n of listTapeNames(overlay, true)) names.add(n);
   return [...names].sort();
 }
 
@@ -103,22 +127,6 @@ export function parseTapeFile(file, name) {
   }
 }
 
-export function isCloudTag(name) {
-  return /:cloud$|-cloud$/.test(String(name ?? ''));
-}
-
-/** Cloud tags first. SKIP_MODEL never listed, so it is never POSTed. */
-export function sitModels(names) {
-  const keep = [...(names ?? [])].filter((n) => String(n).trim() !== '' && !SKIP_MODEL.test(n));
-  keep.sort((a, b) => {
-    const ac = isCloudTag(a) ? 0 : 1;
-    const bc = isCloudTag(b) ? 0 : 1;
-    if (ac !== bc) return ac - bc;
-    return String(a).localeCompare(String(b));
-  });
-  return keep;
-}
-
 export function nextVerbLine(prefetchAdmitted, thisBeatAsked) {
   return `next-verb: ${Number(prefetchAdmitted) || 0} prefetch-admitted / ${Number(thisBeatAsked) || 0} this-beat-asked`;
 }
@@ -136,12 +144,34 @@ export function cloudLine(listed) {
   return 'cloud: listed Cloud tags first, SKIP_MODEL never POSTed';
 }
 
-export function skipSentence(name) {
-  return `${name} is SKIP_MODEL, never POSTed`;
-}
-
 export function emptyRosterSentence() {
   return 'empty roster is no-seat';
+}
+
+/** Deadline until which the active boss fires (matches sim.ts driveBoss). */
+export function bossFireUntil(round, wave, bossKindFor) {
+  const bounds = round?.waveBounds ?? [];
+  let last = -1;
+  for (let i = bounds.length - 1; i >= 0; i -= 1) {
+    if (bossKindFor(bounds[i].atom)) {
+      last = i;
+      break;
+    }
+  }
+  const onMidboss = Boolean(round?.flavor?.midboss) && (last < 0 || wave < last);
+  if (onMidboss) {
+    return last >= 0 ? (bounds[last]?.t0 ?? round.duration) : round.duration;
+  }
+  return bounds[wave]?.t1 ?? round.duration;
+}
+
+/** True only when a cleared bossIntent reflects an executed fire beat, not dropBossVerbs. */
+export function shouldRecordSpentFire({ had, state, before, round, bossFires, bossKindFor }) {
+  if (had === null || state.bossIntent !== null || !before || !state.boss?.alive || state.scene) {
+    return false;
+  }
+  if (!bossFires) return false;
+  return state.t < bossFireUntil(round, state.wave, bossKindFor);
 }
 
 /**
@@ -211,8 +241,8 @@ async function main() {
     die(`unknown say ${sayRaw}; use on or off`);
   }
   const speed = Number(args.speed ?? 1);
-  if (!Number.isFinite(speed) || speed <= 0) {
-    die(`speed must be a positive number (got ${args.speed})`);
+  if (!Number.isFinite(speed) || speed < 0.05 || speed > 100) {
+    die(`speed must be 0.05..100 (got ${args.speed})`);
   }
   const ollama = requireHttpUrl(args.ollama ?? 'http://127.0.0.1:11434', '--ollama');
   const voiceUrl = requireHttpUrl(args['voice-url'] ?? 'http://127.0.0.1:7788', '--voice-url');
@@ -229,7 +259,7 @@ async function main() {
     console.log(emptyRosterSentence());
     process.exit(0);
   }
-  const overlay = overlayDir(args);
+  const overlay = resolveOverlayDir(args);
   const fixture = args.fixture ?? 'naive-ndjson';
   const tapeFile = resolveTapeFile(fixture, overlay);
   if (!tapeFile) {
@@ -386,7 +416,8 @@ async function main() {
     const live = { round, state, input: { left: false, right: false, fire: false } };
     // The voice (G15): the worker speaks and receipts each line one beat
     // ahead; here nothing plays, the voicer only records when it would have.
-    const health = voiceArg === 'off' ? null : await cs.voiceHealth({ url: voiceUrl });
+    const health =
+      voiceArg === 'off' ? null : await cs.voiceHealth({ url: voiceUrl }).catch(() => null);
     const voiceOn = voiceArg === 'on' || (voiceArg === 'auto' && health !== null);
     const takes = [];
     let spokenSpawn = '';
@@ -443,7 +474,7 @@ async function main() {
     let sayAt = Number.NEGATIVE_INFINITY;
     let sayCount = 0;
     const sayOpts = {
-      anthropicKey: process.env.ANTHROPIC_API_KEY ?? null,
+      anthropicKey: process.env.ANTHROPIC_API_KEY?.trim() || null,
       ollamaUrl: `${ollama}/api/chat`,
       models: [model],
     };
@@ -495,6 +526,7 @@ async function main() {
     console.log(
       `warm-up ${Date.now() - w0}ms: ${warm.error ? warm.error : warm.intent ? `fire ${warm.intent}` : warm.badCall ? 'bad verb' : warm.suppressed ? 'suppressed' : 'no call'}${warm.low ? ' (low think)' : ''}`,
     );
+    const bossFires = Boolean(patterns.ladder.rungs.find((r) => r.tier === round.tier)?.bossFires);
     const wall0 = Date.now();
     const spent = [];
     let ticks = 0;
@@ -511,11 +543,20 @@ async function main() {
       const had = state.bossIntent;
       const before = state.boss ? { x: state.boss.x, shots: state.enemyShots.length } : null;
       g.stepRound(state, live.input, DT);
-      if (had !== null && state.bossIntent === null && before && state.boss) {
+      if (
+        shouldRecordSpentFire({
+          had,
+          state,
+          before,
+          round,
+          bossFires,
+          bossKindFor: g.bossKindFor,
+        })
+      ) {
         spent.push({
           t: state.t,
           intent: had,
-          added: state.enemyShots.length - before.shots,
+          added: Math.max(0, state.enemyShots.length - before.shots),
           x: before.x,
           fog: state.fog !== null,
         });

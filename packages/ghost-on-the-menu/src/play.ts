@@ -6,7 +6,7 @@
 // reader reads order, class and member count from the Round, which is what
 // a player can see. The reader is the acceptance bot: winning is a scene.
 
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -382,6 +382,27 @@ function resolveFixtureFile(fixture: string, tapes?: string): string {
   return path.resolve(TAPES_DIR, `${fixture}.tape.json`);
 }
 
+function verifyTapesDir(tapes?: string): string | null {
+  const dir = tapes?.trim();
+  if (!dir) return null;
+  let st;
+  try {
+    st = statSync(path.resolve(dir));
+  } catch (err) {
+    const code = errCode(err);
+    if (code === 'ENOENT') return 'the tapes directory is missing';
+    if (code === 'ENOTDIR') return 'the tapes path is not a directory';
+    return 'the tapes directory is unreadable';
+  }
+  if (!st.isDirectory()) return 'the tapes path is not a directory';
+  try {
+    readdirSync(path.resolve(dir));
+  } catch {
+    return 'the tapes directory is unreadable';
+  }
+  return null;
+}
+
 /** Every tape on disk, by name. The endless roster; a load failure names the file. */
 export function loadRoster(dir = TAPES_DIR, overlay?: string): EndlessTape[] {
   const byName = new Map<string, EndlessTape>();
@@ -389,6 +410,9 @@ export function loadRoster(dir = TAPES_DIR, overlay?: string): EndlessTape[] {
     const root = path.resolve(target);
     let files: string[];
     try {
+      if (!statSync(root).isDirectory()) {
+        throw Object.assign(new Error('not a directory'), { code: 'ENOTDIR' });
+      }
       files = readdirSync(root).sort();
     } catch (err) {
       if (required) throw err;
@@ -405,7 +429,7 @@ export function loadRoster(dir = TAPES_DIR, overlay?: string): EndlessTape[] {
   };
   readDir(dir, true);
   const extra = overlay?.trim();
-  if (extra) readDir(extra, false);
+  if (extra) readDir(extra, true);
   return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -476,6 +500,8 @@ export async function play(args: PlayArgs = {}): Promise<Transcript> {
     if (bot === null) {
       return loadFail('endless', `unknown bot ${args.bot}; use idle, sweeper or reader`);
     }
+    const overlayErr = verifyTapesDir(args.tapes);
+    if (overlayErr) return loadFail('endless', overlayErr);
     let roster: EndlessTape[];
     try {
       roster = loadRoster(TAPES_DIR, args.tapes);
@@ -505,6 +531,8 @@ export async function play(args: PlayArgs = {}): Promise<Transcript> {
   if (fixture.trim() === '' || /[\\/]/.test(fixture) || fixture.includes('\0')) {
     return loadFail(fixture, 'invalid name: no slashes');
   }
+  const overlayErr = verifyTapesDir(args.tapes);
+  if (overlayErr) return loadFail(fixture, overlayErr);
   const file = resolveFixtureFile(fixture, args.tapes);
   let raw: string;
   try {

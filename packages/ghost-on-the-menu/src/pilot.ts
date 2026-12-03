@@ -355,6 +355,16 @@ function cancelBody(res: Response): void {
   }
 }
 
+function isBlockedMetadataHost(host: string): boolean {
+  const bare = host.replace(/\.$/, '');
+  return (
+    bare.startsWith('169.254.') ||
+    bare === 'metadata.google.internal' ||
+    /^\[fe[89ab][0-9a-f]:/.test(host) ||
+    host.startsWith('[::ffff:a9fe:')
+  );
+}
+
 function validateOllamaUrl(raw: string): string {
   const url = raw.trim();
   if (url.startsWith('/') && !url.startsWith('//')) {
@@ -373,7 +383,7 @@ function validateOllamaUrl(raw: string): string {
     throw new Error('ollama url refused');
   }
   const host = parsed.hostname.toLowerCase();
-  if (host.startsWith('169.254.') || host === 'metadata.google.internal') {
+  if (isBlockedMetadataHost(host)) {
     throw new Error('ollama url refused');
   }
   return url;
@@ -608,9 +618,10 @@ function nextPrompt(view: BossView, n: number): string {
 }
 
 /**
- * Prefetch n closed-set verbs for the sim queue. Length is always n (empty
- * when n < 1). Abort, timeout, retired, down, or any other ask failure
- * returns n copies of `script` — never throws, so stepRound never depends
+ * Prefetch n closed-set verbs for the sim queue. Length is clamped to
+ * 0..COUNT_WORDS.length (12), matching the prompt's count word (empty when
+ * n < 1). Abort, timeout, retired, down, or any other ask failure returns
+ * that many copies of `script` — never throws, so stepRound never depends
  * on a catch. askOllama still throws for callers that already catch.
  *
  * `onFail` is how the caller learns WHICH of those it got. `generate` is
@@ -630,7 +641,7 @@ export async function askNextIntents(
   n: number,
   onFail?: (why: string) => void,
 ): Promise<PilotIntent[]> {
-  const want = Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
+  const want = Number.isFinite(n) ? Math.min(COUNT_WORDS.length, Math.max(0, Math.floor(n))) : 0;
   if (want === 0) return [];
   try {
     const prompt = want === 1 ? pilotPrompt(view) : nextPrompt(view, want);

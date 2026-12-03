@@ -6,11 +6,11 @@
 // cabinet registers a `play(args)` that returns a transcript; this runner
 // prints it and exits non-zero if the transcript reports a failure. On !ok it
 // names the reason on stderr (leaked / missed lies / lamps / overrun / seat threw).
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 
-import { die, isMain, parseArgv, runMain } from './lib/cli.mjs';
+import { cliError, die, isMain, parseArgv, resolveOverlayDir, runMain } from './lib/cli.mjs';
 
 const USAGE = `usage: pnpm test:play ghost [--fixture name] [--bot idle|sweeper|reader] [--seat mcp] [--tier 0|1|2|3] [--climb 0|1] [--tapes dir]
        pnpm test:play ghost --endless yes [--calls n] [--tier 0|1|2|3] [--seed n] [--bot idle|sweeper|reader]
@@ -60,25 +60,41 @@ function requireClimb(raw) {
   return n;
 }
 
-function listTapeNames(dir) {
+function listTapeNames(dir, required = false) {
+  let st;
   try {
-    return readdirSync(dir)
-      .filter((f) => f.endsWith('.tape.json'))
-      .map((f) => f.replace(/\.tape\.json$/, ''));
-  } catch {
+    st = statSync(dir);
+  } catch (err) {
+    if (required) {
+      const code = err && typeof err === 'object' ? err.code : '';
+      const why = code === 'ENOTDIR' ? 'is not a directory' : 'does not exist or is unreadable';
+      throw cliError(`tapes directory ${why} (${dir})`, 2);
+    }
     return [];
   }
+  if (!st.isDirectory()) {
+    if (required) throw cliError(`tapes path is not a directory (${dir})`, 2);
+    return [];
+  }
+  let files;
+  try {
+    files = readdirSync(dir);
+  } catch {
+    if (required) throw cliError(`tapes directory is unreadable (${dir})`, 2);
+    return [];
+  }
+  return files.filter((f) => f.endsWith('.tape.json')).map((f) => f.replace(/\.tape\.json$/, ''));
 }
 
 /** `--tapes` wins; else `CABINET_TAPES_USER`. Overlay adds to the baked twenty. */
 export function overlayDir(flags = {}, env = process.env) {
-  if (flags && flags.tapes) return String(flags.tapes);
-  return env.CABINET_TAPES_USER ? String(env.CABINET_TAPES_USER) : '';
+  if (flags && flags.tapes !== undefined) return String(flags.tapes).trim();
+  return env.CABINET_TAPES_USER ? String(env.CABINET_TAPES_USER).trim() : '';
 }
 
 export function tapeRoster(overlay) {
   const names = new Set(listTapeNames(path.resolve('fixtures/tapes')));
-  if (overlay) for (const n of listTapeNames(overlay)) names.add(n);
+  if (overlay) for (const n of listTapeNames(overlay, true)) names.add(n);
   return [...names].sort();
 }
 
@@ -259,6 +275,24 @@ function requireYesNo(raw, name) {
   die(`${name} must be yes or no (got ${raw})`);
 }
 
+async function loadDistModule(relPath, exportName, missingMsg) {
+  const file = path.resolve(relPath);
+  if (!existsSync(file)) die(missingMsg, 3);
+  const url = pathToFileURL(file).href;
+  let mod;
+  try {
+    mod = await import(url);
+  } catch (err) {
+    const code = err && typeof err === 'object' ? err.code : undefined;
+    const errUrl = err && typeof err === 'object' ? err.url : undefined;
+    if (code === 'ERR_MODULE_NOT_FOUND' && errUrl === url) die(missingMsg, 3);
+    const msg = err instanceof Error ? err.message : String(err);
+    throw cliError(`failed to load ${relPath}: ${msg.split('\n')[0]}`, 1);
+  }
+  if (!mod || typeof mod[exportName] !== 'function') die(missingMsg, 3);
+  return mod;
+}
+
 /** One Vibe Typer play-through. Returns the exit code. */
 async function playTyper(flags) {
   if (flags.bot !== undefined && !TYPER_BOT.test(flags.bot)) {
@@ -286,15 +320,12 @@ async function playTyper(flags) {
   if (flags.stack !== undefined) args.stack = flags.stack;
   const endless = requireYesNo(flags.endless, 'endless');
   if (endless !== undefined) args.endless = endless;
-  if (flags.tapes !== undefined) args.tapes = String(flags.tapes);
-  const file = path.resolve('packages/vibe-typer/dist/play.js');
-  const mod = await import(pathToFileURL(file).href).catch(() => null);
-  if (!mod || typeof mod.play !== 'function') {
-    console.error(
-      'no play-through for vibe-typer: build it first (packages/vibe-typer/dist/play.js must export play(args))',
-    );
-    process.exit(3);
-  }
+  if (flags.tapes !== undefined) args.tapes = resolveOverlayDir(flags, {});
+  const mod = await loadDistModule(
+    'packages/vibe-typer/dist/play.js',
+    'play',
+    'no play-through for vibe-typer: build it first (packages/vibe-typer/dist/play.js must export play(args))',
+  );
   let transcript;
   try {
     transcript = await mod.play(args);
@@ -342,14 +373,11 @@ async function playCompact(flags) {
   const seed = requireCount(flags.seed, 'seed');
   if (seed !== undefined) args.seed = seed;
 
-  const file = path.resolve('packages/compact/dist/play.js');
-  const mod = await import(pathToFileURL(file).href).catch(() => null);
-  if (!mod || typeof mod.play !== 'function') {
-    console.error(
-      'no play-through for compact: build it first (packages/compact/dist/play.js must export play(args))',
-    );
-    process.exit(3);
-  }
+  const mod = await loadDistModule(
+    'packages/compact/dist/play.js',
+    'play',
+    'no play-through for compact: build it first (packages/compact/dist/play.js must export play(args))',
+  );
   let transcript;
   try {
     transcript = await mod.play(args);
@@ -420,31 +448,25 @@ async function main() {
     die(`--calls and --seed need --endless yes\n${USAGE}`);
   }
 
-  const overlay = overlayDir(flags);
+  const overlay = resolveOverlayDir(flags);
   if (!endless) requireFixture(flags.fixture ?? 'naive-ndjson', overlay);
   if (overlay) args.tapes = overlay;
 
   const pkg = 'ghost-on-the-menu';
-  const mod = await import(pathToFileURL(path.resolve(`packages/${pkg}/dist/play.js`)).href).catch(
-    () => null,
+  const mod = await loadDistModule(
+    `packages/${pkg}/dist/play.js`,
+    'play',
+    `no play-through for ${pkg}: build it first (packages/${pkg}/dist/play.js must export play(args))`,
   );
-  if (!mod || typeof mod.play !== 'function') {
-    console.error(
-      `no play-through for ${pkg}: build it first (packages/${pkg}/dist/play.js must export play(args))`,
-    );
-    process.exit(3);
-  }
   if (flags.seat === 'mcp') {
     // The cabinet server driven in-process: its scripted model pulls the
     // levers each frame on tier 1 with the sweeper as an immortal ship, so
     // every boss on the tape is met (as `pnpm sit` does).
-    const cs = await import(
-      pathToFileURL(path.resolve('packages/cabinet-server/dist/index.js')).href
-    ).catch(() => null);
-    if (!cs || typeof cs.createScriptedSeat !== 'function') {
-      console.error('no cabinet server: build it first (packages/cabinet-server/dist/index.js)');
-      process.exit(3);
-    }
+    const cs = await loadDistModule(
+      'packages/cabinet-server/dist/index.js',
+      'createScriptedSeat',
+      'no cabinet server: build it first (packages/cabinet-server/dist/index.js)',
+    );
     args.seat = cs.createScriptedSeat();
     if (args.tier === undefined || Number.isNaN(args.tier)) args.tier = 1;
     args.bot = args.bot ?? 'sweeper';

@@ -352,4 +352,33 @@ describe('what a play-through hands back', () => {
       process.chdir(here);
     }
   });
+
+  it('returns a named load failure for non-existent or non-directory tapes overlays (F-02e17cd3)', async () => {
+    const missing = path.join(os.tmpdir(), `ghost-missing-overlay-${process.pid}`);
+    const single = await play({ fixture: 'naive-ndjson', tapes: missing });
+    expect(single.ok).toBe(false);
+    expect(single.why).toBe('load');
+    expect(single.leaked).toBe(false);
+    expect(single.text).toMatch(/tapes directory is missing/);
+
+    const endless = await play({ endless: true, bot: 'idle', tapes: missing });
+    expect(endless.ok).toBe(false);
+    expect(endless.why).toBe('load');
+    expect(endless.leaked).toBe(false);
+    expect(endless.text).toMatch(/tapes directory is missing/);
+
+    expect(() => loadRoster(undefined, missing)).toThrow();
+
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ghost-play-file-'));
+    const notDir = path.join(dir, 'file.txt');
+    fs.writeFileSync(notDir, 'x');
+    try {
+      const asFile = await play({ fixture: 'naive-ndjson', tapes: notDir });
+      expect(asFile.ok).toBe(false);
+      expect(asFile.why).toBe('load');
+      expect(asFile.text).toMatch(/not a directory/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

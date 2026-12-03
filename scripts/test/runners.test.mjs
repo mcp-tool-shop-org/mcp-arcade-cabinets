@@ -3,7 +3,7 @@
 // terminal. Each case here is red against the code as it stood before the
 // amend wave.
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,15 +13,24 @@ import { describe, expect, it, vi } from 'vitest';
 import { MAX_TICKS, hex, parseTimes, runFrames } from '../film.mjs';
 import { bundleModule } from '../lib/bundle.mjs';
 import { inspectScreen, reportPlay, typerScreenHit, whyFailed } from '../play.mjs';
-import { SKIP_MODEL, sitModels } from '../sit.mjs';
+import { SKIP_MODEL, shouldRecordSpentFire, sitModels } from '../sit.mjs';
 import { chatRow, leaksIn, toastRow } from '../transcript.mjs';
-import { lineFor, venvPython, voiceFor } from '../voice.mjs';
+import {
+  lineFor,
+  parseHealthPayload,
+  parseSpeakPayload,
+  parseStatsPayload,
+  venvPython,
+  voiceAuthHeaders,
+  voiceFor,
+} from '../voice.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
-function run(script, args, timeout = 30000) {
+function run(script, args, timeout = 30000, opts = {}) {
   return spawnSync(process.execPath, [path.join(ROOT, 'scripts', script), ...args], {
-    cwd: ROOT,
+    cwd: opts.cwd ?? ROOT,
+    ...(opts.env ? { env: opts.env } : {}),
     encoding: 'utf8',
     timeout,
   });
@@ -274,6 +283,7 @@ describe('the transcript runner reads a whole run (C-w1-05)', () => {
     const help = run('transcript.mjs', ['--help']);
     expect(help.status, help.stderr).toBe(0);
     expect(help.stdout).toMatch(/usage: pnpm transcript/);
+    expect(help.stdout).toMatch(/pnpm transcript compact/);
     expect(help.stdout).toMatch(/--all-levels/);
     expect(help.stdout).toMatch(/--self-check/);
     const bad = run('transcript.mjs', ['vibe-typer', '--nope', '1']);
@@ -317,6 +327,34 @@ describe('the transcript runner reads a whole run (C-w1-05)', () => {
     const badBot = run('transcript.mjs', ['compact', '--bot', 'nope']);
     expect(badBot.status).toBe(2);
     expect(badBot.stderr).toMatch(/unknown bot nope/);
+  }, 60000);
+
+  it('plays compact with an active bot at tier 1 and rejects inapplicable flags (F-b955d6d7)', () => {
+    const active = run(
+      'transcript.mjs',
+      ['compact', '--tier', '1', '--bot', 'tactical', '--seed', '1'],
+      60000,
+    );
+    expect(active.status, active.stderr).toBe(0);
+    expect(active.stdout).toMatch(/^COMPACT! · tier .+ · bot tactical · seed 1 · code /m);
+    expect(active.stdout).toMatch(
+      /^t\s*\d+\.\d+\s+(epoch|compact|collapse|quarantine|anchor|surge)\s+/m,
+    );
+    expect(active.stdout).toMatch(/^t\s*\d+\.\d+\s+end\s+/m);
+    expect(active.stdout).toMatch(/^window: closed · pieces [1-9]\d*/m);
+    expect(active.stderr).not.toMatch(/leak:/);
+
+    for (const extra of [
+      ['--tapes', 'fixtures/tapes'],
+      ['--all-levels'],
+      ['--level', '0'],
+      ['--stack', 'python'],
+      ['--endless', 'yes'],
+    ]) {
+      const bad = run('transcript.mjs', ['compact', ...extra]);
+      expect(bad.status, extra.join(' ')).toBe(2);
+      expect(bad.stderr, extra.join(' ')).toMatch(/compact takes only --tier, --bot and --seed/);
+    }
   }, 60000);
 });
 
@@ -452,10 +490,120 @@ describe('runner isolation, flag validation, and bug regressions (F-fcd6e836, F-
       ['--ollama', 'ftp://127.0.0.1:11434'],
       ['--voice-url', 'host.docker.internal:7788'],
       ['--cabinet', 'vibe-typer', '--ollama', 'http://user:pass@127.0.0.1:11434'],
+      ['--speed', '1e-12'],
+      ['--speed', '101'],
     ]) {
       const r = run('sit.mjs', args);
       expect(r.status, args.join(' ')).toBe(2);
-      expect(r.stderr, args.join(' ')).toMatch(/http:\/\/|credentials/);
+      expect(r.stderr, args.join(' ')).toMatch(/http:\/\/|credentials|0\.05\.\.100/);
     }
+  });
+
+  it('rejects missing or unreadable --tapes / CABINET_TAPES_USER in CLI runners (F-02e17cd3)', () => {
+    const missing = path.join(os.tmpdir(), `missing-tapes-${process.pid}`);
+    for (const [script, args] of [
+      ['play.mjs', ['ghost', '--tapes', missing, '--fixture', 'naive-ndjson']],
+      ['play.mjs', ['ghost', '--tapes', missing, '--endless', 'yes']],
+      ['sit.mjs', ['--tapes', missing]],
+      ['transcript.mjs', ['ghost', '--tapes', missing]],
+      ['transcript.mjs', ['vibe-typer', '--tapes', missing]],
+    ]) {
+      const r = run(script, args);
+      expect(r.status, `${script} ${args.join(' ')}`).toBe(2);
+      expect(r.stderr, `${script} ${args.join(' ')}`).toMatch(/does not exist/);
+    }
+    const envMissing = run('sit.mjs', [], 8000, {
+      env: { ...process.env, CABINET_TAPES_USER: missing },
+    });
+    expect(envMissing.status).toBe(2);
+    expect(envMissing.stderr).toMatch(/CABINET_TAPES_USER/);
+
+    const envEmpty = run('sit.mjs', ['--fixture', 'nope'], 8000, {
+      env: { ...process.env, CABINET_TAPES_USER: '' },
+    });
+    expect(envEmpty.status).toBe(2);
+    expect(envEmpty.stderr).toMatch(/unknown fixture nope/);
+  });
+
+  it('reports import errors on existing dist modules as exit 1 rather than exit 3 build-it-first (F-16568a65)', () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'play-dist-err-'));
+    try {
+      const missingRes = run('play.mjs', ['compact'], 8000, { cwd: dir });
+      expect(missingRes.status).toBe(3);
+      expect(missingRes.stderr).toMatch(/build it first/);
+
+      const distFile = path.join(dir, 'packages', 'compact', 'dist', 'play.js');
+      mkdirSync(path.dirname(distFile), { recursive: true });
+      writeFileSync(distFile, "throw new Error('broken workspace dep');\n");
+      const failRes = run('play.mjs', ['compact'], 8000, { cwd: dir });
+      expect(failRes.status).toBe(1);
+      expect(failRes.stderr).toMatch(/failed to load .*broken workspace dep/);
+      expect(failRes.stderr).not.toMatch(/build it first/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('filters retired models and avoids retired defaults in sit-vibe.mjs (F-2abb49d3)', () => {
+    const src = readFileSync(path.join(ROOT, 'scripts', 'sit-vibe.mjs'), 'utf8');
+    expect(src).not.toMatch(/qwen3-coder:480b-cloud/);
+    const skipped = run('sit-vibe.mjs', ['--model', 'qwen3-coder:480b-cloud']);
+    expect(skipped.status, skipped.stderr).toBe(0);
+    expect(skipped.stdout).toMatch(/qwen3-coder:480b-cloud is SKIP_MODEL, never POSTed/);
+    expect(skipped.stdout).toMatch(/no model named, nothing to sit/);
+  });
+
+  it('validates voice worker payloads, VOICE_TOKEN headers, and sitMcp fire bounds (F-8cef1a3e, F-d2c6370b)', () => {
+    expect(() => voiceAuthHeaders('tok\r\nX-Injected: 1')).toThrow(/control characters/);
+    expect(() => voiceAuthHeaders('tok\0')).toThrow(/control characters/);
+    expect(voiceAuthHeaders('')).toEqual({});
+    expect(() => parseHealthPayload(null)).toThrow(/expected fields/);
+    expect(() => parseHealthPayload({})).toThrow(/expected fields/);
+    expect(parseStatsPayload(null)).toBeNull();
+    expect(parseStatsPayload({ engine: 'kokoro' })).toBeNull();
+    expect(parseSpeakPayload(null)).toBeNull();
+    expect(parseSpeakPayload([])).toBeNull();
+
+    const round = {
+      duration: 20,
+      waveBounds: [{ atom: 'poison.x', t0: 0, t1: 10 }],
+    };
+    const baseState = {
+      bossIntent: null,
+      boss: { alive: true },
+      scene: null,
+      wave: 0,
+      t: 5,
+    };
+    expect(
+      shouldRecordSpentFire({
+        had: 'spread',
+        state: baseState,
+        before: { x: 100, shots: 0 },
+        round,
+        bossFires: true,
+        bossKindFor: () => 'whisperer',
+      }),
+    ).toBe(true);
+    expect(
+      shouldRecordSpentFire({
+        had: 'spread',
+        state: { ...baseState, t: 10 },
+        before: { x: 100, shots: 0 },
+        round,
+        bossFires: true,
+        bossKindFor: () => 'whisperer',
+      }),
+    ).toBe(false);
+    expect(
+      shouldRecordSpentFire({
+        had: 'spread',
+        state: baseState,
+        before: { x: 100, shots: 0 },
+        round,
+        bossFires: false,
+        bossKindFor: () => 'whisperer',
+      }),
+    ).toBe(false);
   });
 });

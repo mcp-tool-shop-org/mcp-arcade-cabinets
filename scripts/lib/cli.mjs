@@ -7,7 +7,7 @@
 // only runs itself: `isMain` compares resolved paths, never bare basenames, so
 // a process whose entrypoint merely shares a filename cannot call into one of
 // these modules and exit the host.
-import { readFileSync, realpathSync } from 'node:fs';
+import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -136,6 +136,16 @@ export function requirePort(raw, flag = '--port') {
   return n;
 }
 
+function isBlockedMetadataHost(host) {
+  const bare = host.replace(/\.$/, '');
+  return (
+    bare.startsWith('169.254.') ||
+    bare === 'metadata.google.internal' ||
+    /^\[fe[89ab][0-9a-f]:/.test(host) ||
+    host.startsWith('[::ffff:a9fe:')
+  );
+}
+
 /** An http:/https: base URL with a host, no embedded credentials, and no link-local metadata IP. */
 export function requireHttpUrl(raw, flag) {
   let u;
@@ -151,10 +161,43 @@ export function requireHttpUrl(raw, flag) {
     die(`${flag} must not carry credentials`);
   }
   const host = u.hostname.toLowerCase();
-  if (host.startsWith('169.254.') || host === 'metadata.google.internal') {
+  if (isBlockedMetadataHost(host)) {
     die(`${flag} host is not allowed (${u.hostname})`);
   }
   return raw.replace(/\/$/, '');
+}
+
+/** Verify a directory path exists, is a directory, and is readable; else exit 2. */
+export function requireReadableDir(dir, source = '--tapes') {
+  let st;
+  try {
+    st = statSync(dir);
+  } catch (err) {
+    const code = err && typeof err === 'object' ? err.code : '';
+    const reason = code === 'ENOTDIR' ? 'is not a directory' : 'does not exist or is unreadable';
+    die(`${source} ${reason} (${dir})`);
+  }
+  if (!st.isDirectory()) {
+    die(`${source} is not a directory (${dir})`);
+  }
+  try {
+    readdirSync(dir);
+  } catch {
+    die(`${source} directory is unreadable (${dir})`);
+  }
+  return dir;
+}
+
+/** `--tapes` wins; else non-empty `CABINET_TAPES_USER`. Refuses missing/unreadable dirs. */
+export function resolveOverlayDir(flags = {}, env = process.env) {
+  if (flags && flags.tapes !== undefined) {
+    const raw = String(flags.tapes).trim();
+    if (raw === '') die('--tapes directory must not be empty');
+    return requireReadableDir(raw, '--tapes');
+  }
+  const envDir = env.CABINET_TAPES_USER ? String(env.CABINET_TAPES_USER).trim() : '';
+  if (envDir !== '') return requireReadableDir(envDir, 'CABINET_TAPES_USER');
+  return '';
 }
 
 /** Read a JSON file, naming what it was on both failures. Never a stack. */

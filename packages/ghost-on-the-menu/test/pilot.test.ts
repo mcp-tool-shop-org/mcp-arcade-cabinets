@@ -607,6 +607,10 @@ describe('askOllama over a daemon', () => {
       '//evil.example/api/generate',
       'http://user:pass@127.0.0.1:11434/api/generate',
       'http://169.254.169.254/latest/meta-data/',
+      'http://[fe80::1]:11434/api/generate',
+      'http://[febf::1]/api/generate',
+      'http://[::ffff:169.254.169.254]/api/generate',
+      'http://[::ffff:a9fe:a9fe]/api/generate',
       'not-a-url',
     ]) {
       resetLowThink();
@@ -615,6 +619,36 @@ describe('askOllama over a daemon', () => {
       );
     }
     expect(fetchSpy).not.toHaveBeenCalled();
+
+    vi.stubGlobal('fetch', async () => ({ ok: true, json: async () => ({ response: 'hold' }) }));
+    resetLowThink();
+    await expect(
+      askOllama(view, { url: 'http://[::1]:11434/api/generate', model: 'loopback-test:latest' }),
+    ).resolves.toBe('hold');
+  });
+
+  it('clamps askNextIntents counts above COUNT_WORDS length consistently (F-d2c6370b)', async () => {
+    const prompts: string[] = [];
+    vi.stubGlobal('fetch', async (_url: string, init: { body: string }) => {
+      const body = JSON.parse(init.body) as { prompt: string };
+      prompts.push(body.prompt);
+      return {
+        ok: true,
+        json: async () => ({
+          response: Array(12).fill('hold').join(' '),
+        }),
+      };
+    });
+    const ok = await askNextIntents({ url: '/x', model: 'm-clamp-ok' }, view, 15);
+    expect(prompts[0]).toMatch(/next twelve$/);
+    expect(ok).toHaveLength(12);
+    expect(ok.every((v) => v === 'hold')).toBe(true);
+
+    resetLowThink();
+    vi.stubGlobal('fetch', async () => Promise.reject(new TypeError('fetch failed')));
+    const fallback = await askNextIntents({ url: '/x', model: 'm-clamp-fail' }, view, 15);
+    expect(fallback).toHaveLength(12);
+    expect(fallback.every((v) => v === 'script')).toBe(true);
   });
 
   it('cancels unconsumed response streams on 410 and oversized Content-Length (F-9d7c9010)', async () => {

@@ -210,6 +210,7 @@ export type BedLookup = (key: string) => MediaBed | undefined;
 
 function degreeHz(pattern: MusicPattern, degree: number, octave: number): number {
   const scale = pattern.scale;
+  if (scale.length === 0) return pattern.rootHz;
   const idx = ((degree % scale.length) + scale.length) % scale.length;
   const oct = Math.floor(degree / scale.length) + octave;
   const semis = scale[idx]! + 12 * oct;
