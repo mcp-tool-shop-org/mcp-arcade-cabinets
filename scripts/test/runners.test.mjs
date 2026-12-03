@@ -14,6 +14,7 @@ import { MAX_TICKS, hex, parseTimes, runFrames } from '../film.mjs';
 import { bundleModule } from '../lib/bundle.mjs';
 import { inspectScreen, reportPlay, typerScreenHit, whyFailed } from '../play.mjs';
 import { SKIP_MODEL, readCabinet, shouldRecordSpentFire, sitModels } from '../sit.mjs';
+import { formatFixtureTable, formatSummaryTable } from '../sweep.mjs';
 import { chatRow, formatLevelBanner, leaksIn, runVibeLevel, toastRow } from '../transcript.mjs';
 import {
   lineFor,
@@ -686,5 +687,21 @@ describe('runner isolation, flag validation, and bug regressions (F-fcd6e836, F-
     );
     expect(bannerIdx).toBeGreaterThan(0);
     expect(endlessRun.rows[bannerIdx + 1]).toMatch(/lvl {2}2.*build second tool/);
+  });
+
+  it('aligns sweep summary revealed column and preserves spacing for 40+ char fixture names (F-a5e24be8)', () => {
+    const agg = new Map([['1/reader', { n: 20, lamps: 5, dead: 0, rev: 18, lies: 20 }]]);
+    const summary = formatSummaryTable(agg);
+    const header = summary[0].replace(/^\n/, '');
+    const row = summary[2];
+    expect(row.indexOf('18/20')).toBe(header.indexOf('revealed'));
+    expect(header.indexOf('revealed')).toBe(35);
+
+    const longName = 'a'.repeat(42);
+    const table = formatFixtureTable([
+      { name: longName, tier: 1, bot: 'reader', lies: 2, revealed: 2, ended: null, lives: 3 },
+    ]);
+    expect(table[2]).toMatch(new RegExp(`^${longName} 1\\s+reader`));
+    expect(table[0].indexOf('tier')).toBe(table[2].indexOf('1'));
   });
 });

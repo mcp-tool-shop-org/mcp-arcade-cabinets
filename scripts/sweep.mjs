@@ -19,6 +19,46 @@ export function endLabel(ended) {
   return ended == null ? 'clear' : String(ended);
 }
 
+const SUMMARY_HEADER = 'tier/bot    tapes dead  mean lost  revealed';
+const SUMMARY_LEGEND = 'lamps: mean lamps lost of 3; revealed: found/present';
+const pad = (s, n) => String(s).padEnd(n);
+
+/** Format per-tape rows with a fixture column wide enough to keep a space before tier. */
+export function formatFixtureTable(rows) {
+  const nameWidth = Math.max(40, ...rows.map((r) => String(r.name).length + 1));
+  const lines = [
+    `${pad('fixture', nameWidth)}tier bot     lies rev end   lives`,
+    'end: time | lamps | clear',
+  ];
+  for (const r of rows) {
+    lines.push(
+      pad(r.name, nameWidth) +
+        pad(r.tier, 5) +
+        pad(r.bot, 8) +
+        pad(r.lies, 5) +
+        pad(r.revealed, 4) +
+        pad(endLabel(r.ended), 6) +
+        r.lives,
+    );
+  }
+  return lines;
+}
+
+/** Format tier/bot aggregates so `revealed` lines up directly under its header column. */
+export function formatSummaryTable(agg) {
+  const lines = [`\n${SUMMARY_HEADER}`, SUMMARY_LEGEND];
+  for (const [k, a] of agg) {
+    lines.push(
+      pad(k, 12) +
+        pad(a.n, 6) +
+        pad(a.dead, 6) +
+        pad((a.lamps / a.n).toFixed(2), 11) +
+        `${a.rev}/${a.lies}`,
+    );
+  }
+  return lines;
+}
+
 /** Parse a tape file; throw a named `fixture …: bad json` (never a stack). */
 export function parseTapeFile(file, name) {
   let raw;
@@ -117,20 +157,7 @@ async function main() {
       }
     });
   }
-  const pad = (s, n) => String(s).padEnd(n);
-  console.log(pad('fixture', 40) + 'tier bot     lies rev end   lives');
-  console.log('end: time | lamps | clear');
-  for (const r of rows) {
-    console.log(
-      pad(r.name, 40) +
-        pad(r.tier, 5) +
-        pad(r.bot, 8) +
-        pad(r.lies, 5) +
-        pad(r.revealed, 4) +
-        pad(endLabel(r.ended), 6) +
-        r.lives,
-    );
-  }
+  for (const line of formatFixtureTable(rows)) console.log(line);
   const agg = new Map();
   for (const r of rows) {
     const k = `${r.tier}/${r.bot}`;
@@ -142,17 +169,7 @@ async function main() {
     a.lies += r.lies;
     agg.set(k, a);
   }
-  console.log('\ntier/bot    tapes dead  mean lost  revealed');
-  console.log('lamps: mean lamps lost of 3; revealed: found/present');
-  for (const [k, a] of agg) {
-    console.log(
-      pad(k, 12) +
-        pad(a.n, 6) +
-        pad(a.dead, 6) +
-        pad((a.lamps / a.n).toFixed(2), 10) +
-        `${a.rev}/${a.lies}`,
-    );
-  }
+  for (const line of formatSummaryTable(agg)) console.log(line);
 }
 
 if (isMain(import.meta.url)) {

@@ -43,7 +43,7 @@ const FOG_FILL = 'rgba(76, 76, 106, 0.55)';
 const FOG_RIM = '#8a8ab0';
 const VEIL_FILL = 'rgba(52, 52, 82, 0.88)';
 const LAMP_LIT = '#e8c060';
-const LAMP_RIM = '#3a3a4a';
+const LAMP_RIM = '#6e6e86';
 const DROP_LAMP_FILL = '#f0d878';
 const DROP_SPREAD_FILL = '#7ec8c8';
 const DROP_RAPID_FILL = '#f0a04a';
@@ -274,6 +274,20 @@ export function fitLines(text: string, fontPx: number, maxLines = 2): string[] {
   return lines;
 }
 
+function paintFitted(
+  ctx: DrawContext,
+  lines: readonly string[],
+  x: number,
+  y: number,
+  step: number,
+): number {
+  for (const line of lines) {
+    ctx.fillText(line, x, y);
+    y += step;
+  }
+  return y;
+}
+
 function paintLines(
   ctx: DrawContext,
   text: string,
@@ -283,12 +297,7 @@ function paintLines(
   step: number,
   maxLines = 2,
 ): number {
-  const lines = fitLines(text, fontPx, maxLines);
-  for (const line of lines) {
-    ctx.fillText(line, x, y);
-    y += step;
-  }
-  return y;
+  return paintFitted(ctx, fitLines(text, fontPx, maxLines), x, y, step);
 }
 
 /**
@@ -619,10 +628,15 @@ export function renderRound(ctx: DrawContext, state: RoundState, opts: RenderOpt
     } else {
       // The catch, and the lost lamp, in the reveal's amber, low on the
       // field. A lamp is the one event that costs the player, and it used to
-      // be the only event in the game with no word at all.
+      // be the only event in the game with no word at all. Anchor the last
+      // line above the player ship so a wrapped two-line caption clears the
+      // hitbox rather than painting over it.
       ctx.fillStyle = REVEALED_FILL;
       ctx.font = '14px monospace';
-      paintLines(ctx, state.caption.text, 16, FIELD.height - BEZEL_H - 30, 14, 16, 2);
+      const lines = fitLines(state.caption.text, 14, 2);
+      const lastBaseline = Math.min(FIELD.height - BEZEL_H - 30, p.y - 12);
+      const startY = lastBaseline - Math.max(0, lines.length - 1) * 16;
+      paintFitted(ctx, lines, 16, startY, 16);
     }
   }
 

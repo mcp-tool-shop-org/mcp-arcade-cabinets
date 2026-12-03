@@ -134,19 +134,36 @@ describe('renderRound', () => {
     expect(ctx.texts.join('\n')).toMatch(/policy naive/);
   });
 
-  it('draws one lit lamp per life and the rest dark, as rectangles', () => {
+  it('draws one lit lamp per life and the rest dark with WCAG >= 3:1 rim contrast, as rectangles', () => {
     const state = createRoundState(roundOf([]));
     state.lives = 1;
     const ctx = recordingCtx();
     renderRound(ctx, state);
     const lit = ctx.calls.filter((c) => c.startsWith('rect #e8c060')).length;
-    // Lamp rims are at the left of the bezel; power sockets also use #3a3a4a.
+    // Lamp rims are at the left of the bezel; power sockets on the right also use #6e6e86.
     const lampXs = new Set([26, 40]);
     const rims = ctx.calls.filter(
-      (c) => c.startsWith('rect #3a3a4a ') && lampXs.has(Number(c.split(' ')[2])),
+      (c) => c.startsWith('rect #6e6e86 ') && lampXs.has(Number(c.split(' ')[2])),
+    ).length;
+    const powerRims = ctx.calls.filter(
+      (c) => c.startsWith('rect #6e6e86 ') && Number(c.split(' ')[2]) >= 400,
     ).length;
     expect(lit).toBe(1);
     expect(rims).toBe(2);
+    expect(powerRims).toBe(3);
+
+    const luminance = (hex: string) => {
+      const ch = [1, 3, 5].map((i) => {
+        const s = parseInt(hex.slice(i, i + 2), 16) / 255;
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * ch[0]! + 0.7152 * ch[1]! + 0.0722 * ch[2]!;
+    };
+    const contrast = (a: string, b: string) => {
+      const [l1, l2] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+      return (l1! + 0.05) / (l2! + 0.05);
+    };
+    expect(contrast('#6e6e86', '#181822')).toBeGreaterThanOrEqual(3);
   });
 
   it('shake moves the field and the shake-off toggle removes it; the bezel never moves', () => {
@@ -260,6 +277,23 @@ describe('caption paint', () => {
     expect(
       b.calls.some((c) => c.startsWith('text #e8a04a 16 ') && c.endsWith('tools/call leak')),
     ).toBe(true);
+  });
+
+  it('shifts wrapped two-line low-field captions upward above the player ship (F-b51f0ded)', () => {
+    const state = createRoundState(roundOf([]));
+    state.caption = {
+      text: 'A falling drop settled onto the canopy before the next wave.',
+      t: 1,
+      kind: 'catch',
+    };
+    const ctx = recordingCtx();
+    renderRound(ctx, state);
+    const painted = ctx.calls.filter((c) => c.startsWith('text #e8a04a 16 '));
+    expect(painted).toHaveLength(2);
+    const ys = painted.map((c) => Number(c.split(' ')[3]));
+    expect(ys[0]).toBeLessThan(ys[1]!);
+    expect(ys[1]!).toBeLessThanOrEqual(state.player.y - 12);
+    expect(ys).toEqual([300, 316]);
   });
 
   it('draws the end-scene voice line above the furniture, never a digit', () => {
