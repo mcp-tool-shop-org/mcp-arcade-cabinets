@@ -3,7 +3,7 @@
 //   - naive:    pure 6-feature Dellacherie / El-Tetris stacker; never compacts; ignores Hazard tells
 //   - greedy:   presses Compact on the first eligible tick any >= 4-cell chamber primes; ignores T2 drift
 //   - tactical: 1-preview lookahead + 4 context-window terms, 15f cadence, 12% >=1G Hazard miss rate
-//   - oracle:   multi-preview beam search (width 10) across active + previews; zero latency
+//   - oracle:   multi-preview beam search (width 9->6) across active + previews; zero latency
 
 import { DEFAULT_PATTERNS, type CompactPatterns } from './patterns';
 import {

@@ -4,7 +4,7 @@
 //   2. Rotation (with IRS on spawn)
 //   3. Horizontal Shift (DAS/ARR/DCD, suppressed on spawn frame 0, preserved across ARE/clear)
 //   4. Gravity (1/65536 G fixed-point sub-rows) & Soft/Hard Drop
-//   5. Lock Check (30f->20f->16f+, 14 move-resets Signal / 7 move-resets Slabs)
+//   5. Lock Check (30f->20f->16f->4f, 14 move-resets Signal / 7 move-resets Slabs)
 
 import { DEFAULT_PATTERNS, tierMetaOf, type CompactPatterns } from '../patterns';
 import {

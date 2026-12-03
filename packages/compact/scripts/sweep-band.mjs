@@ -15,6 +15,7 @@ const pkgRoot = path.resolve(here, '..');
 const distPlay = path.join(pkgRoot, 'dist', 'play.js');
 
 const BOTS = ['naive', 'greedy', 'tactical', 'oracle'];
+const TIER_NAMES = ['calm', 'steady', 'hot', 'master'];
 
 async function ensureBundle() {
   await build({
@@ -181,10 +182,13 @@ if (!isMainThread) {
   for (const b of BOTS) byBot.set(b, []);
   for (const r of all) byBot.get(r.bot).push(r);
 
-  console.log(`COMPACT! 4-Bot Fairness Sweep — ${seeds} seeds (tier ${tier}) in ${elapsedSec}s`);
-  console.log('--------------------------------------------------------------------------------');
+  const tierLabel = TIER_NAMES[tier] ?? 'unknown';
+  console.log(
+    `COMPACT! 4-Bot Fairness Sweep — ${seeds} seeds (tier ${tier}=${tierLabel}) in ${elapsedSec}s`,
+  );
 
   const stats = {};
+  const rows = [];
   for (const b of BOTS) {
     const runs = byBot.get(b).sort((x, y) => x.seed - y.seed);
     const pieces = runs.map((r) => r.piecesLocked).sort((x, y) => x - y);
@@ -226,13 +230,20 @@ if (!isMainThread) {
     };
 
     const ppcStr = Number.isFinite(piecesPerCompact) ? piecesPerCompact.toFixed(1) : 'never';
-    console.log(
-      `${b.padEnd(9)} | median=${medPieces.toFixed(1).padStart(5)} (p10=${String(p10).padStart(3)}, p90=${String(p90).padStart(4)}, p99=${String(p99).padStart(4)}) | ` +
-        `ep5+=${epoch5Rate.toFixed(1)}% | p/compact=${ppcStr.padStart(5)} | ` +
-        `causes: ovf=${overflowPct.toFixed(1)}% anc=${anchorPct.toFixed(1)}% drf=${driftPct.toFixed(1)}% | overruns=${overrunCount}`,
+    const ep5Str = `${epoch5Rate.toFixed(1)}%`.padStart(6);
+    const ovfStr = `${overflowPct.toFixed(1)}%`.padStart(6);
+    const ancStr = `${anchorPct.toFixed(1)}%`.padStart(6);
+    const drfStr = `${driftPct.toFixed(1)}%`.padStart(6);
+    rows.push(
+      `${b.padEnd(9)} | median=${medPieces.toFixed(1).padStart(6)} (p10=${String(p10).padStart(4)}, p90=${String(p90).padStart(5)}, p99=${String(p99).padStart(5)}) | ` +
+        `ep5+=${ep5Str} | p/compact=${ppcStr.padStart(5)} | ` +
+        `causes: ovf=${ovfStr} anc=${ancStr} drf=${drfStr} | overruns=${String(overrunCount).padStart(3)}`,
     );
   }
-  console.log('--------------------------------------------------------------------------------');
+  const divider = '-'.repeat(rows.reduce((max, r) => Math.max(max, r.length), 80));
+  console.log(divider);
+  for (const row of rows) console.log(row);
+  console.log(divider);
 
   const failures = [];
   // 1. naive: median survival 90-140 pieces, 0% survival into Epoch 5

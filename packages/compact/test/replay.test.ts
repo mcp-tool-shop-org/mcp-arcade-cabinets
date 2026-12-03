@@ -15,6 +15,7 @@ import {
   MAX_REPLAY_PACKET_CHARS,
   MAX_REPLAY_TICKS,
   ReplayRecorder,
+  VOICE_FORBIDDEN,
   createSim,
   decodeReplayPacket,
   encodeCompactCode,
@@ -73,6 +74,7 @@ describe('Uint8 RLE replay & CLI play-through screen gate', () => {
     expect(screenLines.length).toBeGreaterThanOrEqual(18);
     for (const line of screenLines) {
       expect(SCREEN_FORBIDDEN.test(line), `screen line leaked: ${line}`).toBe(false);
+      expect(VOICE_FORBIDDEN.test(line), `screen line leaked voice token: ${line}`).toBe(false);
     }
 
     // Replaying by printed 3-word code reproduces the exact piece count
@@ -201,16 +203,38 @@ describe('Uint8 RLE replay & CLI play-through screen gate', () => {
     expect(lines[floorLineIdx]![1 + 4]).toBe('!');
   });
 
-  it('surfaces active quarantine, primed, surge, and drift cues plus 11-glyph legend with zero digits or SCREEN_FORBIDDEN tokens', () => {
+  it('surfaces active quarantine, primed, surge, and drift cues with separated tile, yield, and socket legends', () => {
+    const legendGlyphs = (line: string): string[] => {
+      const idx = line.indexOf(': ');
+      return idx === -1
+        ? []
+        : line
+            .slice(idx + 2)
+            .split(' · ')
+            .map((part) => part[0]!);
+    };
+
     const idleState = createSim({ seed: 29, tier: 0 });
     const idleLines = renderDiegeticScreen(idleState);
     expect(idleLines.some((l) => l === 'state: nominal')).toBe(true);
+
+    const tilesLine = idleLines.find((l) => l.startsWith('tiles: '));
+    const yieldLine = idleLines.find((l) => l.startsWith('yield: '));
+    const socketsLine = idleLines.find((l) => l.startsWith('sockets: '));
+    expect(tilesLine).toBeDefined();
+    expect(yieldLine).toBeDefined();
+    expect(socketsLine).toBeDefined();
+    expect(legendGlyphs(tilesLine!)).toEqual(['.', '#', '%', '*', '!']);
+    expect(legendGlyphs(yieldLine!)).toEqual(['+', '@', '~']);
+    expect(legendGlyphs(socketsLine!)).toEqual(['O', 'o', '_']);
+
     const legendText = idleLines.slice(19).join('\n');
     for (const glyph of ['.', '#', '%', '*', '!', '+', '@', '~', 'O', 'o', '_']) {
       expect(legendText, `legend missing glyph ${glyph}`).toContain(glyph);
     }
     for (const line of idleLines) {
       expect(SCREEN_FORBIDDEN.test(line), `idle screen leaked: ${line}`).toBe(false);
+      expect(VOICE_FORBIDDEN.test(line), `idle screen leaked voice token: ${line}`).toBe(false);
     }
 
     // Activate all four cues simultaneously
@@ -227,6 +251,7 @@ describe('Uint8 RLE replay & CLI play-through screen gate', () => {
     expect(statusLine).toContain('drift');
     for (const line of activeLines) {
       expect(SCREEN_FORBIDDEN.test(line), `active screen leaked: ${line}`).toBe(false);
+      expect(VOICE_FORBIDDEN.test(line), `active screen leaked voice token: ${line}`).toBe(false);
     }
   });
 });

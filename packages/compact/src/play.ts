@@ -144,10 +144,9 @@ export function renderDiegeticScreen(state: SimState): string[] {
   if (state.surgePending) statusCues.push(words.surge);
   if (countBoardSlag(state.grid) > 0) statusCues.push(words.drift);
   lines.push(`state: ${statusCues.length > 0 ? statusCues.join(' · ') : 'nominal'}`);
-  lines.push('glyphs: . empty · # signal · % noise · * primed · ! hazard');
-  lines.push(
-    'tokens: + summary · @ upgraded summary · ~ slag · O intact · o cracked · _ shattered',
-  );
+  lines.push('tiles: . empty · # signal · % noise · * primed · ! hazard');
+  lines.push('yield: + summary · @ upgraded summary · ~ slag');
+  lines.push('sockets: O intact · o cracked · _ shattered');
   return lines;
 }
 
