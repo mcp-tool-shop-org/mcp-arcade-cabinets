@@ -1,4 +1,7 @@
 import type { SiteConfig } from '@mcptoolshop/site-theme';
+import sitePkg from '../package.json';
+
+const { version } = sitePkg;
 
 export const config: SiteConfig = {
   title: 'mcp-arcade-cabinets',
@@ -10,16 +13,16 @@ export const config: SiteConfig = {
   packageUrl: 'https://www.npmjs.com/package/@mcptoolshop/ghost-on-the-menu',
   packageLabel: 'npm',
   footerText:
-    'MIT Licensed — built by <a href="https://mcp-tool-shop.github.io/" style="color:var(--color-muted);text-decoration:underline">MCP Tool Shop</a>',
+    'MIT Licensed — built by <a href="https://mcp-tool-shop.github.io/" rel="noopener noreferrer" style="color:var(--color-muted);text-decoration:underline">MCP Tool Shop</a>',
 
   hero: {
-    badge: 'The arcade · v0.13.3',
+    badge: `The arcade · v${version}`,
     headline: 'You are the model.',
     headlineAccent: 'Three cabinets. One wire.',
     description:
       'Every game here is built on the same deterministic arcade chassis. Ghost on the Menu hands you the calls and hides the ones the agent should not have made. Vibe Typer hands you a vibe coder with ideas, and you type the code that builds them. COMPACT! puts you inside a live phosphor context window where framed noise collapses into summary shockwaves.',
-    primaryCta: { href: 'play/', label: 'Play' },
-    secondaryCta: { href: 'handbook/', label: 'Read the Handbook' },
+    primaryCta: { href: '/mcp-arcade-cabinets/play/', label: 'Play' },
+    secondaryCta: { href: '/mcp-arcade-cabinets/handbook/', label: 'Read the Handbook' },
     previews: [
       { label: 'Ghost', code: 'frost robin chalk garden  —  a shift has a name; type it to take it again' },
       { label: 'Vibe', code: 'user: can the button be more blockchain\nagent: You are absolutely right, on it' },
@@ -191,7 +194,7 @@ export const config: SiteConfig = {
         },
         {
           title: 'Ghost as an MCP server',
-          code: 'npx @mcptoolshop/ghost-on-the-menu --mcp\n\n# or the image, no Node:\ndocker run -i --rm --network none ghcr.io/mcp-tool-shop-org/mcp-arcade-cabinets:0.13.3',
+          code: `npx @mcptoolshop/ghost-on-the-menu --mcp\n\n# or the image, no Node:\ndocker run -i --rm --network none ghcr.io/mcp-tool-shop-org/mcp-arcade-cabinets:${version}`,
         },
       ],
     },

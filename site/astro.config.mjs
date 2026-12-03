@@ -7,6 +7,7 @@ import tailwindcss from '@tailwindcss/vite';
 export default defineConfig({
   site: 'https://mcp-tool-shop-org.github.io',
   base: '/mcp-arcade-cabinets',
+  trailingSlash: 'always',
   integrations: [
     starlight({
       title: 'MCP Arcade Cabinets',
