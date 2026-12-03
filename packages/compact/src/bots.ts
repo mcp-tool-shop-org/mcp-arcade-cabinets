@@ -941,6 +941,9 @@ function pickOracleMove(state: SimState, patterns: CompactPatterns): CandidateMo
  * to execute each planned placement cleanly.
  */
 export function createBot(name: BotName, patterns: CompactPatterns = DEFAULT_PATTERNS): CompactBot {
+  if (!(BOT_NAMES as readonly string[]).includes(name)) {
+    throw new RangeError(`unknown bot ${String(name)}; expected one of: ${BOT_NAMES.join(', ')}`);
+  }
   if (name === 'idle') {
     return () => 0;
   }

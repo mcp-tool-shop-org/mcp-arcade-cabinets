@@ -14,14 +14,22 @@ import {
   INPUT_SOFT_DROP,
   applyDynamicFairnessGuards,
   cellKind,
+  cloneSim,
   computeStateHash,
+  createBot,
   createSim,
+  decodeReplayPacket,
+  encodeReplayPacket,
   fillQueue,
   getPreviewWindow,
   packCell,
   refreshPrimedState,
+  ReplayRecorder,
+  runBotEpisode,
+  runReplay,
   stepSim,
   surgeRadixGlyphs,
+  type BotName,
   type Tier,
 } from '../src/index';
 
@@ -422,5 +430,114 @@ describe('60 Hz Intra-Frame Timing, DAS/IRS Preservation, Quarantine & TGM 99% G
     expect(() => createSim({ tier: 4 as Tier })).toThrow(RangeError);
     expect(() => createSim({ tier: 1.5 as Tier })).toThrow(RangeError);
     expect(() => createSim({ tier: '2' as unknown as Tier })).toThrow(RangeError);
+  });
+
+  it('deep-clones SimState in cloneSim, fires buffered Compact on ARE->spawn, clamps & validates createSim inputs, syncs quarantine on cascade clear, and rejects unknown bots', () => {
+    // 1. cloneSim deep-copy independence across grid, anchors, active, queue, bags, and primed
+    const orig = createSim({ seed: 701, tier: 1 });
+    const copy = cloneSim(orig);
+    const origGridSnap = Array.from(orig.grid);
+    const origQueue0 = orig.queue[0]!.shape;
+    const origAnchor0Hp = orig.anchors[0].hp;
+    const origActiveX = orig.active!.x;
+    copy.grid[0] = packCell(CellKind.SLAG);
+    copy.anchors[0].hp = 0;
+    copy.active!.x = 0;
+    copy.queue[0]!.shape = origQueue0 === 'I' ? 'O' : 'I';
+    copy.openingBag.push('T');
+    copy.signalBag.push('S');
+    copy.pacingBag.push('HAZARD');
+    copy.noiseSlabBag.push('N4x2');
+    copy.primed.chamberCount = 99;
+    expect(Array.from(orig.grid)).toEqual(origGridSnap);
+    expect(orig.anchors[0].hp).toBe(origAnchor0Hp);
+    expect(orig.active!.x).toBe(origActiveX);
+    expect(orig.queue[0]!.shape).toBe(origQueue0);
+    expect(orig.primed.chamberCount).toBe(0);
+
+    // 2. 6-frame compactBuffer pressed during ARE fires immediately on ARE->spawn transition
+    const bufSim = createSim({ seed: 702, tier: 0 });
+    bufSim.grid.fill(0);
+    for (const a of bufSim.anchors) {
+      bufSim.grid[FLOOR_ROW * COLS + a.col] = packCell(CellKind.ANCHOR, 2);
+    }
+    for (const r of [17, 18]) {
+      for (const c of [2, 3]) bufSim.grid[r * COLS + c] = packCell(CellKind.NOISE);
+    }
+    bufSim.grid[16 * COLS + 2] = packCell(CellKind.SIGNAL);
+    bufSim.grid[16 * COLS + 3] = packCell(CellKind.SIGNAL);
+    refreshPrimedState(bufSim, DEFAULT_PATTERNS);
+    bufSim.phase = 'are';
+    bufSim.active = null;
+    bufSim.areTimer = 3;
+    bufSim.prevMask = 0;
+    // Press INPUT_COMPACT 2 ticks before spawn (compactBuffer = 6) -> 4 ticks left on spawn tick!
+    stepSim(bufSim, INPUT_COMPACT, DEFAULT_PATTERNS);
+    expect(bufSim.phase).toBe('are');
+    expect(bufSim.compactBuffer).toBe(DEFAULT_PATTERNS.physics.compactBufferTicks);
+    stepSim(bufSim, 0, DEFAULT_PATTERNS);
+    expect(bufSim.phase).toBe('are');
+    // Third tick expires ARE -> spawns piece AND executes buffered compaction immediately!
+    stepSim(bufSim, 0, DEFAULT_PATTERNS);
+    expect(bufSim.phase).toBe('active');
+    expect(bufSim.compactions).toBe(1);
+    expect(bufSim.events.some((e) => e.kind === 'compact')).toBe(true);
+
+    // 3. createSim rejects non-finite seed & non-integer overrides, clamps out-of-range integer overrides, and round-trips through ReplayRecorder
+    expect(() => createSim({ seed: Number.NaN })).toThrow(RangeError);
+    expect(() => createSim({ seed: Number.POSITIVE_INFINITY })).toThrow(RangeError);
+    expect(() => createSim({ dasOverride: Number.NaN })).toThrow(RangeError);
+    expect(() => createSim({ dasOverride: 6.5 })).toThrow(RangeError);
+    expect(() => createSim({ arrOverride: Number.POSITIVE_INFINITY })).toThrow(RangeError);
+    expect(() => createSim({ arrOverride: 1.5 })).toThrow(RangeError);
+
+    const clamped = createSim({ seed: 703, tier: 0, dasOverride: 2, arrOverride: 25 });
+    expect(clamped.dasOverride).toBe(DEFAULT_PATTERNS.physics.dasMinTicks);
+    expect(clamped.arrOverride).toBe(10);
+    const rec = new ReplayRecorder(clamped);
+    for (let t = 0; t < 20; t++) {
+      const m = t % 2 === 0 ? INPUT_LEFT : 0;
+      rec.recordTick(m);
+      stepSim(clamped, m);
+    }
+    const packet = encodeReplayPacket(rec.finish(clamped));
+    const decoded = decodeReplayPacket(packet);
+    expect(decoded).not.toBeNull();
+    expect(decoded!.dasOverride).toBe(DEFAULT_PATTERNS.physics.dasMinTicks);
+    expect(decoded!.arrOverride).toBe(10);
+    expect(runReplay(decoded!).hashMatches).toBe(true);
+
+    // 4. Cascade clear syncs Anchor quarantine immediately inside stepLiveTick 'clear' phase
+    const casSim = createSim({ seed: 704, tier: 0 });
+    casSim.grid.fill(0);
+    for (let c = 0; c < COLS; c++) {
+      casSim.grid[FLOOR_ROW * COLS + c] = packCell(CellKind.NOISE);
+    }
+    for (const a of casSim.anchors) {
+      casSim.grid[FLOOR_ROW * COLS + a.col] = packCell(CellKind.ANCHOR, 2);
+    }
+    // Row 18 has SIGNAL at 0..4, 6..7, 9, quarantined HAZARD at (18, 8), and EMPTY at 5.
+    for (const c of [0, 1, 2, 3, 4, 6, 7, 9])
+      casSim.grid[18 * COLS + c] = packCell(CellKind.SIGNAL);
+    casSim.grid[18 * COLS + 8] = packCell(CellKind.HAZARD);
+    casSim.anchors[2].quarantineLocks = 2;
+    casSim.anchors[2].quarantineRow = 18;
+    // Row 15 col 5 holds a SIGNAL waiting to drop into (18, 5) after settleAllColumns!
+    casSim.grid[15 * COLS + 5] = packCell(CellKind.SIGNAL);
+    casSim.phase = 'clear';
+    casSim.chain = 1;
+    casSim.clearTimer = 1;
+    stepSim(casSim, 0, DEFAULT_PATTERNS);
+    expect(casSim.phase).toBe('clear');
+    expect(casSim.chain).toBe(2);
+    expect(casSim.anchors[2].quarantineLocks).toBe(0);
+    expect(casSim.anchors[2].quarantineRow).toBe(-1);
+    expect(casSim.events).toContainEqual({ kind: 'quarantine_clear', col: 8 });
+
+    // 5. createBot and runBotEpisode reject unknown bot names
+    expect(() => createBot('bogus' as BotName)).toThrow(RangeError);
+    expect(() => runBotEpisode('bogus' as BotName, 1, createSim({ seed: 1, tier: 0 }))).toThrow(
+      RangeError,
+    );
   });
 });

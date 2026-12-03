@@ -26,6 +26,11 @@ export function encodeCompactCode(
   tier: Tier = 0,
   words: readonly string[] = DEFAULT_PATTERNS.words,
 ): string {
+  if (!Array.isArray(words) || words.length !== 1024) {
+    throw new RangeError(
+      `compact words dictionary must contain 1024 entries (got ${Array.isArray(words) ? words.length : typeof words})`,
+    );
+  }
   const s = normalizeCompactSeed(seed);
   const t = (tier & 3) as Tier;
   const chk = compactCodeChecksum(s, t);
@@ -40,7 +45,7 @@ export function parseCompactCode(
   raw: string,
   words: readonly string[] = DEFAULT_PATTERNS.words,
 ): ParsedCompactCode | null {
-  if (typeof raw !== 'string') return null;
+  if (typeof raw !== 'string' || !Array.isArray(words) || words.length !== 1024) return null;
   const trimmed = raw.trim().toLowerCase();
   if (trimmed === '') return null;
   const parts = trimmed.split(/[\s-]+/).filter((p) => p !== '');

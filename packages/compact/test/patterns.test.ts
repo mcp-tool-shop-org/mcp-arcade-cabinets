@@ -172,5 +172,30 @@ describe('loadPatterns halting validation', () => {
         },
       }),
     ).toThrow('patterns/compaction.json: compactHeatThrashThreshold');
+
+    // Cross-lever invariants and non-object raw input guard
+    expect(() => loadPatterns(null as never)).toThrow('patterns/patterns.json: root');
+
+    expect(() =>
+      loadPatterns({
+        physics: {
+          ...DEFAULT_PATTERNS.physics,
+          maxGravitySub: 65536,
+          softDropSubMin: 131072,
+        },
+      }),
+    ).toThrow('patterns/physics.json: softDropSubMin');
+
+    const badGravityEpoch = structuredClone(DEFAULT_PATTERNS.epochs);
+    badGravityEpoch.epochs[0]!.gravitySub = 131072;
+    expect(() =>
+      loadPatterns({
+        physics: {
+          ...DEFAULT_PATTERNS.physics,
+          maxGravitySub: 65536,
+        },
+        epochs: badGravityEpoch,
+      }),
+    ).toThrow('patterns/epochs.json: epochs.0.gravitySub');
   });
 });

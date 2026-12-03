@@ -12,6 +12,7 @@ import {
   INPUT_ROTATE_CCW,
   INPUT_ROTATE_CW,
   INPUT_SOFT_DROP,
+  MAX_REPLAY_PACKET_CHARS,
   MAX_REPLAY_TICKS,
   ReplayRecorder,
   createSim,
@@ -79,14 +80,19 @@ describe('Uint8 RLE replay & CLI play-through screen gate', () => {
     expect(byCode.ok).toBe(true);
     expect(byCode.pieces).toBe(out.pieces);
 
-    // Rejects unknown bot, bad code, or out-of-range tier cleanly without throwing
+    // Rejects unknown bot, bad code, non-object args, non-string bot, non-integer/non-finite seed, or bad tier
+    expect(play(null as never).ok).toBe(false);
+    expect(play({ bot: 123 as never }).ok).toBe(false);
     expect(play({ bot: 'unknown' }).ok).toBe(false);
+    expect(play({ seed: Number.NaN }).ok).toBe(false);
+    expect(play({ seed: Number.POSITIVE_INFINITY }).ok).toBe(false);
+    expect(play({ seed: 1.5 }).ok).toBe(false);
     expect(play({ code: 'bad-code' }).ok).toBe(false);
     expect(play({ tier: 9 as Tier }).ok).toBe(false);
     expect(play({ tier: 1.5 as Tier }).ok).toBe(false);
   });
 
-  it('rejects non-hex hashes, trailing garbage, invalid overrides/codes, and CPU DoS tick counts in decodeReplayPacket', () => {
+  it('rejects non-hex hashes, trailing garbage, invalid overrides/codes, oversized packets, and CPU DoS tick/frame counts', () => {
     const code = encodeCompactCode(123, 0);
     // Non-hex finalStateHash must be rejected (not coerced to 0 via NaN >>> 0)
     expect(decodeReplayPacket(`${code}:-:-:0:zzzz|`)).toBeNull();
@@ -109,11 +115,37 @@ describe('Uint8 RLE replay & CLI play-through screen gate', () => {
     // Invalid compact code
     expect(decodeReplayPacket('notaword-vector-latch:-:-:1:0|1.0')).toBeNull();
 
+    // Oversized packet length guard before comma splitting
+    const hugePacket = `${code}:-:-:1:0|${','.repeat(MAX_REPLAY_PACKET_CHARS + 1)}`;
+    expect(decodeReplayPacket(hugePacket)).toBeNull();
+
     // CPU DoS upper bounds on totalTicks / deltaTicks / token count
     expect(decodeReplayPacket(`${code}:-:-:zzzzzz:0|zzzzzz.0`)).toBeNull();
     const overCap = (MAX_REPLAY_TICKS + 1).toString(36);
     expect(decodeReplayPacket(`${code}:-:-:${overCap}:0|${overCap}.0`)).toBeNull();
     expect(decodeReplayPacket(`${code}:-:-:0:0|1.0`)).toBeNull();
+
+    // runReplay rejects excessive frame arrays and non-positive deltaTicks
+    expect(() =>
+      runReplay({
+        code,
+        dasOverride: null,
+        arrOverride: null,
+        totalTicks: 0,
+        finalStateHash: 0,
+        frames: new Array(MAX_REPLAY_TICKS + 1).fill({ deltaTicks: 0, mask: 0 }),
+      }),
+    ).toThrow(RangeError);
+    expect(() =>
+      runReplay({
+        code,
+        dasOverride: null,
+        arrOverride: null,
+        totalTicks: 1,
+        finalStateHash: 0,
+        frames: [{ deltaTicks: 0, mask: 0 }],
+      }),
+    ).toThrow(RangeError);
 
     // runReplay exits immediately on state.phase === 'over' even if ReplayData holds huge deltaTicks
     const idle = createSim({ code });

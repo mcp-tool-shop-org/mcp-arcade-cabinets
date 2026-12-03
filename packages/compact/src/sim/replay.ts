@@ -6,6 +6,7 @@ import { computeStateHash, createSim, stepSim } from './sim';
 import type { ReplayData, ReplayFrame, SimState } from './types';
 
 export const MAX_REPLAY_TICKS = 60 * 60 * 25;
+export const MAX_REPLAY_PACKET_CHARS = MAX_REPLAY_TICKS * 8;
 
 const BASE36_RE = /^[0-9a-z]+$/i;
 const HEX_HASH_RE = /^[0-9a-f]{1,8}$/i;
@@ -65,7 +66,7 @@ export function decodeReplayPacket(
   packet: string,
   patterns: CompactPatterns = DEFAULT_PATTERNS,
 ): ReplayData | null {
-  if (typeof packet !== 'string') return null;
+  if (typeof packet !== 'string' || packet.length > MAX_REPLAY_PACKET_CHARS) return null;
   const bar = packet.indexOf('|');
   if (bar <= 0) return null;
   const headParts = packet.slice(0, bar).split(':');
@@ -162,6 +163,9 @@ export function runReplay(
   data: ReplayData,
   patterns: CompactPatterns = DEFAULT_PATTERNS,
 ): { state: SimState; hashMatches: boolean } {
+  if (!Array.isArray(data.frames) || data.frames.length > MAX_REPLAY_TICKS) {
+    throw new RangeError(`invalid replay frame count (max ${MAX_REPLAY_TICKS})`);
+  }
   const state = createSim({
     code: data.code,
     dasOverride: data.dasOverride,
@@ -172,6 +176,9 @@ export function runReplay(
   const isOver = () => state.phase === 'over';
   for (let i = 0; i < data.frames.length && !isOver() && ticksExecuted < MAX_REPLAY_TICKS; i++) {
     const f = data.frames[i]!;
+    if (!Number.isInteger(f.deltaTicks) || f.deltaTicks < 1) {
+      throw new RangeError(`invalid replay frame deltaTicks: ${String(f.deltaTicks)}`);
+    }
     const count = Math.min(f.deltaTicks, MAX_REPLAY_TICKS - ticksExecuted);
     for (let t = 0; t < count && !isOver(); t++) {
       stepSim(state, f.mask, patterns);

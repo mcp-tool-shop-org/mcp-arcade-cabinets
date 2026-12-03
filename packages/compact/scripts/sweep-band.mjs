@@ -27,12 +27,17 @@ async function ensureBundle() {
   });
 }
 
+const USAGE = 'usage: node sweep-band.mjs [--seeds 2000] [--tier 0] [--help|-h]';
+
 function parseSeedsFlag(argv) {
   let seeds = 2000;
   let tier = 0;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--seeds') {
+    if (a === '--help' || a === '-h') {
+      console.log(USAGE);
+      process.exit(0);
+    } else if (a === '--seeds') {
       if (i + 1 >= argv.length) {
         console.error('--seeds requires a positive integer');
         process.exit(2);
@@ -57,7 +62,7 @@ function parseSeedsFlag(argv) {
       }
       tier = t;
     } else {
-      console.error(`unknown argument ${a}; usage: node sweep-band.mjs [--seeds 2000] [--tier 0]`);
+      console.error(`unknown argument ${a}; ${USAGE}`);
       process.exit(2);
     }
   }
@@ -102,6 +107,9 @@ if (!isMainThread) {
 
   const startedAt = performance.now();
   const promises = [];
+  const workers = new Set();
+  let settled = false;
+  const terminateAll = () => Promise.all([...workers].map((w) => w.terminate().catch(() => {})));
   for (let w = 0; w < threads; w++) {
     const startSeed = w * chunk + 1;
     const endSeed = Math.min(seeds + 1, startSeed + chunk);
@@ -111,16 +119,33 @@ if (!isMainThread) {
         const worker = new Worker(fileURLToPath(import.meta.url), {
           workerData: { startSeed, endSeed, tier, bundleHref },
         });
-        worker.on('message', resolve);
-        worker.on('error', reject);
+        workers.add(worker);
+        worker.on('message', (res) => {
+          workers.delete(worker);
+          resolve(res);
+        });
+        worker.on('error', (err) => {
+          workers.delete(worker);
+          reject(err);
+        });
         worker.on('exit', (code) => {
-          if (code !== 0) reject(new Error(`worker exited with code ${code}`));
+          workers.delete(worker);
+          if (code !== 0 && !settled) reject(new Error(`worker exited with code ${code}`));
         });
       }),
     );
   }
 
-  const batches = await Promise.all(promises);
+  let batches;
+  try {
+    batches = await Promise.all(promises);
+    settled = true;
+  } catch (err) {
+    settled = true;
+    await terminateAll();
+    console.error(err instanceof Error ? err.message : String(err));
+    process.exit(1);
+  }
   const all = batches.flat();
   const elapsedSec = ((performance.now() - startedAt) / 1000).toFixed(2);
 
@@ -140,8 +165,12 @@ if (!isMainThread) {
     const p90 = percentile(pieces, 0.9);
     const p99 = percentile(pieces, 0.99);
     const epoch5Rate = (runs.filter((r) => r.epochReached >= 5).length / runs.length) * 100;
-    const deadBefore250Rate = (runs.filter((r) => r.piecesLocked < 250).length / runs.length) * 100;
-    const overrunCount = runs.filter((r) => r.overrun).length;
+    const deadBefore250Runs = runs.filter((r) => r.piecesLocked < 250);
+    const deadBefore250Rate = (deadBefore250Runs.length / runs.length) * 100;
+    const deadBefore250Seeds = deadBefore250Runs.slice(0, 10).map((r) => r.seed);
+    const overrunRuns = runs.filter((r) => r.overrun);
+    const overrunCount = overrunRuns.length;
+    const overrunSeeds = overrunRuns.slice(0, 10).map((r) => r.seed);
     const totalPieces = runs.reduce((acc, r) => acc + r.piecesLocked, 0);
     const totalCompactions = runs.reduce((acc, r) => acc + r.compactions, 0);
     const piecesPerCompact = totalCompactions > 0 ? totalPieces / totalCompactions : Infinity;
@@ -159,7 +188,9 @@ if (!isMainThread) {
       p99,
       epoch5Rate,
       deadBefore250Rate,
+      deadBefore250Seeds,
       overrunCount,
+      overrunSeeds,
       piecesPerCompact,
       overflowPct,
       anchorPct,
@@ -227,11 +258,13 @@ if (!isMainThread) {
   // 4. oracle: 0.0% dead-board rate before Piece 250, and 99th-percentile runs still terminate cleanly
   if (stats.oracle.deadBefore250Rate > 0) {
     failures.push(
-      `oracle dead-board rate before Piece 250 is ${stats.oracle.deadBefore250Rate.toFixed(2)}% > 0.0%`,
+      `oracle dead-board rate before Piece 250 is ${stats.oracle.deadBefore250Rate.toFixed(2)}% > 0.0% (seeds: ${stats.oracle.deadBefore250Seeds.join(', ')})`,
     );
   }
   if (stats.oracle.overrunCount > 0) {
-    failures.push(`oracle had ${stats.oracle.overrunCount} overrun(s); p99=${stats.oracle.p99}`);
+    failures.push(
+      `oracle had ${stats.oracle.overrunCount} overrun(s); p99=${stats.oracle.p99} (seeds: ${stats.oracle.overrunSeeds.join(', ')})`,
+    );
   }
 
   if (failures.length > 0) {

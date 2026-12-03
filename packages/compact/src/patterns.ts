@@ -362,6 +362,21 @@ function loadPhysics(raw: unknown): PhysicsLever {
     cascadeStepTicks,
   );
 
+  const maxGravitySub = asInt(
+    req(obj, 'maxGravitySub', file, 'maxGravitySub'),
+    file,
+    'maxGravitySub',
+    65536,
+    1310720,
+  );
+  const softDropSubMin = asInt(
+    req(obj, 'softDropSubMin', file, 'softDropSubMin'),
+    file,
+    'softDropSubMin',
+    1024,
+    maxGravitySub,
+  );
+
   return {
     cols,
     visibleRows,
@@ -390,20 +405,8 @@ function loadPhysics(raw: unknown): PhysicsLever {
       1,
       8,
     ),
-    softDropSubMin: asInt(
-      req(obj, 'softDropSubMin', file, 'softDropSubMin'),
-      file,
-      'softDropSubMin',
-      1024,
-      1310720,
-    ),
-    maxGravitySub: asInt(
-      req(obj, 'maxGravitySub', file, 'maxGravitySub'),
-      file,
-      'maxGravitySub',
-      65536,
-      1310720,
-    ),
+    softDropSubMin,
+    maxGravitySub,
     lineSweepTicks: asInt(
       req(obj, 'lineSweepTicks', file, 'lineSweepTicks'),
       file,
@@ -859,12 +862,18 @@ function loadWords(raw: unknown): readonly string[] {
 }
 
 export function loadPatterns(raw: RawPatternInputs = {}): CompactPatterns {
-  const physics = loadPhysics(raw.physics ?? physicsJson);
-  const epochs = loadEpochs(raw.epochs ?? epochsJson);
-  const cabinet = loadCabinet(raw.cabinet ?? cabinetJson, epochs.epochs.length);
-  const pieces = loadPieces(raw.pieces ?? piecesJson);
-  const compaction = loadCompaction(raw.compaction ?? compactionJson);
-  const words = loadWords(raw.words ?? wordsJson);
+  const input = asRecord(raw, 'patterns.json', 'root');
+  const physics = loadPhysics(input.physics ?? physicsJson);
+  const epochs = loadEpochs(input.epochs ?? epochsJson);
+  for (let i = 0; i < epochs.epochs.length; i++) {
+    if (epochs.epochs[i]!.gravitySub > physics.maxGravitySub) {
+      fail('epochs.json', `epochs.${i}.gravitySub`);
+    }
+  }
+  const cabinet = loadCabinet(input.cabinet ?? cabinetJson, epochs.epochs.length);
+  const pieces = loadPieces(input.pieces ?? piecesJson);
+  const compaction = loadCompaction(input.compaction ?? compactionJson);
+  const words = loadWords(input.words ?? wordsJson);
   return { cabinet, physics, epochs, pieces, compaction, words };
 }
 

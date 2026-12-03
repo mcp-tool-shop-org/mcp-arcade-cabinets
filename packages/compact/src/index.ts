@@ -126,6 +126,7 @@ export {
 } from './sim/sim';
 
 export {
+  MAX_REPLAY_PACKET_CHARS,
   MAX_REPLAY_TICKS,
   ReplayRecorder,
   decodeReplayPacket,

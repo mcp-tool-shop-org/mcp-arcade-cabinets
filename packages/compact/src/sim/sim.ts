@@ -232,6 +232,9 @@ function spawnNextPiece(state: SimState, heldMask: number, patterns: CompactPatt
 }
 
 export function createSim(opts: CreateSimOptions = {}): SimState {
+  if (opts === null || typeof opts !== 'object' || Array.isArray(opts)) {
+    throw new RangeError('invalid compact options (expected plain object)');
+  }
   const patterns = opts.patterns ?? DEFAULT_PATTERNS;
   if (
     opts.tier !== undefined &&
@@ -241,6 +244,30 @@ export function createSim(opts: CreateSimOptions = {}): SimState {
       opts.tier > 3)
   ) {
     throw new RangeError(`invalid compact tier: ${String(opts.tier)} (expected integer 0..3)`);
+  }
+  if (opts.seed !== undefined && (typeof opts.seed !== 'number' || !Number.isFinite(opts.seed))) {
+    throw new RangeError(`invalid compact seed: ${String(opts.seed)} (expected finite number)`);
+  }
+  let dasOverride: number | null = null;
+  if (opts.dasOverride !== undefined && opts.dasOverride !== null) {
+    if (typeof opts.dasOverride !== 'number' || !Number.isInteger(opts.dasOverride)) {
+      throw new RangeError(
+        `invalid compact dasOverride: ${String(opts.dasOverride)} (expected integer or null)`,
+      );
+    }
+    dasOverride = Math.max(
+      patterns.physics.dasMinTicks,
+      Math.min(patterns.physics.dasMaxTicks, opts.dasOverride),
+    );
+  }
+  let arrOverride: number | null = null;
+  if (opts.arrOverride !== undefined && opts.arrOverride !== null) {
+    if (typeof opts.arrOverride !== 'number' || !Number.isInteger(opts.arrOverride)) {
+      throw new RangeError(
+        `invalid compact arrOverride: ${String(opts.arrOverride)} (expected integer or null)`,
+      );
+    }
+    arrOverride = Math.max(0, Math.min(10, opts.arrOverride));
   }
   const parsed = opts.code !== undefined ? parseCompactCode(opts.code, patterns.words) : null;
   if (opts.code !== undefined && parsed === null) {
@@ -295,8 +322,8 @@ export function createSim(opts: CreateSimOptions = {}): SimState {
     dasCharge: 0,
     arrCounter: 0,
     dcdTimer: 0,
-    dasOverride: opts.dasOverride ?? null,
-    arrOverride: opts.arrOverride ?? null,
+    dasOverride,
+    arrOverride,
     compactBuffer: 0,
     clearTimer: 0,
     areTimer: 0,
@@ -659,6 +686,7 @@ function stepLiveTick(state: SimState, rawMask: number, patterns: CompactPattern
           true,
           patterns,
         );
+        syncQuarantineClearance(state);
         state.clearTimer =
           state.chain >= patterns.physics.cascadeFastChain
             ? patterns.physics.cascadeFastTicks

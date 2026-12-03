@@ -154,6 +154,9 @@ function failTranscript(text: string, why: string): CompactTranscript {
 }
 
 export function play(args: PlayCompactArgs = {}): CompactTranscript {
+  if (args === null || typeof args !== 'object' || Array.isArray(args)) {
+    return failTranscript('invalid play args', 'args must be an object');
+  }
   if (
     args.tier !== undefined &&
     (typeof args.tier !== 'number' ||
@@ -166,17 +169,29 @@ export function play(args: PlayCompactArgs = {}): CompactTranscript {
       `tier must be an integer in 0..3 (got ${String(args.tier)})`,
     );
   }
+  if (args.bot !== undefined && typeof args.bot !== 'string') {
+    return failTranscript(
+      `unknown bot ${String(args.bot)}`,
+      `unknown bot ${String(args.bot)}; use ${BOT_NAMES.join(', ')}`,
+    );
+  }
 
   const botName = (args.bot ?? 'tactical').trim() as BotName;
   if (!(BOT_NAMES as readonly string[]).includes(botName)) {
     return failTranscript(
-      `unknown bot ${args.bot}`,
-      `unknown bot ${args.bot}; use ${BOT_NAMES.join(', ')}`,
+      `unknown bot ${String(args.bot)}`,
+      `unknown bot ${String(args.bot)}; use ${BOT_NAMES.join(', ')}`,
+    );
+  }
+  if (args.seed !== undefined && (typeof args.seed !== 'number' || !Number.isInteger(args.seed))) {
+    return failTranscript(
+      `invalid seed ${String(args.seed)}`,
+      `seed must be a finite integer (got ${String(args.seed)})`,
     );
   }
 
   if (args.code !== undefined && parseCompactCode(args.code) === null) {
-    return failTranscript(`unknown replay code ${args.code}`, 'unknown replay code');
+    return failTranscript(`unknown replay code ${String(args.code)}`, 'unknown replay code');
   }
 
   const state = createSim({
@@ -228,7 +243,9 @@ export function play(args: PlayCompactArgs = {}): CompactTranscript {
 
   const barMet =
     botName === 'tactical' || botName === 'oracle'
-      ? state.tier > 0 || (state.piecesLocked >= 180 && state.compactions >= 5)
+      ? state.tier > 0
+        ? state.piecesLocked >= 1
+        : state.piecesLocked >= 180 && state.compactions >= 5
       : state.piecesLocked >= 1;
 
   const ok = !leaked && !overrun && state.phase === 'over' && barMet;

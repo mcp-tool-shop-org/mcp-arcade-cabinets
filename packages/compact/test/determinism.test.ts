@@ -46,6 +46,10 @@ describe('3-word replay codes & bit-exact determinism', () => {
       }
     }
     expect(rejectedCount).toBeGreaterThan(0);
+
+    // Rejects non-1024-word dictionaries cleanly
+    expect(() => encodeCompactCode(1, 0, ['alpha', 'beta'])).toThrow(RangeError);
+    expect(parseCompactCode('alpha-beta-gamma', ['alpha', 'beta', 'gamma'])).toBeNull();
   });
 
   it('produces bit-identical grid, rngState, and 60-tick stateHash across repeated runs and code-initialized runs', () => {
