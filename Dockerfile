@@ -112,4 +112,4 @@ USER node
 # name for the same reason both servers now prefix theirs: an MCP client's
 # log pane interleaves several servers and the host, and two cabinets ship
 # here under one entrypoint.
-ENTRYPOINT ["sh", "-c", "ghost() { : \"${CABINET_FIXTURE:=naive-ndjson}\" ; export CABINET_FIXTURE ; exec node /app/server.js \"$@\" ; } ; case \"$CABINET\" in vibe) exec node /app/vibe.js \"$@\" ;; ghost|'') ghost \"$@\" ;; *) echo 'mcp-arcade-cabinets: CABINET was not understood; it is ghost or vibe, and the image runs the shooter' >&2 ; ghost \"$@\" ;; esac", "sh"]
+ENTRYPOINT ["sh", "-c", "ghost() { : \"${CABINET_FIXTURE:=naive-ndjson}\" ; export CABINET_FIXTURE ; exec node /app/server.js \"$@\" ; } ; case \"$CABINET\" in vibe) exec node /app/vibe.js \"$@\" ;; ghost|'') ghost \"$@\" ;; *) safe_cab=$(printf '%s' \"$CABINET\" | tr -cd '[:print:]') ; printf 'mcp-arcade-cabinets: CABINET was not understood (got \"%s\"; expected ghost or vibe, and the image runs the shooter)\n' \"$safe_cab\" >&2 ; ghost \"$@\" ;; esac", "sh"]

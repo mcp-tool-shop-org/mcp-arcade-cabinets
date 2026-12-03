@@ -93,6 +93,12 @@ To play your own server, record a bout with mcp-arcade, then `mcp-arcade tape re
 
 A new game starts as a dispatch in `docs/`: the research grounding, the lock it inherits and extends, its data levers and its slices. Then a package that follows the shape above, a mount in `apps/cabinets`, a row in the table here, and a page in the handbook. The version stays `0.x` until the Director says otherwise, and no third package goes to npm without the same word.
 
+## Trust and threat model
+
+- **Data touched:** Bundled `mcp-arcade.tape/v1` recordings under `fixtures/tapes/` (plus optional read-only operator tapes when `CABINET_TAPES_USER` is mounted) and each cabinet's static pattern JSON under `packages/ghost-on-the-menu/patterns/`, `packages/vibe-typer/patterns/`, and `packages/compact/patterns/`. `tape-core` rejects any tape carrying a score, verdict, operator call, or NRP.
+- **Data NOT touched:** No receipts, no proofs, no instrument code, no live MCP server connections, no filesystem writes from the browser shell, and no telemetry or stored secrets.
+- **Permissions required:** None beyond a standard browser for `/play/`. Local CLI play-throughs (`scripts/play.mjs`), npm launchers (`127.0.0.1` loopback), stdio MCP servers (`--mcp`), and the optional host voice worker (`voice/worker.py`, loopback `127.0.0.1`) run with standard user permissions; see [SECURITY.md](SECURITY.md) for the full threat model and vulnerability reporting.
+
 ## More
 
 What shipped, and when, is in the [changelog](CHANGELOG.md). What the games touch is in [SECURITY.md](SECURITY.md).

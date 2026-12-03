@@ -193,6 +193,7 @@ jobs:
         if: always()
         env:
           SHA: ${{ github.sha }}
+          ATLAS_OUTCOME: ${{ steps.atlas.outcome }}
           AUDIT_OUTCOME: ${{ steps.audit.outcome }}
           PLAY_OUTCOME: ${{ steps.play_through.outcome }}
           VOICE_OUTCOME: ${{ steps.voice.outcome }}
@@ -206,6 +207,7 @@ jobs:
           {
             echo "## CI / Verify"
             echo "- sha: \`$SHA\`"
+            echo "- atlas: npx --yes @dogfood-lab/atlas@1.27.0 check ($ATLAS_OUTCOME)"
             echo "- audit: pnpm audit --audit-level=high ($AUDIT_OUTCOME)"
             echo "- test:play: ghost --fixture naive-ndjson, vibe-typer --tier 0 --bot typist:40, compact --tier 0 --bot tactical ($PLAY_OUTCOME)"
             echo "- voice: python3 -m unittest discover -s voice/tests -t voice/tests ($VOICE_OUTCOME)"
@@ -219,6 +221,7 @@ jobs:
       - name: Next local command
         if: failure()
         env:
+          ATLAS_OUTCOME: ${{ steps.atlas.outcome }}
           ENV_IGNORE_OUTCOME: ${{ steps.env_ignore.outcome }}
           INSTALL_OUTCOME: ${{ steps.install.outcome }}
           AUDIT_OUTCOME: ${{ steps.audit.outcome }}
@@ -232,6 +235,7 @@ jobs:
           {
             echo "## CI / Verify failed"
             echo "Re-run the failing gate locally:"
+            [ "$ATLAS_OUTCOME" = "failure" ] && echo "- next: npx --yes @dogfood-lab/atlas@1.27.0 map"
             [ "$ENV_IGNORE_OUTCOME" = "failure" ] && echo "- next: restore .env / .env.* / *.pem and !.env.example in .gitignore"
             [ "$INSTALL_OUTCOME" = "failure" ] && echo "- next: pnpm install --frozen-lockfile --ignore-scripts"
             [ "$AUDIT_OUTCOME" = "failure" ] && echo "- next: pnpm audit --audit-level=high"
@@ -240,7 +244,7 @@ jobs:
             [ "$TEST_OUTCOME" = "failure" ] && echo "- next: pnpm test"
             [ "$BUILD_OUTCOME" = "failure" ] && echo "- next: pnpm build"
             [ "$PLAY_OUTCOME" = "failure" ] && echo "- next: pnpm test:play ghost --fixture naive-ndjson && pnpm test:play vibe-typer --tier 0 --bot typist:40 && pnpm test:play compact --tier 0 --bot tactical"
-            [ "$VOICE_OUTCOME" = "failure" ] && echo "- next: python3 -m unittest discover -s voice/tests -t voice/tests"
+            [ "$VOICE_OUTCOME" = "failure" ] && echo "- next: activate voice .venv (or stub numpy/soundfile on PYTHONPATH) and run python3 -m unittest discover -s voice/tests -t voice/tests"
           } >> "$GITHUB_STEP_SUMMARY"
 
   codecov:
@@ -585,6 +589,8 @@ jobs:
             local label="$1"
             local want="$2"
             shift 2
+            local docker_cmd="docker run --rm -i --network=none${*:+ $*} mcp-arcade-cabinets:ci"
+            local repro="printf '%s\\n' '$init' '$notified' '$list' | $docker_cmd"
             local status
             set +e
             printf '%s\n' "$init" "$notified" "$list" | timeout 20 docker run --rm -i --network=none --cpus 1 --memory 2g "$@" mcp-arcade-cabinets:ci > /tmp/cabinet-stdio.out 2>/tmp/cabinet-stdio.err
@@ -596,7 +602,7 @@ jobs:
             cat /tmp/cabinet-stdio.out
             if [ "$status" -ne 0 ]; then
               echo "docker run ($label) exit $status (stdio tools/list under --network none)"
-              echo "next: docker run --rm -i --network=none $* mcp-arcade-cabinets:ci"
+              echo "next: $repro"
               exit 1
             fi
             if ! WANT="$want" LABEL="$label" python3 -c '
@@ -629,7 +635,7 @@ jobs:
           print(os.environ["LABEL"], "tools/list:", ",".join(sorted(found)))
           ' < /tmp/cabinet-stdio.out; then
               echo "docker run ($label) tools/list check failed"
-              echo "next: docker run --rm -i --network=none $* mcp-arcade-cabinets:ci"
+              echo "next: $repro"
               exit 1
             fi
           }

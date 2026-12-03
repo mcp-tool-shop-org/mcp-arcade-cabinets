@@ -427,6 +427,8 @@ jobs:
       - name: Next local command
         if: failure()
         env:
+          PKG_VERSION: ${{ steps.version.outputs.package }}
+          NPM_OUTCOME: ${{ steps.npm_version.outcome }}
           VERSION_OUTCOME: ${{ steps.version.outcome }}
           INSTALL_OUTCOME: ${{ steps.install.outcome }}
           VERIFY_OUTCOME: ${{ steps.verify.outcome }}
@@ -435,18 +437,27 @@ jobs:
           MCP_OUTCOME: ${{ steps.mcp.outcome }}
           TARBALL_OUTCOME: ${{ steps.tarball.outcome }}
           PUBLISH_OUTCOME: ${{ steps.publish.outcome }}
+          DRY_OUTCOME: ${{ steps.dry.outcome }}
         run: |
           {
             echo "## Publish / npm failed"
-            echo "Nothing was published unless the publish step itself is the one that failed."
+            if [ "$PUBLISH_OUTCOME" = "failure" ]; then
+              v="${PKG_VERSION:-<version>}"
+              echo "Publish failed mid-loop; check both packages on npm before re-running:"
+              echo "- next: npm view @mcptoolshop/ghost-on-the-menu@$v version && npm view @mcptoolshop/vibe-typer@$v version"
+            else
+              echo "Nothing was published (failure occurred outside the publish step)."
+            fi
             echo "That step is idempotent: re-running it publishes only the package that is not on the registry yet."
             echo "Re-run the failing gate locally:"
+            [ "$NPM_OUTCOME" = "failure" ] && echo "- next: npm install -g npm@11.20.0"
             [ "$VERSION_OUTCOME" = "failure" ] && echo "- next: put every package.json on the tag's version"
             [ "$INSTALL_OUTCOME" = "failure" ] && echo "- next: pnpm install --frozen-lockfile --ignore-scripts"
             [ "$VERIFY_OUTCOME" = "failure" ] && echo "- next: pnpm verify"
             [ "$BUILD_OUTCOME" = "failure" ] && echo "- next: pnpm build:launcher"
-            [ "$SMOKE_OUTCOME" = "failure" ] && echo "- next: node packages/launcher-vibe-typer/dist/cli.js --version"
+            [ "$SMOKE_OUTCOME" = "failure" ] && echo "- next: node packages/launcher/dist/cli.js --version && node packages/launcher-vibe-typer/dist/cli.js --version"
             [ "$MCP_OUTCOME" = "failure" ] && echo "- next: node packages/launcher/dist/cli.js --mcp, and the same in packages/launcher-vibe-typer"
             [ "$TARBALL_OUTCOME" = "failure" ] && echo "- next: cd packages/launcher && npm pack --dry-run, and the same in packages/launcher-vibe-typer"
+            [ "$DRY_OUTCOME" = "failure" ] && echo "- next: for d in packages/launcher packages/launcher-vibe-typer; do (cd \"\$d\" && npm publish --provenance --access public --dry-run); done"
             [ "$PUBLISH_OUTCOME" = "failure" ] && echo "- next: see docs/npm-launcher.md for what a half-finished publish leaves behind"
           } >> "$GITHUB_STEP_SUMMARY"

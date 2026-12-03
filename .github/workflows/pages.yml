@@ -308,6 +308,10 @@ jobs:
             echo "next: pnpm build:play then cd site && npm run build"
             exit 1
           fi
+          echo "vibe_keys=${key_count}" >> "$GITHUB_OUTPUT"
+          echo "vibe_tracks=${vibe_track_count}" >> "$GITHUB_OUTPUT"
+          echo "vibe_assets=${vibe_asset_count}" >> "$GITHUB_OUTPUT"
+          echo "compact=present" >> "$GITHUB_OUTPUT"
           echo "vibe keys=$key_count; vibe tracks=$vibe_track_count; vibe assets=$vibe_asset_count; compact=present"
           failed_src=0
           while IFS= read -r raw; do
@@ -362,6 +366,10 @@ jobs:
           UPLOAD_OUTCOME: ${{ steps.upload.outcome }}
           SPRITES_COUNT: ${{ steps.play_index.outputs.sprites }}
           TRACKS_COUNT: ${{ steps.play_index.outputs.tracks }}
+          VIBE_KEYS_COUNT: ${{ steps.play_index.outputs.vibe_keys }}
+          VIBE_TRACKS_COUNT: ${{ steps.play_index.outputs.vibe_tracks }}
+          VIBE_ASSETS_COUNT: ${{ steps.play_index.outputs.vibe_assets }}
+          COMPACT_STATE: ${{ steps.play_index.outputs.compact }}
           SAMPLE_PATH: ${{ steps.play_index.outputs.sample }}
           SAMPLE_BYTES: ${{ steps.play_index.outputs.sample_bytes }}
         run: |
@@ -407,6 +415,7 @@ jobs:
                 tc=$(find site/dist/play/tracks -type f -name '*.mp3' 2>/dev/null | wc -l | tr -d ' ')
               fi
               echo "- play sprites: ${sc:-0} files (derived SPRITE_KEYS); play tracks: ${tc:-0} files (derived TRACK_KEYS)"
+              echo "- vibe keys: ${VIBE_KEYS_COUNT:-0} files; vibe tracks: ${VIBE_TRACKS_COUNT:-0} files; vibe assets: ${VIBE_ASSETS_COUNT:-0} files; compact: ${COMPACT_STATE:-unchecked}"
               sample="$SAMPLE_PATH"
               sample_bytes="$SAMPLE_BYTES"
               if [ -z "$sample" ] || [ ! -s "$sample" ]; then
