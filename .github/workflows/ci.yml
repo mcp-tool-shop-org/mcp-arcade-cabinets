@@ -93,7 +93,7 @@ jobs:
           cache: pnpm
       - name: Atlas check
         id: atlas
-        run: npx --yes @dogfood-lab/atlas@1.27.0 check
+        run: npx --yes @dogfood-lab/atlas@1.28.0 check
       - name: Env files stay ignored
         id: env_ignore
         run: |
@@ -215,7 +215,7 @@ jobs:
           {
             echo "## CI / Verify"
             echo "- sha: \`$SHA\`"
-            echo "- atlas: npx --yes @dogfood-lab/atlas@1.27.0 check ($ATLAS_OUTCOME)"
+            echo "- atlas: npx --yes @dogfood-lab/atlas@1.28.0 check ($ATLAS_OUTCOME)"
             echo "- audit: pnpm audit --audit-level=high ($AUDIT_OUTCOME)"
             echo "- test:play: ghost --fixture naive-ndjson, vibe-typer --tier 0 --bot typist:40, compact --tier 0 --bot tactical ($PLAY_OUTCOME)"
             echo "- voice: python3 -m unittest discover -s voice/tests -t voice/tests ($VOICE_OUTCOME)"
@@ -247,7 +247,7 @@ jobs:
           {
             echo "## CI / Verify failed"
             echo "Re-run the failing gate locally:"
-            [ "$ATLAS_OUTCOME" = "failure" ] && echo "- next: npx --yes @dogfood-lab/atlas@1.27.0 map"
+            [ "$ATLAS_OUTCOME" = "failure" ] && echo "- next: npx --yes @dogfood-lab/atlas@1.28.0 map"
             [ "$ENV_IGNORE_OUTCOME" = "failure" ] && echo "- next: restore .env / .env.* / *.pem and !.env.example in .gitignore"
             [ "$INSTALL_OUTCOME" = "failure" ] && echo "- next: pnpm install --frozen-lockfile --ignore-scripts"
             [ "$AUDIT_OUTCOME" = "failure" ] && echo "- next: pnpm audit --audit-level=high"
