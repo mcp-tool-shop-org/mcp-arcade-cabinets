@@ -98,32 +98,39 @@
   ],
   "changes": {
     "fileCounts": {
-      "added": 1,
+      "added": 0,
       "assigned": 0,
-      "changed": 29,
+      "changed": 2,
       "moved": 0,
-      "parts": 10,
+      "parts": 2,
       "removed": 0,
       "unassigned": 0
     },
     "items": [
       {
+        "kind": "sequence",
+        "sentence": "In packages/cabinet-server/src/voice.ts, `probeVoiceHealth` gained a step, `charCodeAt`, before `text`.",
+        "subjects": [
+          "packages/cabinet-server/src/voice.ts"
+        ]
+      },
+      {
         "kind": "counts",
-        "sentence": "Nothing structural changed since 2026-12-03; 1 file added and 29 changed content.",
+        "sentence": "2 files changed content, across 2 parts.",
         "subjects": []
       }
     ],
     "since": {
-      "commit": "a4098764a8422d4d79123383980f93e04d279bad",
-      "generatedAt": "2026-12-03T21:43:32.019Z"
+      "commit": "b359f55b703e1642ec5f5eaf7fa32cd695fffd43",
+      "generatedAt": "2026-12-03T22:11:51.410Z"
     },
-    "unchanged": true
+    "unchanged": false
   },
   "changesTogether": [
     {
       "a": "apps/cabinets/src/vibe-typer.ts",
       "b": "apps/cabinets/test/typer-mount.test.ts",
-      "either": 31,
+      "either": 26,
       "partLabels": [
         "cabinets",
         "cabinets"
@@ -133,12 +140,12 @@
         "cabinets"
       ],
       "relation": "inside",
-      "shared": 21
+      "shared": 17
     },
     {
       "a": "packages/ghost-on-the-menu/src/patterns.ts",
       "b": "packages/ghost-on-the-menu/src/sim.ts",
-      "either": 49,
+      "either": 47,
       "partLabels": [
         "ghost-on-the-menu",
         "ghost-on-the-menu"
@@ -153,7 +160,7 @@
     {
       "a": "packages/ghost-on-the-menu/src/sim.ts",
       "b": "packages/ghost-on-the-menu/src/types.ts",
-      "either": 48,
+      "either": 46,
       "partLabels": [
         "ghost-on-the-menu",
         "ghost-on-the-menu"
@@ -168,7 +175,7 @@
     {
       "a": "packages/ghost-on-the-menu/src/patterns.ts",
       "b": "packages/ghost-on-the-menu/test/sim.test.ts",
-      "either": 45,
+      "either": 43,
       "partLabels": [
         "ghost-on-the-menu",
         "ghost-on-the-menu"
@@ -182,11 +189,11 @@
     }
   ],
   "changesTogetherNote": [
-    "9 files changed together with their own tests, as expected.",
-    "Window: 180 days; a pair counts from 10 shared commits, since 52 source files reach 10 revisions; the floor falls to 3 when fewer than 20 do."
+    "5 files changed together with their own tests, as expected.",
+    "Window: 180 days; a pair counts from 10 shared commits, since 37 source files reach 10 revisions; the floor falls to 3 when fewer than 20 do."
   ],
-  "changesTogetherWithTests": 9,
-  "commit": "b359f55b703e1642ec5f5eaf7fa32cd695fffd43",
+  "changesTogetherWithTests": 5,
+  "commit": "b29c049b199c96392109225c6dcc7b6e0896e421",
   "defaultBranch": "main",
   "derived": "16 parts, mostly TypeScript (186 files), JavaScript (25), Python (6), Astro (2), CSS (2) and HTML (1). Work enters through 6 doors; the busiest is CI, which reaches 12 parts. It publishes @mcptoolshop/ghost-on-the-menu (packages/launcher) and @mcptoolshop/vibe-typer (packages/launcher-vibe-typer) to npm. It deploys a site to GitHub Pages. People run ghost-on-the-menu and vibe-typer.",
   "doors": [
@@ -851,7 +858,7 @@
       "to": "tape-core"
     }
   ],
-  "engine": "1.27.0",
+  "engine": "1.28.0",
   "generated": [
     {
       "block": true,
@@ -942,7 +949,7 @@
       ]
     }
   ],
-  "generatedAt": "2026-12-03T22:11:51.410Z",
+  "generatedAt": "2026-12-05T18:17:54.649Z",
   "limits": [
     "8 imports could not be resolved: `packages/compact/scripts/sweep-band.mjs` imports a path built at run time; `packages/launcher/scripts/build.mjs` imports a path built at run time; `packages/launcher/src/serve.ts` imports a path built at run time, twice; and 4 more.",
     "8 writes and 11 reads use paths built at run time and are not named here.",

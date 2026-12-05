@@ -9,7 +9,7 @@
       "externals": 0,
       "files": [
         {
-          "hash": "3818c7b189a3a64e2abf32b34a98a419db25e7e5001a1728d5d270f7fc39e46c",
+          "hash": "f385ab99eed087055828374f90f88ad73e8b5bbe98ab922b9c4c29e2e63f73a7",
           "path": ".github/workflows/ci.yml"
         },
         {
@@ -1539,14 +1539,20 @@
                 {
                   "inner": [
                     {
+                      "line": 98,
+                      "name": "charCodeAt",
+                      "target": null,
+                      "via": "baseUrl"
+                    },
+                    {
                       "branch": "typeof res.text === 'function'",
-                      "line": 138,
+                      "line": 140,
                       "name": "text",
                       "target": null,
                       "via": "readJsonCapped"
                     },
                     {
-                      "line": 144,
+                      "line": 146,
                       "name": "json",
                       "target": null,
                       "via": "readJsonCapped"
@@ -1825,7 +1831,7 @@
           "path": "packages/cabinet-server/src/voice-words.ts"
         },
         {
-          "entry": "readJsonCapped",
+          "entry": "probeVoiceHealth",
           "entryRule": 4,
           "exports": [
             "createVoicer",
@@ -1839,40 +1845,40 @@
             {
               "in": "readJsonCapped",
               "kind": "throw",
-              "line": 106
+              "line": 108
             },
             {
               "in": "readJsonCapped",
               "kind": "throw",
-              "line": 121
+              "line": 123
             },
             {
               "in": "readJsonCapped",
               "kind": "throw",
-              "line": 140
+              "line": 142
             },
             {
               "in": "readError",
               "kind": "catch",
-              "line": 157
+              "line": 159
             },
             {
               "in": "probeVoiceHealth",
               "kind": "catch",
-              "line": 203
+              "line": 205
             },
             {
               "in": "speakLine",
               "kind": "catch",
-              "line": 266
+              "line": 268
             },
             {
               "in": "speakLine",
               "kind": "catch",
-              "line": 280
+              "line": 282
             }
           ],
-          "hash": "b92044af0ad7ff72408366545cfb0c9faebd21c9657815b9665170af4d7d877a",
+          "hash": "64aa4f6b388612bf5361b8d31f66c2715e3591fcf3e8a869466124712dd3a209",
           "importsFiles": [
             "packages/cabinet-server/src/host.ts",
             "packages/cabinet-server/src/voice-words.ts"
@@ -1882,13 +1888,26 @@
             {
               "calls": [
                 {
+                  "line": 98,
+                  "name": "charCodeAt",
+                  "target": null
+                }
+              ],
+              "exported": false,
+              "invokedAtTopLevel": false,
+              "isDefaultExport": false,
+              "name": "baseUrl"
+            },
+            {
+              "calls": [
+                {
                   "branch": "typeof res.text === 'function'",
-                  "line": 138,
+                  "line": 140,
                   "name": "text",
                   "target": null
                 },
                 {
-                  "line": 144,
+                  "line": 146,
                   "name": "json",
                   "target": null
                 }
@@ -1902,13 +1921,13 @@
               "calls": [
                 {
                   "branch": "typeof res.text === 'function'",
-                  "line": 138,
+                  "line": 140,
                   "name": "text",
                   "target": null,
                   "via": "readJsonCapped"
                 },
                 {
-                  "line": 144,
+                  "line": 146,
                   "name": "json",
                   "target": null,
                   "via": "readJsonCapped"
@@ -1922,14 +1941,20 @@
             {
               "calls": [
                 {
+                  "line": 98,
+                  "name": "charCodeAt",
+                  "target": null,
+                  "via": "baseUrl"
+                },
+                {
                   "branch": "typeof res.text === 'function'",
-                  "line": 138,
+                  "line": 140,
                   "name": "text",
                   "target": null,
                   "via": "readJsonCapped"
                 },
                 {
-                  "line": 144,
+                  "line": 146,
                   "name": "json",
                   "target": null,
                   "via": "readJsonCapped"
@@ -1943,14 +1968,20 @@
             {
               "calls": [
                 {
+                  "line": 98,
+                  "name": "charCodeAt",
+                  "target": null,
+                  "via": "baseUrl"
+                },
+                {
                   "branch": "typeof res.text === 'function'",
-                  "line": 138,
+                  "line": 140,
                   "name": "text",
                   "target": null,
                   "via": "readJsonCapped"
                 },
                 {
-                  "line": 144,
+                  "line": 146,
                   "name": "json",
                   "target": null,
                   "via": "readJsonCapped"
@@ -1964,15 +1995,21 @@
             {
               "calls": [
                 {
+                  "line": 98,
+                  "name": "charCodeAt",
+                  "target": null,
+                  "via": "baseUrl"
+                },
+                {
                   "branch": "res.status === 400 || res.status === 401 || res.status === …",
-                  "line": 138,
+                  "line": 140,
                   "name": "text",
                   "target": null,
                   "via": "readJsonCapped"
                 },
                 {
                   "branch": "res.status === 400 || res.status === 401 || res.status === …",
-                  "line": 144,
+                  "line": 146,
                   "name": "json",
                   "target": null,
                   "via": "readJsonCapped"
@@ -19469,9 +19506,9 @@
       "to": "tape-core"
     }
   ],
-  "engine": "1.27.0",
+  "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "b359f55b703e1642ec5f5eaf7fa32cd695fffd43",
+    "commit": "b29c049b199c96392109225c6dcc7b6e0896e421",
     "tracked": 804
   },
   "landings": [
@@ -22959,6 +22996,7 @@
       "versionFrom": "site/package-lock.json"
     }
   ],
+  "packageFacts": 1,
   "packagesPublished": [
     {
       "doors": [
