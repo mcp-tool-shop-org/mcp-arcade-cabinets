@@ -12,6 +12,6 @@ minimumReleaseAgeExclude:
   - zod@4.6.2
 
 overrides:
-  'minimatch@>=7 <11.0.1': ^11.0.8
+  'minimatch@>=7': ^11.0.10
   'cross-spawn@<7.1.2': ^7.1.2
   'ws@>=8.0.0 <8.23.0': ^8.23.1
