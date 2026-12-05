@@ -303,8 +303,8 @@
         "path": ".gitattributes"
       },
       {
-        "commits": 21,
-        "lines": 1278,
+        "commits": 22,
+        "lines": 1284,
         "path": ".github/workflows/ci.yml"
       },
       {
@@ -1403,8 +1403,8 @@
         "path": "apps/cabinets/vite.config.ts"
       },
       {
-        "commits": 8,
-        "lines": 470,
+        "commits": 9,
+        "lines": 489,
         "path": "atlas/README.md"
       },
       {
@@ -1413,18 +1413,18 @@
         "path": "atlas/boundaries.yaml"
       },
       {
-        "commits": 8,
-        "lines": 2561,
+        "commits": 9,
+        "lines": 2604,
         "path": "atlas/page.json"
       },
       {
-        "commits": 8,
-        "lines": 13088,
+        "commits": 9,
+        "lines": 13826,
         "path": "atlas/statistics.json"
       },
       {
-        "commits": 8,
-        "lines": 33986,
+        "commits": 9,
+        "lines": 34072,
         "path": "atlas/structure.json"
       },
       {
@@ -4498,9 +4498,9 @@
     "level": "full",
     "reason": "at least 30 qualifying commits, and at least 20 source files reach 10 revisions"
   },
-  "generatedAt": "2026-12-05T18:17:54.649Z",
+  "generatedAt": "2026-12-05T22:23:40.950Z",
   "generatedFrom": {
-    "commit": "b29c049b199c96392109225c6dcc7b6e0896e421"
+    "commit": "c072c59ef112220dc6aa87a9b68458df09dade47"
   },
   "packageImports": {
     "filesWithLeftOutImports": 0,
@@ -5033,16 +5033,16 @@
     "floor": "strong",
     "floorHeld": false,
     "floorTrigger": null,
-    "headDate": "2026-12-03T17:32:14-05:00",
+    "headDate": "2026-12-05T13:41:35-05:00",
     "inScopeFiles": 809,
     "pinnedStart": null,
     "priorFloor": "strong",
-    "qualifyingCommits": 363,
+    "qualifyingCommits": 364,
     "qualifyingMinimum": 30,
     "revisions": 5,
     "shared": 10,
     "sharedFloorUsed": 10,
-    "since": "2026-06-06T22:32:14.000Z",
+    "since": "2026-06-08T18:41:35.000Z",
     "sourceExtensions": [
       ".js",
       ".mjs",
