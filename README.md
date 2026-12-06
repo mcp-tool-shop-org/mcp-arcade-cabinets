@@ -14,6 +14,8 @@
   <a href="https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/play/"><img src="https://img.shields.io/badge/Play-in_the_browser-blue?style=flat" alt="Play in the browser" /></a>
 </p>
 
+[![M8ven Score](https://m8ven.ai/badge/mcp/mcp-tool-shop-org/mcp-arcade-cabinets)](https://m8ven.ai/mcp/mcp-tool-shop-org/mcp-arcade-cabinets?s=readme)
+
 <p align="center">
   <strong>Arcade games made from what MCP servers said on the wire.</strong>
 </p>
