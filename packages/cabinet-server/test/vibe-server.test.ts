@@ -271,8 +271,27 @@ describe('the stdio server', () => {
     for (const t of tools) {
       const def = VIBE_CONTRACT.find((d) => d.name === t.name)!;
       expect(t.description).toBe(def.description);
-      expect(t.annotations?.readOnlyHint).toBe(def.annotations.readOnlyHint);
-      expect(t.annotations?.openWorldHint).toBe(false);
+      // All four annotation hints reach a client as explicit booleans through
+      // tools/list, and each equals the contract the handler was built from.
+      // (M8ven: four-hint coverage, no tool left partial.)
+      const ann = (t.annotations ?? {}) as Record<string, unknown>;
+      for (const hint of [
+        'readOnlyHint',
+        'destructiveHint',
+        'idempotentHint',
+        'openWorldHint',
+      ] as const) {
+        expect(typeof ann[hint], `${t.name}.${hint}`).toBe('boolean');
+        expect(ann[hint], `${t.name}.${hint}`).toBe(def.annotations[hint]);
+      }
+      // And the booleans say what the handler does: `view` is the one
+      // read-only, idempotent lever; `product`, `ask` and `react` each leave
+      // something on the run; this cabinet has no voice, so nothing reaches
+      // outside the process, and nothing removes anything.
+      expect(ann.readOnlyHint, t.name).toBe(t.name === 'view');
+      expect(ann.idempotentHint, t.name).toBe(t.name === 'view');
+      expect(ann.openWorldHint, t.name).toBe(false);
+      expect(ann.destructiveHint, t.name).toBe(false);
       expect(t.description).not.toMatch(/\d/);
     }
     // Not the shooter's. Two cabinets, two contracts, two servers.

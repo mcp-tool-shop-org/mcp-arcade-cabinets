@@ -199,6 +199,28 @@ describe('tools.json', () => {
   });
 });
 
+// Every registered tool on both cabinets carries all four annotation hints as
+// explicit booleans — not only the ones a given tool turns on. A hint left off
+// reads to a client as "unknown", and `loadTool` rebuilds the block from
+// exactly these four names, so this is the andon that keeps the source of
+// truth whole for every lever at once. (M8ven: four-hint coverage, 100%.)
+describe('every registered tool declares all four explicit boolean hints', () => {
+  const HINTS = ['readOnlyHint', 'destructiveHint', 'idempotentHint', 'openWorldHint'] as const;
+  for (const [file, contract] of [
+    ['tools.json', CONTRACT],
+    ['tools.vibe.json', VIBE_CONTRACT],
+  ] as const) {
+    it(`${file} leaves no tool with a missing hint`, () => {
+      expect(contract.length).toBeGreaterThan(0);
+      for (const t of contract) {
+        for (const hint of HINTS) {
+          expect(typeof t.annotations[hint], `${t.name}.${hint}`).toBe('boolean');
+        }
+      }
+    });
+  }
+});
+
 // The typing cabinet's own contract (slice 4). A sibling file rather than a
 // key inside the shooter's, because the registry's tools.json is a flat
 // array per server and two cabinets are two servers.
