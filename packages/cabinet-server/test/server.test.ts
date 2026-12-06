@@ -196,12 +196,28 @@ describe('the stdio server', () => {
     for (const t of tools) {
       const def = CONTRACT.find((d) => d.name === t.name)!;
       expect(t.description).toBe(def.description);
-      expect(t.annotations?.readOnlyHint).toBe(def.annotations.readOnlyHint);
-      // `speak` is the one lever that reaches outside this process when a
-      // voice worker is configured; the listing says so rather than
-      // promising a client that a networked tool touches nothing.
-      expect(t.annotations?.openWorldHint, t.name).toBe(t.name === 'speak');
-      expect(t.annotations?.destructiveHint, t.name).toBe(false);
+      // All four annotation hints reach a client as explicit booleans through
+      // tools/list, and each equals the contract the handler was built from,
+      // so an approval form reads the same verdict the cabinet acts on.
+      // (M8ven: four-hint coverage, no tool left partial.)
+      const ann = (t.annotations ?? {}) as Record<string, unknown>;
+      for (const hint of [
+        'readOnlyHint',
+        'destructiveHint',
+        'idempotentHint',
+        'openWorldHint',
+      ] as const) {
+        expect(typeof ann[hint], `${t.name}.${hint}`).toBe('boolean');
+        expect(ann[hint], `${t.name}.${hint}`).toBe(def.annotations[hint]);
+      }
+      // And the booleans say what the handler does: only `speak` reaches
+      // outside this process (it posts the gated line to a voice worker),
+      // nothing here removes anything, and the two read-only levers — `view`
+      // and `tapes` — are the idempotent ones.
+      expect(ann.readOnlyHint, t.name).toBe(t.name === 'view' || t.name === 'tapes');
+      expect(ann.idempotentHint, t.name).toBe(t.name === 'view' || t.name === 'tapes');
+      expect(ann.openWorldHint, t.name).toBe(t.name === 'speak');
+      expect(ann.destructiveHint, t.name).toBe(false);
       expect(t.description).not.toMatch(/\d/);
       const props = (t.inputSchema.properties ?? {}) as Record<string, { enum?: string[] }>;
       for (const p of Object.values(props))
