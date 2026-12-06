@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-06
+
+### Fixed
+- Verified and tested all 4 explicit boolean `ToolAnnotations` hints across Ghost on the Menu and Vibe Typer MCP servers ([#26](https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets/pull/26)).
+- Added M8ven Live Score badge ([#25](https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets/pull/25)), bumped `minimatch` override to `>=11.0.10` ([#24](https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets/pull/24)), and pinned Atlas 1.28.0 ([#23](https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets/pull/23)).
+
 ## [0.14.0] - 2026-12-03
 
 ### Added
