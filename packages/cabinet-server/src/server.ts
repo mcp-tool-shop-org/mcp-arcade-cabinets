@@ -65,7 +65,7 @@ const TIER_WORDS = ['zero', 'one', 'two', 'three'] as const;
 export const DEFAULT_FIXTURE = 'naive-ndjson';
 
 export const SERVER_NAME = 'ghost-on-the-menu';
-export const SERVER_VERSION = '0.14.0';
+export const SERVER_VERSION = '0.14.1';
 
 /**
  * Every line this server writes to stderr, under its own name.

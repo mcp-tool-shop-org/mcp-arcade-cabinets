@@ -1,6 +1,6 @@
 {
   "name": "@mcp-arcade-cabinets/compact",
-  "version": "0.14.0",
+  "version": "0.14.1",
   "description": "Private headless 60 Hz simulation, pattern levers, replay codec, and bot fairness harness for the COMPACT! browser and CLI arcade cabinet.",
   "private": true,
   "sideEffects": false,
