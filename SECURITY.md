@@ -9,7 +9,7 @@
 
 ## Reporting a Vulnerability
 
-Email: **64996768+mcp-tool-shop@users.noreply.github.com**
+Please report security vulnerabilities privately via [GitHub Security Advisories](https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets/security/advisories/new) or by emailing **64996768+mcp-tool-shop@users.noreply.github.com**.
 
 Include:
 
@@ -20,11 +20,11 @@ Include:
 
 ### Response timeline
 
-| Action             | Target   |
-| ------------------ | -------- |
-| Acknowledge report | 48 hours |
-| Assess severity    | 7 days   |
-| Release fix        | 30 days  |
+| Action                       | Target   |
+| ---------------------------- | -------- |
+| Acknowledge report           | 48 hours |
+| Assess severity              | 7 days   |
+| Remediation / disclosure SLA | 90 days  |
 
 ## Scope and threat model
 

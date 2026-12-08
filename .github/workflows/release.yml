@@ -53,8 +53,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
   publish:
@@ -78,22 +77,21 @@ jobs:
       - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda # v4
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: 22
+          node-version: 24
           cache: pnpm
           registry-url: https://registry.npmjs.org
 
       - name: npm with Trusted Publishing
         id: npm_version
         run: |
-          npm install -g npm@11.20.0
           npm --version
-          # OIDC Trusted Publishing landed in npm 11.5.1.
+          # OIDC Trusted Publishing landed in npm 11.5.1 (bundled with Node 24).
           node -e '
           const [maj, min, pat] = process.argv[1].split(".").map(Number);
           const ok = maj > 11 || (maj === 11 && (min > 5 || (min === 5 && pat >= 1)));
           if (!ok) {
             console.log("npm " + process.argv[1] + " is too old for Trusted Publishing");
-            console.log("next: npm install -g npm@11.20.0");
+            console.log("next: use Node 24+ with npm 11.5.1 or newer");
             process.exit(1);
           }
           console.log("npm " + process.argv[1] + " supports Trusted Publishing");
@@ -452,7 +450,7 @@ jobs:
             fi
             echo "That step is idempotent: re-running it publishes only the package that is not on the registry yet."
             echo "Re-run the failing gate locally:"
-            [ "$NPM_OUTCOME" = "failure" ] && echo "- next: npm install -g npm@11.20.0"
+            [ "$NPM_OUTCOME" = "failure" ] && echo "- next: use Node 24+ with npm >= 11.5.1"
             [ "$VERSION_OUTCOME" = "failure" ] && echo "- next: put every package.json on the tag's version"
             [ "$INSTALL_OUTCOME" = "failure" ] && echo "- next: pnpm install --frozen-lockfile --ignore-scripts"
             [ "$VERIFY_OUTCOME" = "failure" ] && echo "- next: pnpm verify"
