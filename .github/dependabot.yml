@@ -1,0 +1,73 @@
+version: 2
+updates:
+  - package-ecosystem: 'github-actions'
+    directory: '/'
+    schedule:
+      interval: 'weekly'
+    open-pull-requests-limit: 0
+
+  - package-ecosystem: 'docker'
+    directory: '/'
+    schedule:
+      interval: 'weekly'
+    open-pull-requests-limit: 0
+
+  - package-ecosystem: 'npm'
+    directory: '/'
+    schedule:
+      interval: 'weekly'
+    open-pull-requests-limit: 0
+
+  - package-ecosystem: 'npm'
+    directory: '/site'
+    schedule:
+      interval: 'weekly'
+    open-pull-requests-limit: 0
+
+  - package-ecosystem: 'npm'
+    directory: '/apps/cabinets'
+    schedule:
+      interval: 'weekly'
+    open-pull-requests-limit: 0
+
+  - package-ecosystem: 'npm'
+    directory: '/packages/cabinet-server'
+    schedule:
+      interval: 'weekly'
+    open-pull-requests-limit: 0
+
+  - package-ecosystem: 'npm'
+    directory: '/packages/compact'
+    schedule:
+      interval: 'weekly'
+    open-pull-requests-limit: 0
+
+  - package-ecosystem: 'npm'
+    directory: '/packages/ghost-on-the-menu'
+    schedule:
+      interval: 'weekly'
+    open-pull-requests-limit: 0
+
+  - package-ecosystem: 'npm'
+    directory: '/packages/launcher'
+    schedule:
+      interval: 'weekly'
+    open-pull-requests-limit: 0
+
+  - package-ecosystem: 'npm'
+    directory: '/packages/launcher-vibe-typer'
+    schedule:
+      interval: 'weekly'
+    open-pull-requests-limit: 0
+
+  - package-ecosystem: 'npm'
+    directory: '/packages/tape-core'
+    schedule:
+      interval: 'weekly'
+    open-pull-requests-limit: 0
+
+  - package-ecosystem: 'npm'
+    directory: '/packages/vibe-typer'
+    schedule:
+      interval: 'weekly'
+    open-pull-requests-limit: 0

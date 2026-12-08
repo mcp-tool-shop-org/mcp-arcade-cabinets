@@ -11,8 +11,9 @@
 // interface would hand it to their network too.
 
 import { createReadStream, type Stats } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { realpath, stat } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 
@@ -614,22 +615,81 @@ export async function serveFile(
   openStream: typeof createReadStream = createReadStream,
 ): Promise<void> {
   const miss = () => sendText(res, 404, notFoundLine(urlPath, port));
-  const file = resolveUnder(playDir, urlPath);
-  if (!file) {
+  if (urlPath.includes('\0')) {
     miss();
     return;
   }
-  let target = file;
+  let baseDir: string;
+  try {
+    baseDir = await realpath(path.resolve(playDir));
+  } catch {
+    miss();
+    return;
+  }
+  const baseWithSep = baseDir.endsWith(path.sep) ? baseDir : `${baseDir}${path.sep}`;
+  const file = resolveUnder(baseDir, urlPath);
+  if (!file || file.includes('\0')) {
+    miss();
+    return;
+  }
+  const resolved = path.resolve(baseDir, path.relative(baseDir, file));
+  const rel = path.relative(baseDir, resolved);
+  if (
+    rel === '..' ||
+    rel.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(rel) ||
+    (resolved !== baseDir && !resolved.startsWith(baseWithSep))
+  ) {
+    miss();
+    return;
+  }
+  let target: string;
   let info: Stats;
   try {
+    const realTarget = await realpath(resolved);
+    const realRel = path.relative(baseDir, realTarget);
+    if (
+      realRel === '..' ||
+      realRel.startsWith(`..${path.sep}`) ||
+      path.isAbsolute(realRel) ||
+      (realTarget !== baseDir && !realTarget.startsWith(baseWithSep))
+    ) {
+      miss();
+      return;
+    }
+    target = realTarget;
     info = await stat(target);
     if (info.isDirectory()) {
-      const index = resolveUnder(playDir, `${urlPath.replace(/\/+$/, '')}/index.html`);
-      if (!index) {
+      const index = resolveUnder(baseDir, `${urlPath.replace(/\/+$/, '')}/index.html`);
+      if (!index || index.includes('\0')) {
         miss();
         return;
       }
-      target = index;
+      const resolvedIndex = path.resolve(baseDir, path.relative(baseDir, index));
+      const indexRel = path.relative(baseDir, resolvedIndex);
+      if (
+        !indexRel ||
+        indexRel === '..' ||
+        indexRel.startsWith(`..${path.sep}`) ||
+        path.isAbsolute(indexRel) ||
+        !resolvedIndex.startsWith(baseWithSep)
+      ) {
+        miss();
+        return;
+      }
+      const realIndex = await realpath(resolvedIndex);
+      const realIndexRel = path.relative(baseDir, realIndex);
+      if (
+        !realIndexRel ||
+        realIndexRel === '..' ||
+        realIndexRel.startsWith(`..${path.sep}`) ||
+        path.isAbsolute(realIndexRel) ||
+        !realIndex.startsWith(baseWithSep)
+      ) {
+        miss();
+        return;
+      }
+      target = realIndex;
       info = await stat(target);
     }
     if (!info.isFile()) {
@@ -637,6 +697,17 @@ export async function serveFile(
       return;
     }
   } catch {
+    miss();
+    return;
+  }
+  const finalRel = path.relative(baseDir, target);
+  if (
+    !finalRel ||
+    finalRel === '..' ||
+    finalRel.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(finalRel) ||
+    !target.startsWith(baseWithSep)
+  ) {
     miss();
     return;
   }

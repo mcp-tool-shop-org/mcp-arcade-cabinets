@@ -67,9 +67,15 @@ export function resolveUnder(root: string, urlPath: string): string | null {
   // to escape the root on Windows, where path.resolve treats it as one.
   if (decoded.includes('\\')) return null;
   const rel = decoded.replace(/^\/+/, '');
+  // Reject Windows drive-letter prefixes (e.g. /C:/foo or /E:bar) before resolve.
+  if (/^[A-Za-z]:/.test(rel)) return null;
   const base = path.resolve(root);
+  const baseWithSep = base.endsWith(path.sep) ? base : `${base}${path.sep}`;
   const target = path.resolve(base, rel === '' ? 'index.html' : rel);
-  const inside = target === base || target.startsWith(base + path.sep);
+  const relFromBase = path.relative(base, target);
+  const escapes =
+    relFromBase === '..' || relFromBase.startsWith(`..${path.sep}`) || path.isAbsolute(relFromBase);
+  const inside = !escapes && (target === base || target.startsWith(baseWithSep));
   if (!inside) return null;
   return target;
 }
