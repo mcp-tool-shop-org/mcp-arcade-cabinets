@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.14.2] - 2026-12-08
+
+### Security
+
+- Hardened OpenSSF Scorecard supply-chain security: added `.github/workflows/scorecard.yml` ([#28](https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets/pull/28)), added `.github/dependabot.yml` (`open-pull-requests-limit: 0`), `CONTRIBUTING.md`, and updated `SECURITY.md` with GitHub Security Advisories & 48h/90d SLAs ([#29](https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets/pull/29)).
+- Fixed CodeQL `js/path-injection` alerts in `packages/launcher/src/serve.ts` and hardened `packages/launcher/src/files.ts` with canonical `realpath`/`path.resolve`, null-byte and drive-prefix rejection, and `path.relative` containment checks ([#29](https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets/pull/29)).
+- Hardened `ci.yml`, `pages.yml`, and `release.yml` with top-level `permissions: {}`, narrowest per-job permissions, and Node 24 OIDC Trusted Publishing in `release.yml` ([#29](https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets/pull/29)).
+
+### Added
+
+- Added `fast-check` property-based fuzz test suites across `packages/launcher/test/fuzz.test.ts`, `packages/tape-core/test/fuzz.test.ts`, and `packages/cabinet-server/test/fuzz.test.ts` ([#29](https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets/pull/29)).
+- Added OpenSSF Scorecard and OpenSSF Best Practices passing badges to `README.md` ([#29](https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets/pull/29), [#30](https://github.com/mcp-tool-shop-org/mcp-arcade-cabinets/pull/30)).
+
 ## [0.14.1] - 2026-12-06
 
 ### Fixed
