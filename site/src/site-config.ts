@@ -13,7 +13,7 @@ export const config: SiteConfig = {
   packageUrl: '#usage',
   packageLabel: 'npm: Ghost & Vibe',
   footerText:
-    'MIT Licensed — built by <a href="https://mcp-tool-shop.github.io/" rel="noopener noreferrer" style="color:var(--color-muted);text-decoration:underline">MCP Tool Shop</a>',
+    'MIT Licensed — built by <a href="https://mcptoolshop.com/" rel="noopener noreferrer" style="color:var(--color-muted);text-decoration:underline">MCP Tool Shop</a>',
 
   hero: {
     badge: `The arcade · v${version}`,

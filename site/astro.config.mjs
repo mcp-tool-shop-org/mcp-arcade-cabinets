@@ -20,7 +20,7 @@ export default defineConfig({
           tag: 'meta',
           attrs: {
             property: 'og:image',
-            content: 'https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/og-card.svg',
+            content: 'https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/og-card.png',
           },
         },
         {
@@ -34,7 +34,7 @@ export default defineConfig({
           tag: 'meta',
           attrs: {
             name: 'twitter:image',
-            content: 'https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/og-card.svg',
+            content: 'https://mcp-tool-shop-org.github.io/mcp-arcade-cabinets/og-card.png',
           },
         },
       ],
