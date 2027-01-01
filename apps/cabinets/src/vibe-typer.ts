@@ -1,3 +1,14 @@
+import {
+  liveStatus,
+  chromeTarget,
+  whatItIs,
+  whyDisabled,
+  seatGroup,
+  soundWords,
+  watchVoice,
+  resumeAudio,
+  statusWriter,
+} from './cabinet-shell';
 // Vibe Typer in the browser. You are the agent; your user is a vibe coder
 // whose asks are absurd and who likes you. You type the reply, you type the
 // code, the product assembles in the preview and the valuation rolls up.
@@ -614,71 +625,6 @@ interface Box {
   h: number;
 }
 
-/** A span the reader's software announces when it changes. Ghost's shape. */
-function liveStatus(node: HTMLElement, name: string): void {
-  node.setAttribute('aria-live', 'polite');
-  node.setAttribute('role', 'status');
-  node.setAttribute('aria-label', name);
-}
-
-/**
- * Why a grayed control is gray, as a visible word tied to the control.
- * Ghost's helper, for the same reason: a `title` on a disabled input reaches
- * nobody — the element is not focusable, Tab skips it, and a mouse player
- * only learns by hovering something that looks inert.
- */
-/**
- * Tie one more description to a control without dropping the ones already on
- * it. `aria-describedby` is a list, and setting the attribute outright — which
- * is what every caller used to do — meant the second description silently
- * deleted the first.
- */
-function describedBy(control: HTMLElement, id: string): void {
-  const had = control.getAttribute('aria-describedby');
-  control.setAttribute('aria-describedby', had ? `${had} ${id}` : id);
-}
-
-/**
- * What a feature IS, for a control whose only statement of it was a `title`.
- * A touch player has no hover, and a reader's software reads the label rather
- * than the title once anything else describes the control. The sentence goes
- * in the page, offscreen, tied to the box, so the one explanation reaches
- * everybody; the `title` stays as the hover affordance.
- */
-function whatItIs(control: HTMLElement, id: string, text: string): HTMLSpanElement {
-  const what = el('span', 'offscreen', text);
-  what.id = id;
-  describedBy(control, id);
-  return what;
-}
-
-/**
- * A checkbox and the words that explain it, in one box that cannot come
- * apart. The controls row wraps, and a `why` span that is a plain sibling of
- * the box it explains can wrap onto the next line away from it.
- */
-function seatGroup(...parts: (Node | null)[]): HTMLSpanElement {
-  const box = el('span', 'seat-group');
-  for (const part of parts) if (part) box.append(part);
-  return box;
-}
-
-function whyDisabled(
-  control: HTMLElement,
-  id: string,
-  text: string,
-): { why: HTMLSpanElement; set: (on: boolean) => void } {
-  const why = el('span', 'muted why', text);
-  why.id = id;
-  describedBy(control, id);
-  return {
-    why,
-    set: (on: boolean) => {
-      why.hidden = !on;
-    },
-  };
-}
-
 /** The local voice worker is not running. Plain words: no player runs `pnpm`. */
 const NO_VOICE_WORD = 'voice: the local voice is not running';
 /** Nothing on this machine will sit the user's chair. */
@@ -736,15 +682,6 @@ export function packPieces(sizes: readonly number[], box: Box, rng: () => number
   };
   cut(0, sizes.length, box, rng() < 0.5);
   return out;
-}
-
-/**
- * Whether a key belongs to a control rather than to the field. The same list
- * Ghost's mount uses: a control gets its own keys, so Enter and Space press
- * the button under focus and Tab leaves it.
- */
-function chromeTarget(t: EventTarget | null): boolean {
-  return t instanceof Element && Boolean(t.closest('input, select, button, label, textarea'));
 }
 
 export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
@@ -965,7 +902,6 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
   // One convention across all three cabinets and the menu's own select: the
   // button says the state in the select's words. 'Sound on' read as a
   // promise and turned the sound off.
-  const soundWords = (off: boolean) => (off ? 'sound: off' : 'sound: on');
   const mute = el('button', undefined, soundWords(false));
   mute.type = 'button';
   const back = el('button', undefined, 'Back to the cabinets');
@@ -1205,10 +1141,7 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
    * here (the seat's word and the voice's two) set `textContent` directly and
    * bypassed the only guard there was.
    */
-  const writeWord = (node: HTMLElement, text: string) => {
-    if (left || node.textContent === text) return;
-    node.textContent = text;
-  };
+  const writeWord = statusWriter(() => left);
   /**
    * Put the keys back on the field. A control has just been used, and every
    * letter typed while it holds focus is dropped by the key guard — so the
@@ -1309,22 +1242,12 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
    * but 'running' is asked to come back, on every gesture and whenever the
    * context says its state changed; a refusal gets a word on the chrome row.
    */
-  const wakeAudio = () => {
-    const ctxNow = audioCtx;
-    if (left || !ctxNow || ctxNow.state === 'running' || ctxNow.state === 'closed') return;
-    const settled = (ok: boolean) => {
-      if (left || ctxNow.state === 'closed') return;
-      chromeWord(SOUND_ASLEEP, !(ok && ctxNow.state === 'running'));
-    };
-    try {
-      void Promise.resolve(ctxNow.resume()).then(
-        () => settled(true),
-        () => settled(false),
-      );
-    } catch {
-      settled(false);
-    }
-  };
+  const wakeAudio = () =>
+    resumeAudio(
+      () => audioCtx,
+      () => left,
+      (ok) => chromeWord(SOUND_ASLEEP, !ok),
+    );
   const onCtxState = () => wakeAudio();
   const ensureAudio = () => {
     if (audio) {
@@ -1397,7 +1320,6 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
   const voiceSheet = levers.cabinet.voice;
   /** The nth user line of this run. Nothing draws it; the stats read it. */
   let voiceSeq = 0;
-  let voiceProbe = 0;
   let workerUp = false;
   /** A worker that answered and then went away does not re-arm the box. */
   let voiceSawDown = false;
@@ -1474,36 +1396,25 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
           return fetch(input, { ...init, signal });
         },
       }));
-  const probeVoice = () => {
-    if (left || over) return;
-    void askHealth()
-      .then((h) => {
-        if (left || over) return;
-        if (h) {
-          const firstUp = !workerUp && !voiceSawDown;
-          workerUp = true;
-          voiceBox.disabled = false;
-          voiceWhy.set(false);
-          if (firstUp && prefs.voice === 'on') {
-            voiceBox.checked = true;
-            writeWord(voiceStat, 'voice on');
-          } else if (!voiceBox.checked) {
-            writeWord(voiceStat, 'voice ready');
-          }
-          return;
-        }
-        markVoiceDown();
-      })
-      .catch(() => {
-        if (left || over) return;
-        markVoiceDown();
-      })
-      .finally(() => {
-        if (left || over) return;
-        voiceProbe = window.setTimeout(probeVoice, VOICE_PROBE_MS);
-      });
-  };
-  if (LOCAL_SEATS) probeVoice();
+  const stopVoiceProbe = watchVoice({
+    enabled: LOCAL_SEATS,
+    inactive: () => left || over,
+    health: askHealth,
+    ready: () => {
+      const firstUp = !workerUp && !voiceSawDown;
+      workerUp = true;
+      voiceBox.disabled = false;
+      voiceWhy.set(false);
+      if (firstUp && prefs.voice === 'on') {
+        voiceBox.checked = true;
+        writeWord(voiceStat, 'voice on');
+      } else if (!voiceBox.checked) {
+        writeWord(voiceStat, 'voice ready');
+      }
+    },
+    down: markVoiceDown,
+    delay: () => VOICE_PROBE_MS,
+  });
 
   const voicer = createVibeVoicer({
     speak: opts.voice?.speak ?? ((job) => speakLine(job, { url: '/voice' })),
@@ -2723,10 +2634,7 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
       window.clearTimeout(tagsTimer);
       tagsTimer = 0;
     }
-    if (voiceProbe) {
-      window.clearTimeout(voiceProbe);
-      voiceProbe = 0;
-    }
+    stopVoiceProbe();
     stopTake();
     const plan = planOf(state);
     const runs = (prefs.runs ?? 0) + 1;
@@ -2922,7 +2830,7 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
     seatBusy = false;
     tagsCtl.abort();
     if (tagsTimer) window.clearTimeout(tagsTimer);
-    if (voiceProbe) window.clearTimeout(voiceProbe);
+    stopVoiceProbe();
     stopTake();
     if (raf) cancelAnimationFrame(raf);
     dropKeys();

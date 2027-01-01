@@ -1,3 +1,4 @@
+import { liveStatus as announceStatus } from './cabinet-shell';
 // COMPACT! in the browser: zero-digit Canvas renderer, offscreen tile atlas,
 // Glenn Fiedler rational integer accumulator (60 Hz sim over arbitrary display Hz),
 // anti-pause-scum opaque phosphor curtain + 90f three-ring resume countdown,
@@ -579,8 +580,7 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
   // Screen-reader polite status line (words only, zero digits)
   const liveStatus = document.createElement('p');
   liveStatus.className = 'offscreen';
-  liveStatus.setAttribute('role', 'status');
-  liveStatus.setAttribute('aria-live', 'polite');
+  announceStatus(liveStatus, 'cabinet');
 
   const statusWord = document.createElement('p');
   statusWord.className = 'muted compact-status';
