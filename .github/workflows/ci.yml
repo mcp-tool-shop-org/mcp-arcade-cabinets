@@ -37,32 +37,8 @@ on:
       - 'atlas/**'
       # Codecov reads its status and comment settings from this file.
       - 'codecov.yml'
+  # Verify and Catalog must report even for site-only or metadata-only changes.
   pull_request:
-    paths:
-      - '*.md'
-      - 'docs/**'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'pnpm-workspace.yaml'
-      - 'packages/**'
-      - 'apps/**'
-      - 'fixtures/**'
-      - 'scripts/**'
-      - 'eslint.config.js'
-      - '.prettierrc'
-      - '.prettierignore'
-      - 'tsconfig.base.json'
-      - 'vitest.config.ts'
-      - '.gitignore'
-      - '.gitattributes'
-      - 'Dockerfile'
-      - '.dockerignore'
-      - 'catalog/**'
-      - 'voice/**'
-      - '.github/workflows/**'
-      - 'atlas/**'
-      # Codecov reads its status and comment settings from this file.
-      - 'codecov.yml'
   workflow_dispatch:
 
 concurrency:
