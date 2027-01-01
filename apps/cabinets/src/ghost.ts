@@ -1,3 +1,14 @@
+import {
+  liveStatus,
+  chromeTarget,
+  whatItIs,
+  whyDisabled,
+  seatGroup,
+  soundWords,
+  watchVoice,
+  resumeAudio,
+  statusWriter,
+} from './cabinet-shell';
 // Ghost on the Menu in the browser. One canvas, requestAnimationFrame, three
 // keys. Sprites by class until hit; one reveal look on hit. No HUD: no score,
 // no remaining, no combo, no timer digits (G7, G8). When the round is over
@@ -334,12 +345,6 @@ export function forgetTape(): void {
   }
 }
 
-function liveStatus(el: HTMLElement, name: string): void {
-  el.setAttribute('aria-live', 'polite');
-  el.setAttribute('role', 'status');
-  el.setAttribute('aria-label', name);
-}
-
 /**
  * A span that is read on screen and not announced. Four announced spans sat
  * in one row over a real-time shooter — the seat rewritten every fire beat,
@@ -433,10 +438,6 @@ export function admitIntents(a: {
 export function withSignal(init: RequestInit | undefined, own: AbortSignal): RequestInit {
   const caller = init?.signal;
   return { ...init, signal: caller ? AbortSignal.any([caller, own]) : own };
-}
-
-function chromeTarget(t: EventTarget | null): boolean {
-  return t instanceof Element && Boolean(t.closest('input, select, button, label, textarea'));
 }
 
 /**
@@ -658,70 +659,11 @@ export function mountGhost(
   controls.className = 'row';
   const settings = document.createElement('div');
   settings.className = 'row';
-  /**
-   * Tie one more description to a control without dropping the ones already
-   * on it. `aria-describedby` is a list, and setting the attribute outright —
-   * which is what every caller used to do — meant the second description
-   * silently deleted the first.
-   */
-  const describedBy = (control: HTMLElement, id: string) => {
-    const had = control.getAttribute('aria-describedby');
-    control.setAttribute('aria-describedby', had ? `${had} ${id}` : id);
-  };
-  /**
-   * What a feature IS, for a control whose only statement of it was a
-   * `title`. A checkbox is focusable, so its title does reach a mouse player
-   * on hover — but a touch player has no hover and a reader's software reads
-   * the label, not the title, once anything else describes the control. The
-   * sentence goes in the page, offscreen, tied to the box, so the one
-   * explanation of the feature reaches everybody. The `title` stays: it is
-   * the hover affordance and nothing else now depends on it.
-   */
-  const whatItIs = (control: HTMLElement, id: string, text: string) => {
-    const what = document.createElement('span');
-    what.className = 'offscreen';
-    what.id = id;
-    what.textContent = text;
-    describedBy(control, id);
-    return what;
-  };
-  /**
-   * Why a grayed control is gray, as a visible word tied to the control.
-   *
-   * A `title` on a disabled input is delivered to nobody: the element is not
-   * focusable, Tab skips it, and a mouse player only learns by hovering
-   * something that looks inert. The word is a span of its own in the row —
-   * beside the label, not inside it, because what is inside the label is the
-   * control's NAME — tied by `aria-describedby`, and it goes away when the
-   * control comes alive.
-   */
-  const whyDisabled = (control: HTMLElement, id: string, text: string) => {
-    const why = document.createElement('span');
-    why.className = 'muted why';
-    why.id = id;
-    why.textContent = text;
-    describedBy(control, id);
-    return { why, set: (on: boolean) => (why.hidden = !on) };
-  };
-  /**
-   * A checkbox and the words that explain it, in one box that cannot come
-   * apart. The chrome row wraps, and the `why` span was a plain sibling of
-   * the box it explains: at the width where the row broke between them, the
-   * reason a grayed control was gray wrapped onto the next line away from the
-   * control — the very failure the comment above was written to prevent.
-   */
-  const seatGroup = (...parts: (Node | null)[]) => {
-    const box = document.createElement('span');
-    box.className = 'seat-group';
-    for (const part of parts) if (part) box.append(part);
-    return box;
-  };
   const mute = document.createElement('button');
   // One convention across both cabinets and the menu's own select: the button
   // says the state in the select's words. 'Sound on' beside 'Exit full
   // screen' read as two different promises — one a state, one an action —
   // and clicking the one that said 'Sound on' turned the sound off.
-  const soundWords = (off: boolean) => (off ? 'sound: off' : 'sound: on');
   mute.textContent = soundWords(false);
   const intensity = document.createElement('select');
   intensity.setAttribute('aria-label', 'feel');
@@ -785,7 +727,6 @@ export function mountGhost(
   chrome.textContent = '';
   // Probe for the worker until it answers, so starting `pnpm voice` after
   // the page opened still enables the box, and say plainly when it is missing.
-  let voiceProbe = 0;
   let tagsProbe = 0;
   let workerUp = false;
   let voiceSawDown = false;
@@ -809,10 +750,7 @@ export function mountGhost(
   let voiceFails = 0;
   let tagsFails = 0;
   /** A word for a live region, written only when it is not the word already there. */
-  const writeWord = (node: HTMLElement, text: string) => {
-    if (left || node.textContent === text) return;
-    node.textContent = text;
-  };
+  const writeWord = statusWriter(() => left);
   const takeEl = typeof Audio === 'undefined' ? null : new Audio();
   const duckBeds = (on: boolean) => {
     music.audio?.setBedDuck(on);
@@ -857,41 +795,32 @@ export function mountGhost(
     // is something the player can act on, unlike 'voice ready'.
     sayVoiceNote(NO_VOICE_WORD);
   };
-  const probeVoice = () => {
-    void voiceHealth({
-      url: '/voice',
-      timeoutMs: 2000,
-      fetchImpl: (input, init) => fetch(input, withSignal(init, tagsCtl.signal)),
-    })
-      .then((h) => {
-        if (left) return;
-        if (h) {
-          voiceFails = 0;
-          const firstUp = !workerUp && !voiceSawDown;
-          workerUp = true;
-          voice.disabled = false;
-          voiceWhy.set(false);
-          sayVoiceNote('');
-          if (firstUp && prefs.voice === 'on') {
-            voice.checked = true;
-            writeWord(voiceStat, 'voice on');
-          } else if (!voice.checked) {
-            writeWord(voiceStat, 'voice ready');
-          }
-          return;
-        }
-        markVoiceDown();
-      })
-      .catch(() => {
-        if (left) return;
-        markVoiceDown();
-      })
-      .finally(() => {
-        if (left) return;
-        voiceProbe = window.setTimeout(probeVoice, probeWait(voiceFails));
-      });
-  };
-  if (LOCAL_SEATS) probeVoice();
+  const stopVoiceProbe = watchVoice({
+    enabled: LOCAL_SEATS,
+    inactive: () => left,
+    health: () =>
+      voiceHealth({
+        url: '/voice',
+        timeoutMs: 2000,
+        fetchImpl: (input, init) => fetch(input, withSignal(init, tagsCtl.signal)),
+      }),
+    ready: () => {
+      voiceFails = 0;
+      const firstUp = !workerUp && !voiceSawDown;
+      workerUp = true;
+      voice.disabled = false;
+      voiceWhy.set(false);
+      sayVoiceNote('');
+      if (firstUp && prefs.voice === 'on') {
+        voice.checked = true;
+        writeWord(voiceStat, 'voice on');
+      } else if (!voice.checked) {
+        writeWord(voiceStat, 'voice ready');
+      }
+    },
+    down: markVoiceDown,
+    delay: () => probeWait(voiceFails),
+  });
   let daemon: 'unknown' | 'up' | 'down' = 'unknown';
   let daemonWasUp = false;
   let listedModels: string[] = [];
@@ -1364,22 +1293,12 @@ export function mountGhost(
    * but 'running' is asked; a refusal is said on the chrome row rather than
    * leaving the player with a silent game and no word for it.
    */
-  const wakeAudio = () => {
-    const ctxNow = music.ctx;
-    if (left || !ctxNow || ctxNow.state === 'running' || ctxNow.state === 'closed') return;
-    const settled = (ok: boolean) => {
-      if (left || ctxNow.state === 'closed') return;
-      sayAudioWord(ok && ctxNow.state === 'running' ? '' : SOUND_ASLEEP);
-    };
-    try {
-      void Promise.resolve(ctxNow.resume()).then(
-        () => settled(true),
-        () => settled(false),
-      );
-    } catch {
-      settled(false);
-    }
-  };
+  const wakeAudio = () =>
+    resumeAudio(
+      () => music.ctx,
+      () => left,
+      (ok) => sayAudioWord(ok ? '' : SOUND_ASLEEP),
+    );
   const onCtxState = () => {
     if (music.ctx?.state === 'closed') {
       resetClosedMusic();
@@ -2220,7 +2139,7 @@ export function mountGhost(
     writeStoredBags(bags);
     cancelAnimationFrame(raf);
     window.clearTimeout(artTimer);
-    window.clearTimeout(voiceProbe);
+    stopVoiceProbe();
     window.clearTimeout(tagsProbe);
     window.removeEventListener('keydown', keyDown);
     window.removeEventListener('keyup', keyUp);
