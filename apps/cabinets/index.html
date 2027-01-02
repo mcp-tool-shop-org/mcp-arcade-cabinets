@@ -218,8 +218,17 @@
         outline: 2px solid #e8a04a;
         outline-offset: 2px;
       }
-      input[type='checkbox'] {
+      input[type='checkbox'],
+      input[type='range'] {
         accent-color: #e8a04a;
+      }
+      .volume-control {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+      }
+      .volume-control input[type='range'] {
+        width: 5.5rem;
       }
       input::placeholder {
         color: #9a9aa6;
@@ -589,7 +598,7 @@
         background: #e8a04a;
       }
       .vibe-bar-fill.near {
-        background: #a8542a;
+        background: #d86c3a;
       }
       .vibe-toast {
         color: #e8a04a;

@@ -1,10 +1,13 @@
 import {
+  cleanVolume,
   liveStatus,
   chromeTarget,
   whatItIs,
   whyDisabled,
   seatGroup,
   soundWords,
+  syncMuteButton,
+  volumeSlider,
   watchVoice,
   resumeAudio,
   statusWriter,
@@ -362,6 +365,7 @@ export interface VibePrefs {
   /** The seed box, as the player left it. */
   seed?: string;
   muted?: 'on' | 'off';
+  volume?: number;
   /** How many standups this browser has seen; the retro offers itself on every third. */
   runs?: number;
   /** The last seed played, so a blank box draws the next one from it. */
@@ -400,6 +404,9 @@ export function readVibePrefs(): VibePrefs {
     if (isMusicMode(o.music)) out.music = o.music;
     if (typeof o.seed === 'string') out.seed = o.seed.slice(0, SEED_MAX);
     if (o.muted === 'on' || o.muted === 'off') out.muted = o.muted;
+    if (typeof o.volume === 'number' && Number.isFinite(o.volume)) {
+      out.volume = cleanVolume(o.volume);
+    }
     if (typeof o.paceScale === 'number' && Number.isFinite(o.paceScale)) {
       out.paceScale = Math.min(PACE_MAX, Math.max(PACE_MIN, o.paceScale));
     }
@@ -699,8 +706,10 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
   })();
   /** Whether this player is typing on glass; updated dynamically on pointer changes. */
   let onFinger = pointerMq ? pointerMq.matches === true : coarsePointer();
+  let syncTypeBox = () => {};
   const onPointer = (e: MediaQueryListEvent) => {
     onFinger = e.matches;
+    syncTypeBox();
   };
   if (pointerMq && typeof pointerMq.addEventListener === 'function') {
     pointerMq.addEventListener('change', onPointer);
@@ -886,11 +895,18 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
   typeBox.setAttribute('autocorrect', 'off');
   typeBox.spellcheck = false;
   typeBox.autocomplete = 'off';
+  syncTypeBox = () => {
+    typeBox.tabIndex = onFinger ? 0 : -1;
+    if (onFinger) typeBox.removeAttribute('aria-hidden');
+    else typeBox.setAttribute('aria-hidden', 'true');
+  };
+  syncTypeBox();
   editorPane.append(beatWord, codeBox, tabHint, lineSaid, typeBox);
 
   const canvas = el('canvas', 'vibe-preview');
   canvas.width = PREVIEW_W * PREVIEW_DPR;
   canvas.height = PREVIEW_H * PREVIEW_DPR;
+  canvas.setAttribute('role', 'img');
   const previewLabel = (product: string) => `the product as it is built: ${product}`;
   canvas.setAttribute('aria-label', previewLabel(planOf(state).product));
   const previewPane = el('section', 'vibe-pane vibe-preview-pane');
@@ -904,6 +920,14 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
   // promise and turned the sound off.
   const mute = el('button', undefined, soundWords(false));
   mute.type = 'button';
+  syncMuteButton(mute, false);
+  let volume = cleanVolume(prefs.volume, 1);
+  const volControl = volumeSlider(volume, (next) => {
+    volume = next;
+    writeVibePrefs({ volume: next });
+    audio?.setVolume(next);
+    if (takeEl) takeEl.volume = 0.9 * next;
+  });
   const back = el('button', undefined, 'Back to the cabinets');
   back.type = 'button';
   /*
@@ -914,7 +938,7 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
     status words into the control row itself — so the same act, with the same
     consequence, sat in two different places with two different neighbors.
   */
-  controls.append(mute);
+  controls.append(mute, volControl.group);
   const statusRow = el('div', 'row');
   // The seat, outside the field. G17 keeps the model's name off the field;
   // the controls row is not the field, as Ghost's is not, so the tag may be
@@ -1161,7 +1185,7 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
   let over = false;
   let audio: TyperAudio | null = null;
   let muted = prefs.muted === 'on';
-  mute.textContent = soundWords(muted);
+  syncMuteButton(mute, muted);
   let shake = 0;
   let flash = 0;
   let flashLeft = 0;
@@ -1271,6 +1295,7 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
       // The level's stack, before the first tick: it is what asks for this
       // stack's recorded bed, and the engine is built on the first gesture.
       out.setStack(planOf(state).stack);
+      out.setVolume(volume);
       out.setMuted(muted);
       audio = out;
       audioCtx = built;
@@ -1324,7 +1349,7 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
   /** A worker that answered and then went away does not re-arm the box. */
   let voiceSawDown = false;
   const takeEl = typeof Audio === 'undefined' ? null : new Audio();
-  if (takeEl) takeEl.volume = 0.9;
+  if (takeEl) takeEl.volume = 0.9 * volume;
   /**
    * What the voicer is waiting on: the take in the air is over when the
    * element says so. The queue behind it will not move until this is called,
@@ -2499,7 +2524,10 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
   const onPaneDown = (e: Event) => {
     if (left || over) return;
     const pe = e as PointerEvent;
-    if (onFinger || pe.pointerType === 'touch') typeBox.focus();
+    if (onFinger || pe.pointerType === 'touch') {
+      typeBox.removeAttribute('aria-hidden');
+      typeBox.focus();
+    }
   };
   editorPane.addEventListener('pointerdown', onPaneDown);
   const onTabHintClick = () => {
@@ -2524,7 +2552,7 @@ export function mountVibeTyper(root: HTMLElement, opts: VibeOpts): VibeMount {
 
   mute.addEventListener('click', () => {
     muted = !muted;
-    mute.textContent = soundWords(muted);
+    syncMuteButton(mute, muted);
     writeVibePrefs({ muted: muted ? 'on' : 'off' });
     ensureAudio();
     audio?.setMuted(muted);

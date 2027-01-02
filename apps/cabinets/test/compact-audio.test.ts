@@ -398,4 +398,27 @@ describe('COMPACT! procedural Web Audio engine', () => {
 
     audio.dispose();
   });
+
+  it('scales master gain via setVolume and clamps non-finite/out-of-range values', async () => {
+    const mockCtx = new MockAudioContext();
+    const audio = createCompactAudio({
+      music: 'off',
+      volume: 0.5,
+      contextFactory: () => mockCtx,
+    });
+    expect(audio.getVolume()).toBeCloseTo(0.5, 5);
+    await audio.unlock();
+    const master = mockCtx.gains[0]!;
+    expect(master.gain.value).toBeCloseTo(0.425, 5);
+
+    audio.setVolume(0);
+    expect(audio.getVolume()).toBe(0);
+    expect(master.gain.value).toBe(0);
+
+    audio.setVolume(2);
+    expect(audio.getVolume()).toBe(1);
+    expect(master.gain.value).toBeCloseTo(0.85, 5);
+
+    audio.dispose();
+  });
 });

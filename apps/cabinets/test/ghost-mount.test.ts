@@ -948,14 +948,16 @@ describe('the chrome under the field', () => {
   it('separates what acts from what is set', () => {
     const game = mount();
     const [actions, settings] = rows();
-    // The actions: the two buttons a player reaches for mid-round, and
+    // The actions: the buttons a player reaches for mid-round or at end-of-round, and
     // nothing that only sets something.
     expect([...(actions?.children ?? [])].map((n) => n.tagName.toLowerCase())).toEqual([
+      'button',
       'button',
       'button',
     ]);
     expect([...(actions?.querySelectorAll('button') ?? [])].map((b) => b.textContent)).toEqual([
       'Full screen',
+      'Replay tape',
       'Next tape',
     ]);
     // The settings: the rung, the sound, the feel, the shake, and — in a dev
@@ -992,7 +994,7 @@ describe('the chrome under the field', () => {
     // jsdom hands a canvas no fullscreen API, which is also the browser the
     // Full screen button hides itself on. The hint used to name F anyway.
     expect(root.querySelector('#ghost-hint')!.textContent).toBe(
-      'Left, right, space. Click the field to restart the same tape.',
+      'Left, right, space. Click the field or press Enter to restart the same tape.',
     );
     const full = [...root.querySelectorAll('button')].find((b) => b.textContent === 'Full screen');
     expect(full?.hidden).toBe(true);
@@ -1492,5 +1494,90 @@ describe('input resets, closed AudioContext, and unmount/prefetch safety in ghos
     expect(html).toMatch(
       /main\.playing:fullscreen\s+\[role='status'\][\s\S]*?visibility:\s*visible/,
     );
+  });
+
+  it('sets canvas role, mute aria-pressed, volume slider, toolbar focus return, keyboard replay, and focusin auto-advance hold (2e55bd34, 1eef2c5b)', () => {
+    const frames: FrameRequestCallback[] = [];
+    globalThis.requestAnimationFrame = vi.fn((cb: FrameRequestCallback) => {
+      frames.push(cb);
+      return frames.length;
+    }) as unknown as typeof requestAnimationFrame;
+    const onNext = vi.fn();
+    const entry = TAPES[0]!;
+    const game = mountGhost(root, entry.name, entry.tape, () => undefined, onNext, false, {
+      difficulty: 'recorded',
+    });
+
+    const canvas = root.querySelector('canvas.field') as HTMLCanvasElement;
+    expect(canvas.getAttribute('role')).toBe('application');
+
+    // Mute button exposes aria-pressed and returns focus to canvas after click
+    const muteBtn = [...root.querySelectorAll('button')].find((b) =>
+      (b.textContent ?? '').startsWith('sound:'),
+    ) as HTMLButtonElement;
+    expect(muteBtn.getAttribute('aria-pressed')).toBe('true');
+    muteBtn.focus();
+    muteBtn.click();
+    expect(muteBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(document.activeElement).toBe(canvas);
+    muteBtn.click();
+    expect(muteBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(document.activeElement).toBe(canvas);
+
+    // Feel select and shake toggle return focus to canvas so arrow keys keep working
+    const feel = root.querySelector('select[aria-label="feel"]') as HTMLSelectElement;
+    feel.focus();
+    feel.value = 'medium';
+    feel.dispatchEvent(new Event('change'));
+    expect(document.activeElement).toBe(canvas);
+
+    // Volume slider updates aria-valuetext and persists to ghost.prefs
+    const slider = root.querySelector(
+      'input[type="range"][aria-label="volume"]',
+    ) as HTMLInputElement;
+    expect(slider).not.toBeNull();
+    slider.value = '40';
+    slider.dispatchEvent(new Event('input'));
+    expect(slider.getAttribute('aria-valuetext')).toBe('40%');
+    expect(readPrefs().volume).toBeCloseTo(0.4, 5);
+
+    // Reach closing scene -> focusin on controls pauses 2.5s auto-advance without pointer hover
+    const replayBtn = [...root.querySelectorAll('button')].find(
+      (b) => b.textContent === 'Replay tape',
+    ) as HTMLButtonElement;
+    expect(replayBtn.disabled).toBe(true);
+    let now = 0;
+    let guard = 0;
+    while (replayBtn.disabled && guard++ < 6000) frames.shift()!((now += 50));
+    expect(replayBtn.disabled).toBe(false);
+
+    const chrome = root.querySelector('[aria-label="cabinet"]')!;
+    replayBtn.focus();
+    replayBtn.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    expect(chrome.textContent).toContain('it waits for you now');
+
+    const heldAt = now;
+    while (now - heldAt < NEXT_TAPE_S * 1000 * 2 && frames.length > 0) {
+      frames.shift()!((now += 50));
+    }
+    expect(onNext).not.toHaveBeenCalled();
+
+    // Replay via keyboard Enter on canvas restarts the round without mouse click
+    canvas.focus();
+    const enterEv = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    canvas.dispatchEvent(enterEv);
+    expect(enterEv.defaultPrevented).toBe(true);
+    expect(replayBtn.disabled).toBe(true);
+    expect(game.debug().t).toBe(0);
+
+    // Reach scene again and replay via Replay tape button
+    guard = 0;
+    while (replayBtn.disabled && guard++ < 6000) frames.shift()!((now += 50));
+    expect(replayBtn.disabled).toBe(false);
+    replayBtn.click();
+    expect(replayBtn.disabled).toBe(true);
+    expect(document.activeElement).toBe(canvas);
+
+    game.unmount();
   });
 });

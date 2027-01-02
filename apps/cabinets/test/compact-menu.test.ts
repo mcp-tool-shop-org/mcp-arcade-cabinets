@@ -159,4 +159,36 @@ describe('COMPACT! menu & immediate preference persistence', () => {
     expect(readCompactPrefs().lastSeed).toBeUndefined();
     expect(readCompactPrefs().mode).toBe('crisp');
   });
+
+  it('honors prefers-reduced-motion calm default from the menu without overriding opts.mode (1eef2c5b)', async () => {
+    const origMatchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) =>
+      ({
+        matches: query === '(prefers-reduced-motion: reduce)',
+        media: query,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      }) as unknown as MediaQueryList) as typeof window.matchMedia;
+    try {
+      await paintMenu();
+      const modeSelect = wrap.querySelector(
+        'select[aria-label="visual mode"]',
+      ) as HTMLSelectElement;
+      expect(modeSelect.value).toBe('calm');
+
+      const play = wrap.querySelector('button.commit') as HTMLButtonElement;
+      play.click();
+      expect(vi.mocked(mountCompact)).toHaveBeenCalledTimes(1);
+      // When the player never explicitly picked a mode, opts.mode is omitted so mountCompact tracks reduced-motion
+      expect(vi.mocked(mountCompact).mock.calls[0]![1].mode).toBeUndefined();
+
+      // Explicit visual mode choice IS forwarded
+      modeSelect.value = 'crisp';
+      modeSelect.dispatchEvent(new Event('change'));
+      play.click();
+      expect(vi.mocked(mountCompact).mock.calls[1]![1].mode).toBe('crisp');
+    } finally {
+      window.matchMedia = origMatchMedia;
+    }
+  });
 });

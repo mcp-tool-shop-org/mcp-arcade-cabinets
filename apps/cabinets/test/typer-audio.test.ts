@@ -930,4 +930,25 @@ describe('lifecycle, race cancellation, and bed cleanup in typer-audio.ts', () =
       globalThis.fetch = wasFetch;
     }
   });
+
+  it('scales master gain and active recorded bed volume via setVolume', () => {
+    const shop = bedShop();
+    const { ctx, audio } = build(shop.make);
+    audio.setMusic('on');
+    audio.setStack('bash');
+    const bed = shop.made.get('bash')!;
+    bed.fire('canplay');
+    audio.tick(WHOLE_CROSS, 1, false);
+    expect(bed.volume).toBeCloseTo(BED_TRACK_LEVEL, 5);
+
+    audio.setVolume(0.5);
+    expect(ctx.gains[0]!.value).toBeCloseTo(0.45, 5);
+    expect(bed.volume).toBeCloseTo(BED_TRACK_LEVEL * 0.5, 5);
+
+    audio.setMuted(true);
+    expect(ctx.gains[0]!.value).toBe(0);
+    audio.setMuted(false);
+    expect(ctx.gains[0]!.value).toBeCloseTo(0.45, 5);
+    audio.close();
+  });
 });

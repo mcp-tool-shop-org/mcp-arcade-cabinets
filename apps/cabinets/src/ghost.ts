@@ -1,10 +1,12 @@
 import {
+  cleanVolume,
   liveStatus,
   chromeTarget,
   whatItIs,
   whyDisabled,
   seatGroup,
-  soundWords,
+  syncMuteButton,
+  volumeSlider,
   watchVoice,
   resumeAudio,
   statusWriter,
@@ -154,6 +156,7 @@ export type Prefs = {
   shiftCode?: string;
   feel?: Intensity;
   shake?: 'on' | 'off';
+  volume?: number;
   /**
    * The tape this browser last picked, by name. Everything else about a
    * player survived a visit and the pick did not, so a player who worked
@@ -282,6 +285,9 @@ export function readPrefs(): Prefs {
     }
     if (typeof o.feel === 'string' && FEEL_VALUES.has(o.feel)) out.feel = o.feel as Intensity;
     if (o.shake === 'on' || o.shake === 'off') out.shake = o.shake;
+    if (typeof o.volume === 'number' && Number.isFinite(o.volume)) {
+      out.volume = cleanVolume(o.volume);
+    }
     // A tape name is a word on the menu and a word on the field's furniture,
     // so it is held to the same rule the shift code is: no digit (G8).
     if (typeof o.tape === 'string' && o.tape.trim() !== '' && !/\d/.test(o.tape)) {
@@ -619,9 +625,15 @@ const bedFailed = (el: MediaBed) => {
   }
   for (const fn of bedWatchers) fn();
 };
-const music: { audio: AudioOut | null; muted: boolean; ctx: AudioContext | null } = {
+const music: {
+  audio: AudioOut | null;
+  muted: boolean;
+  volume: number;
+  ctx: AudioContext | null;
+} = {
   audio: null,
   muted: false,
+  volume: 1,
   // The context the first gesture built, kept beside the score it carries: a
   // mount that reuses the score needs the same context to wake it when the
   // browser has put it to sleep since.
@@ -654,17 +666,28 @@ export function mountGhost(
   canvas.height = FIELD.height;
   canvas.className = 'field';
   canvas.tabIndex = 0;
+  canvas.setAttribute('role', 'application');
 
   const controls = document.createElement('div');
   controls.className = 'row';
   const settings = document.createElement('div');
   settings.className = 'row';
   const mute = document.createElement('button');
+  mute.type = 'button';
   // One convention across both cabinets and the menu's own select: the button
   // says the state in the select's words. 'Sound on' beside 'Exit full
   // screen' read as two different promises — one a state, one an action —
   // and clicking the one that said 'Sound on' turned the sound off.
-  mute.textContent = soundWords(false);
+  syncMuteButton(mute, false);
+  let volume = prefs.volume !== undefined ? cleanVolume(prefs.volume) : music.volume;
+  music.volume = volume;
+  const volControl = volumeSlider(volume, (next) => {
+    volume = next;
+    music.volume = next;
+    writePrefs({ volume: next });
+    audio?.setVolume(next);
+    if (takeEl) takeEl.volume = 0.9 * next;
+  });
   const intensity = document.createElement('select');
   intensity.setAttribute('aria-label', 'feel');
   for (const i of INTENSITIES) {
@@ -763,7 +786,7 @@ export function mountGhost(
     duckBeds(false);
   };
   if (takeEl) {
-    takeEl.volume = 0.9;
+    takeEl.volume = 0.9 * volume;
     takeEl.addEventListener('play', () => {
       if (!left && !music.muted) duckBeds(true);
     });
@@ -862,7 +885,12 @@ export function mountGhost(
   const lockedTier = document.createElement('span');
   lockedTier.className = 'muted';
   lockedTier.textContent = `this call plays at ${difficultyWord(difficulty.value as Difficulty)}`;
+  const replayBtn = document.createElement('button');
+  replayBtn.type = 'button';
+  replayBtn.textContent = 'Replay tape';
+  replayBtn.disabled = true;
   const nextBtn = document.createElement('button');
+  nextBtn.type = 'button';
   nextBtn.textContent = extra.nextLabel ?? 'Next tape';
   nextBtn.disabled = true;
   nextBtn.hidden = !onNext;
@@ -886,8 +914,14 @@ export function mountGhost(
     the second row. Owed: a look at 800 and 1000 px to confirm the field still
     lands where it should.
   */
-  controls.append(full, nextBtn);
-  settings.append(extra.lockDifficulty ? lockedTier : difficulty, mute, intensity, shakeLabel);
+  controls.append(full, replayBtn, nextBtn);
+  settings.append(
+    extra.lockDifficulty ? lockedTier : difficulty,
+    mute,
+    volControl.group,
+    intensity,
+    shakeLabel,
+  );
   if (LOCAL_SEATS) {
     // Unique string the launcher pack greps for: a Pages build DCE's this.
     settings.setAttribute('data-local-seats', 'on');
@@ -924,7 +958,7 @@ export function mountGhost(
     'Left, right, space.',
     ...(canFull ? ['F toggles full screen.'] : []),
     ...(onNext ? ['Escape holds the closing scene.'] : []),
-    extra.hintTail ?? 'Click the field to restart the same tape.',
+    extra.hintTail ?? 'Click the field or press Enter to restart the same tape.',
   ].join(' ');
   // The field's own short name, and the hint tied to it rather than copied
   // into it: the accessible name used to be the same sentence that is visible
@@ -1274,7 +1308,8 @@ export function mountGhost(
   }
   let audio: AudioOut | null = music.audio;
   let muted = music.muted;
-  mute.textContent = soundWords(muted);
+  syncMuteButton(mute, muted);
+  audio?.setVolume(volume);
   const takeIsPlaying = () =>
     Boolean(takeEl && !takeEl.paused && !takeEl.ended && takeEl.getAttribute('src'));
   /** A construction that threw is tried once, not once a gesture. */
@@ -1329,6 +1364,7 @@ export function mountGhost(
         nextBed: nextSongBed,
         onBedFail: bedFailed,
       });
+      out.setVolume(volume);
       out.setMuted(muted);
       audio = out;
       music.audio = out;
@@ -1372,20 +1408,23 @@ export function mountGhost(
   mute.addEventListener('click', () => {
     muted = !muted;
     music.muted = muted;
-    mute.textContent = soundWords(muted);
+    syncMuteButton(mute, muted);
     ensureAudio();
     audio?.setMuted(muted);
     if (takeEl) takeEl.muted = muted;
     if (muted || !takeIsPlaying()) duckBeds(false);
     else duckBeds(true);
+    canvas.focus();
   });
   intensity.addEventListener('change', () => {
     writePrefs({ feel: intensity.value as Intensity });
+    canvas.focus();
   });
   let shakeTouched = prefs.shake !== undefined;
   shake.addEventListener('change', () => {
     shakeTouched = true;
     writePrefs({ shake: shake.checked ? 'on' : 'off' });
+    canvas.focus();
   });
   const motionMq =
     typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
@@ -1423,6 +1462,12 @@ export function mountGhost(
     // Director, 2026-09-17). The pointer on the controls row holds it too.
     if (down && e.key === 'Escape') holdScene();
     const onField = e.target === canvas;
+    if (down && state.scene && onField && (e.key === 'Enter' || e.key === 'r' || e.key === 'R')) {
+      e.preventDefault();
+      ensureAudio();
+      restart();
+      return;
+    }
     if (down && (e.key === 'f' || e.key === 'F')) {
       if (!onField) return;
       goFull();
@@ -1592,6 +1637,9 @@ export function mountGhost(
     writeChrome();
   };
   controls.addEventListener('pointerenter', holdScene);
+  controls.addEventListener('focusin', holdScene);
+  settings.addEventListener('focusin', holdScene);
+  back.addEventListener('focus', holdScene);
   let spokenSpawn = '';
   /** The last caption written to the field's own live region. */
   let spokenCaption = '';
@@ -1830,6 +1878,7 @@ export function mountGhost(
     sayKey = '';
     sayAt = Number.NEGATIVE_INFINITY;
     spokenSpawn = '';
+    replayBtn.disabled = true;
     nextBtn.disabled = true;
     warm();
   };
@@ -1838,16 +1887,19 @@ export function mountGhost(
     seatSay(ollama.checked ? (daemon === 'down' ? NO_MODEL_WORD : 'seat waiting') : 'seat off');
     sayStatSay('');
     warm();
+    canvas.focus();
   });
   voice.addEventListener('change', () => {
     writePrefs({ voice: voice.checked ? 'on' : 'off' });
     writeWord(voiceStat, voice.checked ? 'voice on' : 'voice off');
     if (!voice.checked) stopTake();
+    canvas.focus();
   });
   pilotModel.addEventListener('change', () => {
     // The pick survives the card, the restart and the visit now (`Prefs.model`).
     writePrefs({ model: pilotModel.value });
     warm();
+    canvas.focus();
   });
   difficulty.addEventListener('change', () => {
     if (!extra.lockDifficulty) writePrefs({ difficulty: difficulty.value as Difficulty });
@@ -2090,6 +2142,7 @@ export function mountGhost(
         ctx.fillStyle = '#8a6a3a';
         ctx.fillRect(0, 0, FIELD.width, 4);
       }
+      replayBtn.disabled = false;
       nextBtn.disabled = false;
       // The zones come off the scene: a tap on the field restarts the tape,
       // and a zone sitting over it would eat that tap.
@@ -2171,6 +2224,11 @@ export function mountGhost(
     // Back to the cabinets: the music leaves; the player stays for the next round.
     if (audio && (!state.scene || extra.holdMusic)) audio.end();
     onExit();
+  });
+  replayBtn.addEventListener('click', () => {
+    ensureAudio();
+    restart();
+    canvas.focus();
   });
   nextBtn.addEventListener('click', () => {
     if (!onNext) return;

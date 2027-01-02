@@ -45,6 +45,7 @@ export function readKey(event: KeyLike): KeyRead {
     case 'Enter':
       return input({ enter: true }, true);
     case 'Tab':
+      if (event.shiftKey === true) return IGNORE;
       return input({ tab: true }, true);
     default:
       break;

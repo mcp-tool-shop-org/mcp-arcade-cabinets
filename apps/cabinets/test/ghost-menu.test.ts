@@ -142,6 +142,16 @@ describe('why this tape', () => {
     expect(info.getAttribute('aria-expanded')).toBe('true');
     expect(why.hidden).toBe(false);
     expect((why.textContent ?? '').length).toBeGreaterThan(0);
+    // [2e55bd34]: Escape closes open tape info popover and restores focus to its button
+    info.focus();
+    const esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    document.dispatchEvent(esc);
+    expect(esc.defaultPrevented).toBe(true);
+    expect(info.getAttribute('aria-expanded')).toBe('false');
+    expect(why.hidden).toBe(true);
+    expect(document.activeElement).toBe(info);
+    info.click();
+    expect(why.hidden).toBe(false);
     info.click();
     expect(why.hidden).toBe(true);
   });
@@ -151,11 +161,24 @@ describe('the switch at the top', () => {
   it('is a tab list, so the change of cabinet is announced without moving focus', async () => {
     await paint();
     const list = app().querySelector('[role="tablist"]')!;
+    expect(list.getAttribute('aria-orientation')).toBe('vertical');
     const tabs = [...list.querySelectorAll('[role="tab"]')] as HTMLButtonElement[];
     expect(tabs).toHaveLength(3);
     expect(tabs[0]!.getAttribute('aria-selected')).toBe('true');
     expect(tabs[1]!.getAttribute('aria-selected')).toBe('false');
     expect(tabs[2]!.getAttribute('aria-selected')).toBe('false');
+    // [2e55bd34]: vertical tablist supports ArrowDown / ArrowUp keyboard navigation
+    tabs[0]!.focus();
+    tabs[0]!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }),
+    );
+    expect(document.activeElement).toBe(tabs[1]);
+    expect(tabs[1]!.getAttribute('aria-selected')).toBe('true');
+    tabs[1]!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }),
+    );
+    expect(document.activeElement).toBe(tabs[0]);
+    expect(tabs[0]!.getAttribute('aria-selected')).toBe('true');
     tabs[1]!.click();
     expect(tabs[0]!.getAttribute('aria-selected')).toBe('false');
     expect(tabs[1]!.getAttribute('aria-selected')).toBe('true');

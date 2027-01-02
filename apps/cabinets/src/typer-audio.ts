@@ -244,6 +244,7 @@ export interface TyperAudio {
   /** The first gesture: browsers will not start a context without one. */
   resume(): void;
   setMuted(muted: boolean): void;
+  setVolume(volume: number): void;
   setTheme(theme: Theme): void;
   /** The bed's shape. Takes effect on the next bar; the gain moves at once. */
   setMusic(mode: MusicMode): void;
@@ -353,6 +354,7 @@ export function createTyperAudio(
   bed.connect(master);
 
   let muted = false;
+  let volume = 1;
   let music: MusicMode = DEFAULT_MUSIC;
   let theme: Theme = 'mechanical';
   let buffers: AudioBuffer[] = [];
@@ -553,7 +555,7 @@ export function createTyperAudio(
   // ——— the recorded beds ——————————————————————————————————————————————————
 
   /** A recorded bed's level: its own, or held down by the same DUCK. */
-  const trackLevel = () => (muted ? 0 : BED_TRACK_LEVEL * (held() ? DUCK : 1));
+  const trackLevel = () => (muted ? 0 : BED_TRACK_LEVEL * volume * (held() ? DUCK : 1));
 
   /**
    * Ask for one stack's bed, once. A file that never arrives is never asked
@@ -811,12 +813,21 @@ export function createTyperAudio(
     setMuted(next: boolean) {
       if (isDead() || next === muted) return;
       muted = next;
-      master.gain.value = muted ? 0 : MASTER;
+      master.gain.value = muted ? 0 : MASTER * volume;
       // `master` cannot reach a media element, so the recordings are muted by
       // hand — and at once, because a mute that took a crossfade would not be
       // a mute. Coming back, the bed that has the level starts again.
       if (muted) stopTracks();
       else if (playing !== null) startTrack(playing);
+    },
+    setVolume(next: number) {
+      if (isDead()) return;
+      volume = Number.isFinite(next) ? Math.max(0, Math.min(1, next)) : 1;
+      if (!muted) master.gain.value = MASTER * volume;
+      if (!muted && playing !== null) {
+        const el = tracks.get(playing);
+        if (el) el.volume = trackLevel();
+      }
     },
     setTheme(next: Theme) {
       if (isDead() || (next === theme && loading === next)) return;

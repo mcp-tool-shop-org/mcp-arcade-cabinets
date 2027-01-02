@@ -675,4 +675,66 @@ describe('finished oscillators do not pile up', () => {
       expect(note.freq).toBe(DEFAULT_MUSIC.rootHz);
     }
   });
+
+  it('scales music/sfx bus gains and active recorded bed volume via setVolume', () => {
+    const gains: { value: number }[] = [];
+    const ctx = {
+      currentTime: 0,
+      destination: {} as AudioNode,
+      createOscillator: () =>
+        ({
+          type: 'sine',
+          frequency: { value: 0 },
+          connect() {},
+          start() {},
+          stop() {},
+          disconnect() {},
+        }) as unknown as OscillatorNode,
+      createGain: () => {
+        const g = { value: 1 };
+        gains.push(g);
+        return {
+          gain: {
+            get value() {
+              return g.value;
+            },
+            set value(v: number) {
+              g.value = v;
+            },
+            setValueAtTime(v: number) {
+              g.value = v;
+            },
+            linearRampToValueAtTime() {},
+            exponentialRampToValueAtTime() {},
+          },
+          connect() {},
+        } as unknown as GainNode;
+      },
+    };
+    const song = {
+      loop: false,
+      muted: false,
+      volume: 1,
+      currentTime: 0,
+      playbackRate: 1,
+      preservesPitch: false,
+      ended: false,
+      play() {},
+      pause() {},
+    };
+    const out = attach(ctx as unknown as Parameters<typeof attach>[0], undefined, () => undefined, {
+      pool: [],
+      nextBed: () => song,
+    });
+    out.tick(0, 'inspect');
+    out.play('fire');
+    expect(song.volume).toBeCloseTo(BED_LEVEL, 5);
+    out.setVolume(0.5);
+    expect(song.volume).toBeCloseTo(BED_LEVEL * 0.5, 5);
+    expect(gains[0]!.value).toBeCloseTo(0.5, 5);
+    out.setMuted(true);
+    expect(gains[0]!.value).toBe(0);
+    out.setMuted(false);
+    expect(gains[0]!.value).toBeCloseTo(0.5, 5);
+  });
 });
