@@ -1,4 +1,9 @@
-import { liveStatus as announceStatus } from './cabinet-shell';
+import {
+  cleanVolume,
+  liveStatus as announceStatus,
+  syncMuteButton,
+  volumeSlider,
+} from './cabinet-shell';
 // COMPACT! in the browser: zero-digit Canvas renderer, offscreen tile atlas,
 // Glenn Fiedler rational integer accumulator (60 Hz sim over arbitrary display Hz),
 // anti-pause-scum opaque phosphor curtain + 90f three-ring resume countdown,
@@ -102,6 +107,7 @@ export interface CompactPrefs {
   das?: CompactDasPreset;
   drop?: CompactDropMode;
   muted?: 'on' | 'off';
+  volume?: number;
   music?: CompactMusicMode;
   seed?: string;
   lastSeed?: number;
@@ -132,6 +138,9 @@ export function readCompactPrefs(): CompactPrefs {
     if (isCompactDasPreset(p.das)) out.das = p.das;
     if (isCompactDropMode(p.drop)) out.drop = p.drop;
     if (p.muted === 'on' || p.muted === 'off') out.muted = p.muted;
+    if (typeof p.volume === 'number' && Number.isFinite(p.volume)) {
+      out.volume = cleanVolume(p.volume);
+    }
     if (isCompactMusicMode(p.music)) out.music = p.music;
     if (typeof p.seed === 'string') out.seed = p.seed.slice(0, 64);
     if (
@@ -191,6 +200,7 @@ export interface MountCompactOptions {
   das?: CompactDasPreset;
   drop?: CompactDropMode;
   muted?: boolean;
+  volume?: number;
   music?: CompactMusicMode;
   onExit: () => void;
   onPlayAgain?: (opts: { seed: number; tier: Tier }) => void;
@@ -617,6 +627,7 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
 
   const audio = createCompactAudio({
     muted: opts.muted ?? prefs.muted === 'on',
+    volume: opts.volume ?? prefs.volume ?? 1,
     music: opts.music ?? prefs.music ?? DEFAULT_COMPACT_MUSIC,
     ...(opts.audioContextFactory ? { contextFactory: opts.audioContextFactory } : {}),
     onStatusChange: handleAudioStatus,
@@ -640,6 +651,7 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
   canvas.width = Math.round(COMPACT_CANVAS_W * currentDpr);
   canvas.height = Math.round(COMPACT_CANVAS_H * currentDpr);
   canvas.tabIndex = 0;
+  canvas.setAttribute('role', 'application');
   canvas.setAttribute('aria-label', 'COMPACT! context window field');
   const wakeFromField = (): void => {
     if (isCurtainUp()) return;
@@ -847,7 +859,7 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
   const soundBtn = document.createElement('button');
   soundBtn.type = 'button';
   const syncSoundBtn = () => {
-    soundBtn.textContent = `sound: ${audio.isMuted() ? 'off' : 'on'}`;
+    syncMuteButton(soundBtn, audio.isMuted());
   };
   syncSoundBtn();
   soundBtn.addEventListener('click', () => {
@@ -859,6 +871,11 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
     writeCompactPrefs({ muted: nextMuted ? 'on' : 'off' });
     syncSoundBtn();
     canvas.focus();
+  });
+
+  const volControl = volumeSlider(audio.getVolume(), (next) => {
+    audio.setVolume(next);
+    writeCompactPrefs({ volume: next });
   });
 
   const musicSelect = document.createElement('select');
@@ -919,7 +936,7 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
   backBtn.textContent = 'Back to the cabinets';
 
   controls.append(pauseBtn);
-  settings.append(modeBtn, soundBtn, musicSelect, dasSelect, dropSelect);
+  settings.append(modeBtn, soundBtn, volControl.group, musicSelect, dasSelect, dropSelect);
 
   const hint = document.createElement('p');
   hint.className = 'muted prose';
@@ -997,6 +1014,7 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
   // Anti-pause-scum curtain & 1.5s non-numeric resume countdown state
   let paused = false;
   let resumeRemainingMs = 0;
+  let pendingShiftFlip = false;
 
   function isCurtainUp(): boolean {
     return (paused || resumeRemainingMs > 0) && sim.phase !== 'over';
@@ -1007,6 +1025,7 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
     paused = true;
     resumeRemainingMs = 0;
     keyMask = 0;
+    pendingShiftFlip = false;
     clearTouchInputs();
     pauseBtn.textContent = 'Resume';
     liveStatus.textContent = `${words.paused}, press resume, p, or escape`;
@@ -1055,7 +1074,6 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
       case 'Z':
       case 'Control':
         return INPUT_ROTATE_CCW;
-      case 'Shift':
       case 'v':
       case 'V':
         return INPUT_ROTATE_180;
@@ -1069,8 +1087,14 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
   }
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if ((e.ctrlKey && e.key !== 'Control') || e.metaKey || e.altKey) return;
-    if (sim.phase === 'over') return;
+    if ((e.ctrlKey && e.key !== 'Control') || e.metaKey || e.altKey) {
+      pendingShiftFlip = false;
+      return;
+    }
+    if (sim.phase === 'over') {
+      pendingShiftFlip = false;
+      return;
+    }
 
     const activeEl = document.activeElement;
     const isPauseToggle = e.key === 'Escape' || e.key === 'p' || e.key === 'P';
@@ -1082,8 +1106,17 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
           activeEl !== canvas &&
           !(activeEl === pauseBtn && isPauseToggle)))
     ) {
-      if (e.key !== 'Escape') return;
+      pendingShiftFlip = false;
+      return;
     }
+
+    if (e.key === 'Shift') {
+      if (!e.repeat && !isCurtainUp() && activeEl !== pauseBtn) {
+        pendingShiftFlip = true;
+      }
+      return;
+    }
+    pendingShiftFlip = false;
 
     if (isPauseToggle) {
       e.preventDefault();
@@ -1106,6 +1139,16 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
   };
 
   const onKeyUp = (e: KeyboardEvent) => {
+    if (e.key === 'Shift') {
+      if (pendingShiftFlip) {
+        pendingShiftFlip = false;
+        if (!isCurtainUp() && sim.phase !== 'over') {
+          void audio.unlock();
+          touchPulseMask |= INPUT_ROTATE_180;
+        }
+      }
+      return;
+    }
     const bit = bitForKey(e);
     if (bit !== 0) {
       keyMask &= ~bit;
@@ -1138,6 +1181,7 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
     if (endCardRendered) return;
     endCardRendered = true;
     keyMask = 0;
+    pendingShiftFlip = false;
     clearTouchInputs();
     finishedReplay = recorder.finish(sim);
     touchPad.hidden = true;
@@ -1208,6 +1252,7 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
       das: dasPreset,
       drop: dropMode,
       muted: audio.isMuted(),
+      volume: audio.getVolume(),
       music: audio.getMusicMode(),
       startAudio: true,
     });
@@ -1785,6 +1830,7 @@ export function mountCompact(root: HTMLElement, opts: MountCompactOptions): Comp
     if (unmounted) return;
     unmounted = true;
     keyMask = 0;
+    pendingShiftFlip = false;
     clearTouchInputs();
     if (rafId !== null && typeof cancelAnimationFrame === 'function') {
       cancelAnimationFrame(rafId);

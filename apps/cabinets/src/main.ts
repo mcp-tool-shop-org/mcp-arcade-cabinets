@@ -402,6 +402,7 @@ function switchMenu(body: HTMLElement, initial?: CabinetId, initialCode?: string
   const cards = document.createElement('ul');
   cards.className = 'tape-list cabinet-cards';
   cards.setAttribute('role', 'tablist');
+  cards.setAttribute('aria-orientation', 'vertical');
   cards.setAttribute('aria-labelledby', title.id);
   body.id = 'cabinet-body';
   body.setAttribute('role', 'tabpanel');
@@ -461,8 +462,9 @@ function switchMenu(body: HTMLElement, initial?: CabinetId, initialCode?: string
     });
     name.addEventListener('keydown', (e) => {
       let nextIndex = -1;
-      if (e.key === 'ArrowRight') nextIndex = (i + 1) % tabs.length;
-      else if (e.key === 'ArrowLeft') nextIndex = (i - 1 + tabs.length) % tabs.length;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowRight') nextIndex = (i + 1) % tabs.length;
+      else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft')
+        nextIndex = (i - 1 + tabs.length) % tabs.length;
       else if (e.key === 'Home') nextIndex = 0;
       else if (e.key === 'End') nextIndex = tabs.length - 1;
       if (nextIndex < 0) return;
@@ -659,6 +661,29 @@ function ghostMenu(wrap: HTMLElement, heading: MenuHeading = 'h1', urlCode?: str
   list.className = 'tape-list';
   const rows: HTMLLIElement[] = [];
   const names: HTMLButtonElement[] = [];
+  const infoPopovers: { wrap: HTMLElement; info: HTMLButtonElement; why: HTMLElement }[] = [];
+  const closeInfoPopovers = (returnFocus = false) => {
+    const active = document.activeElement;
+    let closedAny = false;
+    for (const p of infoPopovers) {
+      if (p.info.getAttribute('aria-expanded') === 'true' || !p.why.hidden) {
+        p.info.setAttribute('aria-expanded', 'false');
+        p.why.hidden = true;
+        closedAny = true;
+        if (returnFocus && active && p.wrap.contains(active)) p.info.focus();
+      }
+    }
+    return closedAny;
+  };
+  const onInfoKeyDown = (e: KeyboardEvent) => {
+    if (!wrap.isConnected) {
+      document.removeEventListener('keydown', onInfoKeyDown);
+      return;
+    }
+    if (e.key !== 'Escape') return;
+    if (closeInfoPopovers(true)) e.preventDefault();
+  };
+  document.addEventListener('keydown', onInfoKeyDown);
   const mark = () => {
     rows.forEach((row, i) => {
       const on = i === picked;
@@ -693,6 +718,7 @@ function ghostMenu(wrap: HTMLElement, heading: MenuHeading = 'h1', urlCode?: str
     why.textContent = tagged.why;
     info.setAttribute('aria-controls', why.id);
     infoWrap.append(info, why);
+    infoPopovers.push({ wrap: infoWrap, info, why });
     li.append(name, diff, infoWrap);
     info.addEventListener('click', () => {
       const open = info.getAttribute('aria-expanded') === 'true';
@@ -1532,8 +1558,18 @@ export function compactMenu(wrap: HTMLElement, heading: MenuHeading = 'h1', urlC
     o.textContent = `look: ${m}`;
     modeSelect.append(o);
   }
-  modeSelect.value = isCompactVisualMode(prefs.mode) ? prefs.mode : DEFAULT_VISUAL_MODE;
+  const prefersReducedMotion =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let modeExplicit = isCompactVisualMode(prefs.mode);
+  modeSelect.value = modeExplicit
+    ? prefs.mode!
+    : prefersReducedMotion
+      ? 'calm'
+      : DEFAULT_VISUAL_MODE;
   modeSelect.addEventListener('change', () => {
+    modeExplicit = true;
     writeCompactPrefs({
       mode: isCompactVisualMode(modeSelect.value) ? modeSelect.value : DEFAULT_VISUAL_MODE,
     });
@@ -1658,7 +1694,13 @@ export function compactMenu(wrap: HTMLElement, heading: MenuHeading = 'h1', urlC
           tier: chosenTier,
           seed: resolved.seed,
           ...(resolved.code !== undefined ? { code: resolved.code } : {}),
-          mode: isCompactVisualMode(modeSelect.value) ? modeSelect.value : DEFAULT_VISUAL_MODE,
+          ...(modeExplicit
+            ? {
+                mode: isCompactVisualMode(modeSelect.value)
+                  ? modeSelect.value
+                  : DEFAULT_VISUAL_MODE,
+              }
+            : {}),
           muted: soundSelect.value === 'off',
           music: isCompactMusicMode(musicSelect.value) ? musicSelect.value : DEFAULT_COMPACT_MUSIC,
           das: isCompactDasPreset(dasSelect.value) ? dasSelect.value : 'epoch',

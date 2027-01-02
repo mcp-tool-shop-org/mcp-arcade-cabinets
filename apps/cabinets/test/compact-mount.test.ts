@@ -1096,4 +1096,90 @@ describe('COMPACT! mounted cabinet', () => {
     mount.tick(16.6667);
     expect(canvasRec.strokes).toBe(0);
   });
+
+  it('sets canvas role, mute aria-pressed, volume slider, blocks Shift+Tab rotation, and stops Escape from pausing on focused controls (2e55bd34, 1eef2c5b)', () => {
+    mount = mountCompact(root, {
+      seed: 17,
+      tier: 0,
+      onExit: () => undefined,
+      startAudio: false,
+      audioContextFactory: () => null,
+    });
+
+    const canvas = root.querySelector('canvas.compact-canvas') as HTMLCanvasElement;
+    expect(canvas.getAttribute('role')).toBe('application');
+
+    const soundBtn = [...root.querySelectorAll('button')].find((b) =>
+      (b.textContent ?? '').startsWith('sound:'),
+    ) as HTMLButtonElement;
+    expect(soundBtn.getAttribute('aria-pressed')).toBe('true');
+    soundBtn.click();
+    expect(soundBtn.getAttribute('aria-pressed')).toBe('false');
+    soundBtn.click();
+    expect(soundBtn.getAttribute('aria-pressed')).toBe('true');
+
+    const slider = root.querySelector(
+      'input[type="range"][aria-label="volume"]',
+    ) as HTMLInputElement;
+    expect(slider).not.toBeNull();
+    slider.value = '60';
+    slider.dispatchEvent(new Event('input'));
+    expect(slider.getAttribute('aria-valuetext')).toBe('60%');
+    expect(mount.audio.getVolume()).toBeCloseTo(0.6, 5);
+    expect(readCompactPrefs().volume).toBeCloseTo(0.6, 5);
+
+    // Pressing Escape on focused select/input/non-pause button must NOT raise pause curtain
+    const musicSelect = root.querySelector('select[aria-label="music"]') as HTMLSelectElement;
+    musicSelect.focus();
+    const escOnSelect = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(escOnSelect);
+    expect(escOnSelect.defaultPrevented).toBe(false);
+    expect(mount.isCurtainUp()).toBe(false);
+
+    slider.focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(mount.isCurtainUp()).toBe(false);
+
+    const lookBtn = [...root.querySelectorAll('button')].find((b) =>
+      (b.textContent ?? '').startsWith('look:'),
+    ) as HTMLButtonElement;
+    lookBtn.focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(mount.isCurtainUp()).toBe(false);
+
+    // Shift+Tab on canvas must NOT rotate the piece or preventDefault
+    canvas.focus();
+    const rotBefore = mount.getState().active!.rot;
+    const shiftDown = new KeyboardEvent('keydown', {
+      key: 'Shift',
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(shiftDown);
+    expect(shiftDown.defaultPrevented).toBe(false);
+    const tabDown = new KeyboardEvent('keydown', {
+      key: 'Tab',
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(tabDown);
+    expect(tabDown.defaultPrevented).toBe(false);
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Shift', bubbles: true }));
+    mount.tick(16.6667);
+    expect(mount.getState().active!.rot).toBe(rotBefore);
+
+    // Bare Shift tap (no Tab) still flips 180 on keyup
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Shift', shiftKey: true, bubbles: true }),
+    );
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Shift', bubbles: true }));
+    mount.tick(16.6667);
+    expect(mount.getState().active!.rot).toBe((rotBefore + 2) % 4);
+  });
 });

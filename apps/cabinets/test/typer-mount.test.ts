@@ -2458,4 +2458,51 @@ describe('Escape focus bypass, blur reset, closed audio, and standup/seat cleanu
     mount.unmount();
     Reflect.deleteProperty(window, 'matchMedia');
   });
+
+  it('sets preview canvas role, mute aria-pressed, volume slider, hides offscreen input from desktop Tab order, and preserves Shift+Tab during completions (2e55bd34, 1eef2c5b)', () => {
+    mount = mountLevel(0, 1);
+    settle(mount);
+
+    const preview = root.querySelector('canvas.vibe-preview') as HTMLCanvasElement;
+    expect(preview.getAttribute('role')).toBe('img');
+
+    // Mute button tracks aria-pressed; volume slider persists to vibe.prefs
+    const muteBtn = [...root.querySelectorAll('button')].find((b) =>
+      (b.textContent ?? '').startsWith('sound:'),
+    ) as HTMLButtonElement;
+    expect(muteBtn.getAttribute('aria-pressed')).toBe('true');
+    muteBtn.click();
+    expect(muteBtn.getAttribute('aria-pressed')).toBe('false');
+    muteBtn.click();
+    expect(muteBtn.getAttribute('aria-pressed')).toBe('true');
+
+    const slider = root.querySelector(
+      'input[type="range"][aria-label="volume"]',
+    ) as HTMLInputElement;
+    expect(slider).not.toBeNull();
+    slider.value = '55';
+    slider.dispatchEvent(new Event('input'));
+    expect(slider.getAttribute('aria-valuetext')).toBe('55%');
+    expect(readVibePrefs().volume).toBeCloseTo(0.55, 5);
+
+    // Offscreen typeBox is excluded from desktop Tab order
+    const box = root.querySelector('input.offscreen') as HTMLInputElement;
+    expect(box.tabIndex).toBe(-1);
+    expect(box.getAttribute('aria-hidden')).toBe('true');
+
+    // Shift+Tab must NOT be intercepted even while copilot completion is active
+    const tabBtn = () => root.querySelector('button.vibe-tab') as HTMLButtonElement;
+    expect(playUntil(mount, () => tabBtn().hidden === false)).toBe(true);
+    const shiftTab = new KeyboardEvent('keydown', {
+      key: 'Tab',
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(shiftTab);
+    expect(shiftTab.defaultPrevented).toBe(false);
+    mount.tick(STEP);
+    // Completion chip remains available because Shift+Tab did not accept it
+    expect(tabBtn().hidden).toBe(false);
+  });
 });

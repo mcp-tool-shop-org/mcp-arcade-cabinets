@@ -408,6 +408,7 @@ export interface AudioOut {
   /** Seed the opening song for a round about to start; ignored while a song plays. */
   seed(seed: number): void;
   setMuted(muted: boolean): void;
+  setVolume(volume: number): void;
   /**
    * Duck live recorded beds while a take plays. Leaves SFX and chiptune
    * oscillator gains alone.
@@ -469,6 +470,7 @@ export function attach(
   const burstRate = opts.burstRate ?? BURST_RATE;
   const onBedFail = opts.onBedFail;
   let muted = false;
+  let masterVolume = 1;
   let nextBar = 0;
   let lastKind = '';
   // The song. It plays to its end; a song that has ended is faded out under
@@ -479,7 +481,7 @@ export function attach(
   let burstOn = false;
   let lastT = 0;
   let ducked = false;
-  const bedGain = () => (ducked ? BED_LEVEL * 0.45 : BED_LEVEL);
+  const bedGain = () => (ducked ? BED_LEVEL * 0.45 : BED_LEVEL) * masterVolume;
   /** Current bed plus any still fading: mute/end/close must reach all of them. */
   const live = new Set<MediaBed>();
   interface Fade {
@@ -663,11 +665,11 @@ export function attach(
     for (const gain of [musicGain, sfxGain]) {
       if (!gain) continue;
       try {
-        gain.gain.setValueAtTime(1, now);
+        gain.gain.setValueAtTime(masterVolume, now);
       } catch {
         /* tests stub AudioParam */
       }
-      gain.gain.value = 1;
+      gain.gain.value = masterVolume;
     }
   };
   const schedule = (notes: Note[], base: number, bus: GainNode, voices: Voice[]) => {
@@ -685,11 +687,11 @@ export function attach(
     }
     voices.length = kept;
     try {
-      bus.gain.setValueAtTime(1, ctx.currentTime);
+      bus.gain.setValueAtTime(masterVolume, ctx.currentTime);
     } catch {
       /* tests stub AudioParam */
     }
-    bus.gain.value = 1;
+    bus.gain.value = masterVolume;
     for (const n of notes) {
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
@@ -931,6 +933,18 @@ export function attach(
             /* a resume the browser will not take falls to the next tick */
           }
         }
+      }
+    },
+    setVolume(v) {
+      const clamped = Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1;
+      masterVolume = clamped;
+      if (!muted) restoreBuses();
+      const target = bedGain();
+      const leaving = new Set(fades.filter((f) => f.pauseAtEnd).map((f) => f.bed));
+      for (const b of collectLive()) {
+        if (leaving.has(b)) continue;
+        fades = fades.filter((f) => f.bed !== b);
+        b.volume = target;
       }
     },
     setBedDuck(on) {

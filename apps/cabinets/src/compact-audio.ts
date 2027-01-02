@@ -118,6 +118,8 @@ export interface CompactAudioEngine {
   unlock: () => Promise<void>;
   setMuted: (muted: boolean) => void;
   isMuted: () => boolean;
+  setVolume: (volume: number) => void;
+  getVolume: () => number;
   setMusicMode: (mode: CompactMusicMode) => void;
   getMusicMode: () => CompactMusicMode;
   pause: () => void;
@@ -141,6 +143,7 @@ export type AudioContextStatus = 'running' | 'asleep' | 'unavailable';
 
 export interface CreateCompactAudioOptions {
   muted?: boolean;
+  volume?: number;
   music?: CompactMusicMode;
   contextFactory?: () => AudioContextLike | null;
   onStatusChange?: (status: AudioContextStatus) => void;
@@ -184,7 +187,12 @@ export function scheduleClickFreeEnvelope(
 
 export function createCompactAudio(opts: CreateCompactAudioOptions = {}): CompactAudioEngine {
   let muted = opts.muted === true;
+  let volume =
+    typeof opts.volume === 'number' && Number.isFinite(opts.volume)
+      ? Math.max(0, Math.min(1, opts.volume))
+      : 1;
   let musicMode: CompactMusicMode = opts.music ?? DEFAULT_COMPACT_MUSIC;
+  const targetMasterGain = (): number => 0.85 * volume;
   const makeContext = opts.contextFactory ?? defaultContextFactory;
 
   let ctx: AudioContextLike | null = null;
@@ -574,7 +582,7 @@ export function createCompactAudio(opts: CreateCompactAudioOptions = {}): Compac
 
     try {
       const master = built.createGain();
-      master.gain.setValueAtTime(muted ? 0 : 0.85, built.currentTime);
+      master.gain.setValueAtTime(muted ? 0 : targetMasterGain(), built.currentTime);
       master.connect(built.destination);
 
       // Continuous low sub-hum modulated by primed chamber presence
@@ -1012,21 +1020,30 @@ export function createCompactAudio(opts: CreateCompactAudioOptions = {}): Compac
     return Number.isFinite(phase) ? phase : 0;
   }
 
+  function applyMasterGain(): void {
+    if (!ctx || !masterGain) return;
+    const t = ctx.currentTime;
+    const target = muted ? 0 : targetMasterGain();
+    masterGain.gain.cancelScheduledValues(t);
+    if (target <= 0.001) {
+      masterGain.gain.setValueAtTime(Math.max(0.001, masterGain.gain.value || 0.001), t);
+      masterGain.gain.exponentialRampToValueAtTime(0.001, t + 0.015);
+      masterGain.gain.setValueAtTime(0, t + 0.016);
+    } else {
+      masterGain.gain.setValueAtTime(Math.max(0.001, masterGain.gain.value || 0.001), t);
+      masterGain.gain.exponentialRampToValueAtTime(target, t + 0.02);
+    }
+  }
+
   function setMuted(nextMuted: boolean): void {
     muted = nextMuted;
-    if (ctx && masterGain) {
-      const t = ctx.currentTime;
-      masterGain.gain.cancelScheduledValues(t);
-      if (muted) {
-        masterGain.gain.setValueAtTime(Math.max(0.001, masterGain.gain.value || 0.001), t);
-        masterGain.gain.exponentialRampToValueAtTime(0.001, t + 0.015);
-        masterGain.gain.setValueAtTime(0, t + 0.016);
-      } else {
-        masterGain.gain.setValueAtTime(0.001, t);
-        masterGain.gain.exponentialRampToValueAtTime(0.85, t + 0.02);
-      }
-    }
+    applyMasterGain();
     updateSubHum();
+  }
+
+  function setVolume(nextVolume: number): void {
+    volume = Number.isFinite(nextVolume) ? Math.max(0, Math.min(1, nextVolume)) : 1;
+    applyMasterGain();
   }
 
   function setMusicMode(mode: CompactMusicMode): void {
@@ -1085,6 +1102,8 @@ export function createCompactAudio(opts: CreateCompactAudioOptions = {}): Compac
     unlock,
     setMuted,
     isMuted: () => muted,
+    setVolume,
+    getVolume: () => volume,
     setMusicMode,
     getMusicMode: () => musicMode,
     pause,

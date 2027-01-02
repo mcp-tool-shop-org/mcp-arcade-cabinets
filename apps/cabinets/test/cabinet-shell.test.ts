@@ -2,8 +2,11 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import {
   chromeTarget,
+  cleanVolume,
   resumeAudio,
   seatGroup,
+  syncMuteButton,
+  volumeSlider,
   watchVoice,
   whatItIs,
   whyDisabled,
@@ -68,4 +71,28 @@ it('does not apply a previous context resume result to a replacement cabinet', a
   current = null;
   await Promise.resolve();
   expect(report).not.toHaveBeenCalled();
+});
+
+it('clamps volume, synchronizes mute aria-pressed, and wires volume slider aria-valuetext', () => {
+  expect(cleanVolume(0.5)).toBe(0.5);
+  expect(cleanVolume(-1)).toBe(0);
+  expect(cleanVolume(2)).toBe(1);
+  expect(cleanVolume(Number.NaN, 0.7)).toBe(0.7);
+
+  const btn = document.createElement('button');
+  syncMuteButton(btn, false);
+  expect(btn.textContent).toBe('sound: on');
+  expect(btn.getAttribute('aria-pressed')).toBe('true');
+  syncMuteButton(btn, true);
+  expect(btn.textContent).toBe('sound: off');
+  expect(btn.getAttribute('aria-pressed')).toBe('false');
+
+  const seen: number[] = [];
+  const { group, input } = volumeSlider(0.75, (v) => seen.push(v));
+  expect(group.textContent).toBe('volume');
+  expect(input.getAttribute('aria-valuetext')).toBe('75%');
+  input.value = '35';
+  input.dispatchEvent(new Event('input'));
+  expect(input.getAttribute('aria-valuetext')).toBe('35%');
+  expect(seen).toEqual([0.35]);
 });
