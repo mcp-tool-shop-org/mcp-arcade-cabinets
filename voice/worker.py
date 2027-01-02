@@ -59,6 +59,53 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
+LOOPBACK_HOSTS = frozenset({'127.0.0.1', 'localhost', '::1'})
+ALLOWED_FETCH_SITES = frozenset({'same-origin', 'same-site', 'none'})
+
+
+def _is_loopback_host(raw_host: str | None) -> bool:
+    """True when an HTTP Host header names loopback (127.0.0.1, localhost, [::1])."""
+    if not raw_host:
+        return False
+    host = raw_host.strip().lower()
+    if not host or any(c.isspace() for c in host) or '/' in host or '@' in host:
+        return False
+    if host.startswith('['):
+        end = host.find(']')
+        if end == -1:
+            return False
+        addr = host[1:end]
+        rest = host[end + 1:]
+        if rest and (not rest.startswith(':') or not rest[1:].isdigit()):
+            return False
+        return addr == '::1'
+    name, sep, port = host.partition(':')
+    if sep and not port.isdigit():
+        return False
+    return name in ('127.0.0.1', 'localhost')
+
+
+def _is_loopback_origin(raw_origin: str | None) -> bool:
+    """True when an Origin header is an http(s) loopback origin."""
+    if not raw_origin:
+        return False
+    try:
+        parsed = urlparse(raw_origin.strip())
+    except ValueError:
+        return False
+    if parsed.scheme not in ('http', 'https'):
+        return False
+    if parsed.username or parsed.password or parsed.path not in ('', '/') or parsed.params or parsed.query or parsed.fragment:
+        return False
+    return (parsed.hostname or '').lower() in LOOPBACK_HOSTS
+
+
+def _is_json_content_type(raw_ctype: str | None) -> bool:
+    if not raw_ctype:
+        return False
+    media = raw_ctype.split(';', 1)[0].strip().lower()
+    return media == 'application/json'
+
 import numpy as np
 import soundfile as sf
 
@@ -408,8 +455,37 @@ class Handler(BaseHTTPRequestHandler):
         got = self.headers.get('authorization', '')
         return hmac.compare_digest(got.encode('utf-8'), f'Bearer {TOKEN}'.encode('utf-8'))
 
+    def _check_origin_and_host(self) -> tuple[int, str, str] | None:
+        """Reject cross-site browser requests and DNS-rebound Host headers (e57eccfd)."""
+        fetch_site = self.headers.get('sec-fetch-site')
+        if fetch_site is not None and fetch_site.strip().lower() not in ALLOWED_FETCH_SITES:
+            return (
+                403,
+                'cross-site request blocked',
+                'browser requests must be same-origin or same-site',
+            )
+        origin = self.headers.get('origin')
+        if origin is not None and not _is_loopback_origin(origin):
+            return (
+                403,
+                'cross-site request blocked',
+                'origin must be a loopback http(s) origin',
+            )
+        if TOKEN is None:
+            host = self.headers.get('host')
+            if not _is_loopback_host(host):
+                return (
+                    403,
+                    'invalid host header',
+                    'unauthenticated loopback worker requires a loopback Host header',
+                )
+        return None
+
     def do_GET(self):
         path = urlparse(self.path).path
+        blocked = self._check_origin_and_host()
+        if blocked is not None:
+            return self._refuse(*blocked)
         if path == '/health':
             # Liveness only, on an open port (Grok, slice-6 review): no voice
             # list, no cache size, no counters. The engine word is the whole answer.
@@ -462,10 +538,22 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path
+        blocked = self._check_origin_and_host()
+        if blocked is not None:
+            return self._refuse(*blocked)
         if path != '/speak':
             return self._json(404, {'error': 'no such path'})
         if not self._allowed():
             return self._refuse(401, 'a bearer token is required')
+        raw_ctype = self.headers.get('content-type')
+        if (TOKEN is None and not _is_json_content_type(raw_ctype)) or (
+            raw_ctype is not None and not _is_json_content_type(raw_ctype)
+        ):
+            return self._refuse(
+                415,
+                'json only',
+                'content-type must be application/json',
+            )
         if VOICE is None:
             return self._json(503, {'error': 'voice worker not ready'})
         raw_len = self.headers.get('content-length')

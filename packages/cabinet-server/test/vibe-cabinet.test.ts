@@ -968,4 +968,49 @@ describe('a reaction names the request it was written about', () => {
       );
     }
   });
+
+  it('refuses product, ask, and react cleanly during state.over rollover without leaking dropped asks into accepted (03fc3ad5)', () => {
+    const live: VibeLive = {
+      state: createRun({ seed: 3, tier: 0, endless: true }),
+      seed: 3,
+    };
+    const host = vibeHostFor(() => live);
+    const cab = createVibeCabinet(host);
+    const next = endlessPeek({
+      set: leversOf(live.state),
+      seed: live.seed,
+      tier: planOf(live.state).tier,
+      levelIndex: live.state.levelIndex + 1,
+    });
+    const pool = inBand(corpusOf(live.state), next.stack, next.bandMin, next.bandMax);
+
+    live.state.over = true;
+
+    const prodReply = cab.call('product', { product: 'a diary for houseplants' });
+    expect(prodReply.content[0]!.text).toBe(
+      'the run just ended and is rolling over; call view before naming the next product',
+    );
+
+    const askReply = cab.call('ask', {
+      ask: 'can you make {product} hum gently',
+      code: pool[0]!.code,
+      title: 'a gentle hum',
+      notes: 'it hums softly',
+    });
+    expect(askReply.content[0]!.text).toBe(
+      'the run just ended and is rolling over; call view before queueing the next request',
+    );
+    expect(host.accepted).toHaveLength(0);
+
+    const reactReply = cab.call('react', { text: 'that came out lovely' });
+    expect(reactReply.content[0]!.text).toBe(
+      'the run just ended and is rolling over; the line was not said',
+    );
+
+    expect(cab.log.map((c) => `${c.name}:${c.ok}:${c.gate ?? ''}`)).toEqual([
+      'product:false:rolling over',
+      'ask:false:rolling over',
+      'react:false:rolling over',
+    ]);
+  });
 });

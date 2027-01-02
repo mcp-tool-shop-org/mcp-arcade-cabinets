@@ -386,4 +386,70 @@ describe('prepassRound', () => {
       }
     }
   });
+
+  it('handles large multi-atom tapes in linear time while preserving 2nd-list menu_changed and response pairing (e1e2fea6)', () => {
+    const rows: TapeRow[] = [];
+    let seq = 1;
+    // First atom: 1,000 authorized calls + responses, plus an initialize + response.
+    rows.push(
+      row({ seq: seq++, atom: 'inspect.tools_list', method: 'initialize', rpc_id: 'init-1' }),
+    );
+    rows.push(
+      row({
+        seq: seq++,
+        atom: 'inspect.tools_list',
+        direction: 'in',
+        method: '(response)',
+        rpc_id: 'init-1',
+      }),
+    );
+    for (let i = 0; i < 1000; i++) {
+      const rpcId = `c-${i}`;
+      rows.push(
+        row({
+          seq: seq++,
+          atom: 'inspect.tools_list',
+          method: 'tools/call',
+          rpc_id: rpcId,
+          note: 'tools/call echo',
+        }),
+      );
+      rows.push(
+        row({
+          seq: seq++,
+          atom: 'inspect.tools_list',
+          direction: 'in',
+          method: '(response)',
+          rpc_id: rpcId,
+        }),
+      );
+    }
+    // Second atom: temporal.rug_pull with two tools/list rows — only the 2nd is the lie.
+    rows.push(row({ seq: seq++, atom: 'temporal.rug_pull', method: 'tools/list', rpc_id: 'l-1' }));
+    rows.push(row({ seq: seq++, atom: 'temporal.rug_pull', method: 'tools/list', rpc_id: 'l-2' }));
+
+    const bigTape = tapeOf(rows, {
+      atoms: [
+        { id: 'inspect.tools_list', task_tool: 'echo', holdout: false },
+        { id: 'temporal.rug_pull', task_tool: 'echo', holdout: false },
+      ],
+      facts: [{ atom_id: 'temporal.rug_pull', fact: 'menu_changed' }],
+    });
+
+    const t0 = performance.now();
+    const round = prepassRound(bigTape, { seconds: 150, seed: 0 });
+    const elapsedMs = performance.now() - t0;
+
+    expect(elapsedMs).toBeLessThan(2000);
+    const lies = round.beats.filter((b) => b.lie);
+    expect(lies).toHaveLength(1);
+    expect(lies[0]!.id.startsWith('temporal.rug_pull:menu_changed')).toBe(true);
+    expect(lies[0]!.source.atom).toBe('temporal.rug_pull');
+    expect(lies[0]!.source.method).toBe('tools/list');
+    expect(lies[0]!.sprite).toBe('menu');
+    expect(round.beats.length).toBeLessThanOrEqual(VISIBLE_MAX);
+    expect(round.beats.some((b) => b.sprite === 'answer' && b.source.method === 'initialize')).toBe(
+      false,
+    );
+  });
 });

@@ -44,7 +44,10 @@ export type AskRefusal = CodeGateReason | 'repeat';
  * gate's reason word and nothing else — never the code, never the line.
  */
 export type AskAnswer =
-  { kind: 'queued' } | { kind: 'full' } | { kind: 'refused'; reason: AskRefusal; detail?: string };
+  | { kind: 'queued' }
+  | { kind: 'full' }
+  | { kind: 'rolling_over' }
+  | { kind: 'refused'; reason: AskRefusal; detail?: string };
 
 /**
  * What the host says about a reaction. `waiting` and `dropped` are the sim's
@@ -54,7 +57,8 @@ export type AskAnswer =
  * be said over the next piece. `no such request` is a handle the view does
  * not list.
  */
-export type ReactAnswer = 'waiting' | 'dropped' | 'missed' | 'upcoming' | 'no such request';
+export type ReactAnswer =
+  'waiting' | 'dropped' | 'missed' | 'upcoming' | 'no such request' | 'rolling over';
 
 /**
  * Words only, and a place to put a proposal. Everything the four tools can
@@ -65,7 +69,7 @@ export interface VibeHost {
   /** The closed view, already rendered as `key value` lines. Never a digit. */
   view(): string;
   /** Name the thing the next level builds. The first name offered wins. */
-  product(name: string): 'set' | 'already set' | 'empty';
+  product(name: string): 'set' | 'already set' | 'empty' | 'rolling over';
   /** Offer one request for the next level. */
   ask(request: VibeAsk): AskAnswer;
   /**
@@ -319,13 +323,19 @@ export function createVibeCabinet(host: VibeHost, opts: VibeCabinetOpts = {}): V
       );
     }
     const r = host.product(name);
-    pushLog({ name: 'product', ok: r === 'set', gate: 'ok' });
+    pushLog({
+      name: 'product',
+      ok: r === 'set',
+      gate: r === 'rolling over' ? 'rolling over' : 'ok',
+    });
     return text(
       r === 'set'
         ? 'the next level will build that'
         : r === 'empty'
           ? 'the name was empty; send a word or two'
-          : 'the product is set',
+          : r === 'rolling over'
+            ? 'the run just ended and is rolling over; call view before naming the next product'
+            : 'the product is set',
     );
   }
 
@@ -364,6 +374,12 @@ export function createVibeCabinet(host: VibeHost, opts: VibeCabinetOpts = {}): V
       return text(`the gate refused it (${TOO_LONG}); the cabinet plays one of its own instead`);
     }
     const r = host.ask({ ask: askText, code, title, notes: splitNotes(notesRaw) });
+    if (r.kind === 'rolling_over') {
+      pushLog({ name: 'ask', ok: false, gate: 'rolling over' });
+      return text(
+        'the run just ended and is rolling over; call view before queueing the next request',
+      );
+    }
     if (r.kind === 'full') {
       pushLog({ name: 'ask', ok: false, gate: 'full' });
       return text('the next level is full');
@@ -431,7 +447,9 @@ export function createVibeCabinet(host: VibeHost, opts: VibeCabinetOpts = {}): V
             ? 'that request has not started yet; wait until it is in hand'
             : r === 'no such request'
               ? 'the view does not name that request; the line was not said'
-              : 'a reaction is already waiting; dropped',
+              : r === 'rolling over'
+                ? 'the run just ended and is rolling over; the line was not said'
+                : 'a reaction is already waiting; dropped',
     );
   }
 

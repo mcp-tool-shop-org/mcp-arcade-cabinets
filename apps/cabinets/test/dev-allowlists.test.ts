@@ -23,6 +23,7 @@ import viteConfig, {
   createDevAllowlistsMiddleware,
   devAllowed,
   devUpstreamFor,
+  isAllowedDevRequest,
   isUnsafeProxyPath,
   parseEndlessView,
   parseSeatView,
@@ -530,6 +531,69 @@ describe('dev proxy regex tightening and cabinet seat disconnect handling', () =
     } finally {
       errSpy.mockRestore();
       vi.useRealTimers();
+    }
+  });
+
+  it('blocks cross-site Origin, Sec-Fetch-Site, and non-loopback Host on dev proxy and cabinet seats (af1f2fd1)', () => {
+    expect(
+      isAllowedDevRequest(
+        new MockReq('POST', '/voice/speak', {
+          host: '127.0.0.1:5173',
+          origin: 'http://127.0.0.1:5173',
+          'sec-fetch-site': 'same-origin',
+        }) as unknown as IncomingMessage,
+      ),
+    ).toBe(true);
+
+    const blockedHeaders: Array<Record<string, string>> = [
+      { host: '127.0.0.1:5173', 'sec-fetch-site': 'cross-site' },
+      { host: '127.0.0.1:5173', origin: 'https://evil.example' },
+      { host: '127.0.0.1:5173', origin: 'http://localhost:9999' },
+      { host: 'rebound.evil.example:5173' },
+    ];
+
+    const allowMw = createDevAllowlistsMiddleware();
+    const sayMw = createCabinetSayMiddleware({ minIntervalMs: 0 });
+    const endlessMw = createCabinetEndlessMiddleware({ minIntervalMs: 0 });
+
+    for (const headers of blockedHeaders) {
+      expect(
+        isAllowedDevRequest(
+          new MockReq('POST', '/voice/speak', headers) as unknown as IncomingMessage,
+        ),
+      ).toBe(false);
+
+      const proxyRes = new MockRes();
+      let proxyNext = false;
+      allowMw(
+        new MockReq('POST', '/voice/speak', headers) as unknown as IncomingMessage,
+        proxyRes as unknown as ServerResponse,
+        () => {
+          proxyNext = true;
+        },
+      );
+      expect(proxyNext).toBe(false);
+      expect(proxyRes.statusCode).toBe(403);
+
+      const sayRes = new MockRes();
+      sayMw(
+        new MockReq('POST', '/cabinet/say', {
+          'content-type': 'application/json',
+          ...headers,
+        }) as unknown as IncomingMessage,
+        sayRes as unknown as ServerResponse,
+      );
+      expect(sayRes.statusCode).toBe(403);
+
+      const endlessRes = new MockRes();
+      endlessMw(
+        new MockReq('POST', '/cabinet/endless', {
+          'content-type': 'application/json',
+          ...headers,
+        }) as unknown as IncomingMessage,
+        endlessRes as unknown as ServerResponse,
+      );
+      expect(endlessRes.statusCode).toBe(403);
     }
   });
 });

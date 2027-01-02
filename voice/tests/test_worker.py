@@ -590,5 +590,95 @@ class CastHintCase(unittest.TestCase):
         self.assertEqual(tuple(sheets['boss']), worker.CAST_FALLBACK)
 
 
+class LoopbackCsrfAndHostGuardCase(unittest.TestCase):
+    """e57eccfd: Unauthenticated loopback mode rejects cross-site & DNS-rebound requests."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.voice = StubVoice(Path(self.tmp.name))
+        self._was_voice, self._was_token = worker.VOICE, worker.TOKEN
+        worker.VOICE = self.voice
+        worker.TOKEN = None
+        self.server = worker.Server(('127.0.0.1', 0), worker.Handler)
+        self.port = self.server.server_address[1]
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+
+    def tearDown(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=5)
+        worker.VOICE, worker.TOKEN = self._was_voice, self._was_token
+        self.tmp.cleanup()
+
+    def _raw_http(self, request_bytes: bytes) -> tuple[int, dict]:
+        with socket.create_connection(('127.0.0.1', self.port), timeout=5) as sock:
+            sock.sendall(request_bytes)
+            chunks = []
+            while True:
+                part = sock.recv(4096)
+                if not part:
+                    break
+                chunks.append(part)
+        raw = b''.join(chunks).decode('utf-8')
+        head, _, body = raw.partition('\r\n\r\n')
+        status = int(head.splitlines()[0].split()[1])
+        return status, json.loads(body)
+
+    def test_rejects_cross_site_origin_sec_fetch_rebound_host_and_text_plain(self):
+        payload = json.dumps({
+            'text': 'The plate is out.',
+            'preset': 'bm_george',
+            'kind': 'doorman',
+            'rate': 1.0,
+            'loudness': 0.0,
+            'max_gap_s': 0.5,
+        }).encode('utf-8')
+
+        # 1. Cross-site text/plain POST /speak -> 403/415, never spoken
+        code, _ = self._raw_http(
+            f'POST /speak HTTP/1.0\r\n'
+            f'Host: 127.0.0.1:{self.port}\r\n'
+            f'Origin: https://evil.example\r\n'
+            f'Sec-Fetch-Site: cross-site\r\n'
+            f'Content-Type: text/plain\r\n'
+            f'Content-Length: {len(payload)}\r\n\r\n'.encode('ascii') + payload
+        )
+        self.assertEqual(code, 403)
+        self.assertEqual(self.voice.spoken, [])
+
+        # 2. Same-origin text/plain POST /speak without application/json -> 415
+        code, body = self._raw_http(
+            f'POST /speak HTTP/1.0\r\n'
+            f'Host: 127.0.0.1:{self.port}\r\n'
+            f'Content-Type: text/plain\r\n'
+            f'Content-Length: {len(payload)}\r\n\r\n'.encode('ascii') + payload
+        )
+        self.assertEqual(code, 415)
+        self.assertEqual(body['error'], 'json only')
+        self.assertEqual(self.voice.spoken, [])
+
+        # 3. DNS-rebound Host header on GET /stats -> 403
+        code, body = self._raw_http(
+            f'GET /stats HTTP/1.0\r\n'
+            f'Host: rebind.attacker.example:{self.port}\r\n\r\n'.encode('ascii')
+        )
+        self.assertEqual(code, 403)
+        self.assertEqual(body['error'], 'invalid host header')
+
+        # 4. Valid loopback JSON request succeeds
+        code, body = self._raw_http(
+            f'POST /speak HTTP/1.0\r\n'
+            f'Host: 127.0.0.1:{self.port}\r\n'
+            f'Origin: http://127.0.0.1:{self.port}\r\n'
+            f'Sec-Fetch-Site: same-origin\r\n'
+            f'Content-Type: application/json\r\n'
+            f'Content-Length: {len(payload)}\r\n\r\n'.encode('ascii') + payload
+        )
+        self.assertEqual(code, 200)
+        self.assertTrue(body['ok'])
+        self.assertEqual(len(self.voice.spoken), 1)
+
+
 if __name__ == '__main__':
     unittest.main()

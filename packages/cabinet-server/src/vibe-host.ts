@@ -378,12 +378,15 @@ export function vibeHostFor(
       return rendered;
     },
     product(name: string) {
-      return feedProduct(get().state, name);
+      const { state } = get();
+      if (state.over) return 'rolling over';
+      return feedProduct(state, name);
     },
     ask(request: VibeAsk): AskAnswer {
       const live = get();
       const { state } = live;
       mark(live);
+      if (state.over) return { kind: 'rolling_over' };
       const levers = leversOf(state);
       const next = endlessPeek({
         set: levers,
@@ -422,11 +425,14 @@ export function vibeHostFor(
           ? { kind: 'refused', reason: gated.reason }
           : { kind: 'refused', reason: gated.reason, detail: gated.detail };
       }
+      const fed = feedRequests(state, [gated.snippet]);
+      if (fed.taken === 0) {
+        return state.over ? { kind: 'rolling_over' } : { kind: 'full' };
+      }
       if (maxAccepted > 0) {
         while (accepted.length >= maxAccepted) accepted.shift();
         accepted.push(gated.snippet);
       }
-      feedRequests(state, [gated.snippet]);
       mark(live);
       return { kind: 'queued' };
     },
@@ -434,6 +440,7 @@ export function vibeHostFor(
       const live = get();
       const { state } = live;
       mark(live);
+      if (state.over) return 'rolling over';
       // No tag is the old behavior, which the sim already treats as "the
       // request in hand": honest for a client that did not read a handle.
       // An explicitly provided empty/whitespace handle is invalid, not untagged.
