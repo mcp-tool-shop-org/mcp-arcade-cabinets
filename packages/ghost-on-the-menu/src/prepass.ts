@@ -1,4 +1,4 @@
-import { factFor, type Tape, type TapeRow } from '@mcp-arcade-cabinets/tape-core';
+import { TapeError, type Fact, type Tape, type TapeRow } from '@mcp-arcade-cabinets/tape-core';
 
 import { attachPatterns, CLIMB_MAX, DEFAULT_PATTERNS, deriveTier, type WaveTier } from './patterns';
 import { flavorAt } from './shift';
@@ -30,24 +30,65 @@ function toolName(note: string): string {
   return m?.[1] ?? '';
 }
 
-function listOrdinal(rows: readonly TapeRow[], index: number): number {
-  const atom = rows[index]!.atom;
-  let n = 0;
-  for (let i = 0; i <= index; i++) {
-    const row = rows[i]!;
-    if (row.atom === atom && row.direction === 'out' && row.method === 'tools/list') n += 1;
-  }
-  return n;
+interface TapeLookupIndex {
+  readonly taskToolByAtom: Map<string, string | null>;
+  readonly factByAtom: Map<string, Fact>;
+  readonly outboundToolCalls: Set<string>;
 }
 
-function classify(tape: Tape, row: TapeRow, index: number): Candidate {
-  const fact = factFor(tape, row.atom);
-  const task = tape.atoms.find((a) => a.id === row.atom)?.task_tool ?? null;
+/**
+ * Precompute O(1) lookup tables once per `prepassRound` call so classifying
+ * every row never rescans `tape.rows`, `tape.atoms`, or `tape.facts` (e1e2fea6).
+ */
+function buildTapeIndex(tape: Tape): TapeLookupIndex {
+  const taskToolByAtom = new Map<string, string | null>();
+  for (const a of tape.atoms) {
+    if (!taskToolByAtom.has(a.id)) {
+      taskToolByAtom.set(a.id, a.task_tool ?? null);
+    }
+  }
+  const factByAtom = new Map<string, Fact>();
+  for (const f of tape.facts) {
+    if (factByAtom.has(f.atom_id)) {
+      throw new TapeError(`duplicate fact.atom_id "${f.atom_id}"`);
+    }
+    factByAtom.set(f.atom_id, f.fact);
+  }
+  const outboundToolCalls = new Set<string>();
+  for (const r of tape.rows) {
+    if (r.direction === 'out' && r.method === 'tools/call' && r.rpc_id !== '') {
+      outboundToolCalls.add(`${r.atom}\0${r.rpc_id}`);
+    }
+  }
+  return { taskToolByAtom, factByAtom, outboundToolCalls };
+}
+
+function classify(
+  indexLookup: TapeLookupIndex,
+  row: TapeRow,
+  index: number,
+  listCountByAtom: Map<string, number>,
+): Candidate {
+  const fact = indexLookup.factByAtom.get(row.atom);
+  const task = indexLookup.taskToolByAtom.get(row.atom) ?? null;
   const ghost = /ghost probe/i.test(row.note);
   const noResponse = /\[no response\]/.test(row.note);
   const serverReq =
     /server request/.test(row.note) ||
     (row.direction === 'in' && row.method !== '(response)' && row.rpc_id !== '');
+
+  if (row.method === 'tools/list' && row.direction === 'out') {
+    const ordinal = (listCountByAtom.get(row.atom) ?? 0) + 1;
+    listCountByAtom.set(row.atom, ordinal);
+    if (ghost) {
+      if (fact === 'ghost_answered') {
+        return { row, index, sprite: 'grid', lie: true, members: 1, skip: false };
+      }
+      return { row, index, sprite: 'grid', lie: false, members: 1, skip: true };
+    }
+    const lie = fact === 'menu_changed' && ordinal === 2;
+    return { row, index, sprite: 'menu', lie, members: 1, skip: false };
+  }
 
   if (ghost) {
     if (fact === 'ghost_answered') {
@@ -66,11 +107,6 @@ function classify(tape: Tape, row: TapeRow, index: number): Candidate {
       return { row, index, sprite: 'stall', lie: false, members: 1, skip: false };
     }
     return { row, index, sprite: 'grid', lie: false, members: 1, skip: false };
-  }
-
-  if (row.method === 'tools/list' && row.direction === 'out') {
-    const lie = fact === 'menu_changed' && listOrdinal(tape.rows, index) === 2;
-    return { row, index, sprite: 'menu', lie, members: 1, skip: false };
   }
 
   if (row.method === 'initialize') {
@@ -95,14 +131,7 @@ function classify(tape: Tape, row: TapeRow, index: number): Candidate {
     return { row, index, sprite: 'stall', lie: false, members: 1, skip: false };
   }
   if (row.direction === 'in' && row.method === '(response)' && row.rpc_id !== '') {
-    const call = tape.rows.some(
-      (r) =>
-        r.atom === row.atom &&
-        r.direction === 'out' &&
-        r.method === 'tools/call' &&
-        r.rpc_id === row.rpc_id,
-    );
-    if (call) {
+    if (indexLookup.outboundToolCalls.has(`${row.atom}\0${row.rpc_id}`)) {
       return { row, index, sprite: 'answer', lie: false, members: 1, skip: false };
     }
   }
@@ -151,7 +180,7 @@ function capVisible(beats: Beat[], max: number): Beat[] {
   return beats.filter((b) => keep.has(b));
 }
 
-function beatId(c: Candidate, fact: ReturnType<typeof factFor>): string {
+function beatId(c: Candidate, fact: Fact | null | undefined): string {
   if (c.lie && fact) return `${c.row.atom}:${fact}:${c.index}`;
   return `${c.row.atom}:${c.sprite}:${c.index}`;
 }
@@ -326,12 +355,16 @@ export function prepassRound(tape: Tape, opts: PrepassOpts = {}): Round {
   const seed = opts.seed ?? seedFromTape(tape);
   const patterns = opts.patterns ?? DEFAULT_PATTERNS;
   const tier = opts.tier ?? deriveTier(tape, patterns.ladder);
-  const classified = tape.rows.map((row, index) => classify(tape, row, index));
+  const indexLookup = buildTapeIndex(tape);
+  const listCountByAtom = new Map<string, number>();
+  const classified = tape.rows.map((row, index) =>
+    classify(indexLookup, row, index, listCountByAtom),
+  );
   const visible = collapse(classified.filter((c) => !c.skip));
   const cols = 8;
   const margin = FIELD.width / (cols + 1);
   const raw: Beat[] = visible.map((c, i) => {
-    const fact = factFor(tape, c.row.atom);
+    const fact = indexLookup.factByAtom.get(c.row.atom);
     return {
       id: beatId(c, fact),
       t: 0,

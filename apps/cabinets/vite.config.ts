@@ -206,6 +206,68 @@ export function isUnsafeProxyPath(rawPath: string): boolean {
   return segments.some((seg) => seg === '.' || seg === '..');
 }
 
+const ALLOWED_FETCH_SITES = new Set(['same-origin', 'same-site', 'none']);
+const LOOPBACK_HOSTNAMES = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
+
+function firstHeader(value: string | string[] | undefined): string | undefined {
+  if (Array.isArray(value)) return value[0];
+  return value;
+}
+
+function isLoopbackHostHeader(rawHost: string): boolean {
+  const host = rawHost.trim().toLowerCase();
+  if (!host || /\s/.test(host) || host.includes('/') || host.includes('@')) return false;
+  if (host.startsWith('[')) {
+    const end = host.indexOf(']');
+    if (end === -1) return false;
+    const addr = host.slice(1, end);
+    const rest = host.slice(end + 1);
+    if (rest && !/^:\d+$/.test(rest)) return false;
+    return addr === '::1';
+  }
+  const colon = host.indexOf(':');
+  const name = colon === -1 ? host : host.slice(0, colon);
+  const port = colon === -1 ? '' : host.slice(colon + 1);
+  if (colon !== -1 && !/^\d+$/.test(port)) return false;
+  return name === '127.0.0.1' || name === 'localhost';
+}
+
+/**
+ * Reject cross-site and DNS-rebound requests before Vite proxies `/voice`
+ * (which attaches `VOICE_TOKEN`), `/ollama`, or runs `/cabinet/*` seats (af1f2fd1).
+ */
+export function isAllowedDevRequest(req: IncomingMessage): boolean {
+  const fetchSite = firstHeader(req.headers['sec-fetch-site']);
+  if (fetchSite !== undefined && !ALLOWED_FETCH_SITES.has(fetchSite.trim().toLowerCase())) {
+    return false;
+  }
+  const host = firstHeader(req.headers.host);
+  if (host !== undefined && !isLoopbackHostHeader(host)) {
+    return false;
+  }
+  const origin = firstHeader(req.headers.origin);
+  if (origin !== undefined) {
+    let parsed: URL;
+    try {
+      parsed = new URL(origin.trim());
+    } catch {
+      return false;
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    if (!LOOPBACK_HOSTNAMES.has(parsed.hostname.toLowerCase())) return false;
+    if (host !== undefined && parsed.host.toLowerCase() !== host.trim().toLowerCase()) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function forbidden(res: ServerResponse): void {
+  res.statusCode = 403;
+  res.setHeader('content-type', 'application/json');
+  res.end(JSON.stringify({ error: 'cross-site request blocked' }));
+}
+
 export function createDevAllowlistsMiddleware(): (
   req: IncomingMessage,
   res: ServerResponse,
@@ -220,6 +282,10 @@ export function createDevAllowlistsMiddleware(): (
     const up = devUpstreamFor(req.url);
     if (up === null) {
       next();
+      return;
+    }
+    if (!isAllowedDevRequest(req)) {
+      forbidden(res);
       return;
     }
     if (isUnsafeProxyPath(rawPath)) {
@@ -318,6 +384,10 @@ function createCabinetSeatMiddleware<TView>(cfg: {
       req.resume();
     };
 
+    if (!isAllowedDevRequest(req)) {
+      reject(403, 'cross-site request blocked');
+      return;
+    }
     if (req.method !== 'POST') {
       reject(405, 'post only');
       return;
