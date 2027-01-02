@@ -180,7 +180,7 @@ function capVisible(beats: Beat[], max: number): Beat[] {
   return beats.filter((b) => keep.has(b));
 }
 
-function beatId(c: Candidate, fact: Fact | null): string {
+function beatId(c: Candidate, fact: Fact | null | undefined): string {
   if (c.lie && fact) return `${c.row.atom}:${fact}:${c.index}`;
   return `${c.row.atom}:${c.sprite}:${c.index}`;
 }
